@@ -632,7 +632,24 @@ fun LiveTvScreen(
         favoriteOrderIds.withIndex().associate { (index, id) -> id to index }
     }
     val hiddenGroupSet = remember(state.snapshot.hiddenGroups) { state.snapshot.hiddenGroups.toSet() }
+    // Channels hidden one by one from the long-press menu, synced like the hidden groups.
+    val hiddenChannelIds by remember(viewModel) { viewModel.iptvRepository.observeHiddenChannels() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val hiddenChannelSet = remember(hiddenChannelIds) { hiddenChannelIds.toSet() }
+    var showHiddenChannels by remember { mutableStateOf(false) }
+    // What the lists filter out: nothing while the user asked to see the hidden channels.
+    val hiddenChannelFilter = if (showHiddenChannels) emptySet() else hiddenChannelSet
+    // Long-press editing modes: checked ids while multi-select is on, and a move in progress.
+    var channelSelection by remember { mutableStateOf<Set<String>?>(null) }
+    var channelMove by remember { mutableStateOf<ChannelMoveSession?>(null) }
     val lockedGroupSet = remember(state.lockedGroups) { state.lockedGroups.toSet() }
+    // Smart sections (Sport, Cinema, …) the user turned off; they are neither shown nor scanned.
+    val hiddenLiveNowIds by remember(viewModel) { viewModel.iptvRepository.observeHiddenLiveNowSections() }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val hiddenLiveNowSections = remember(hiddenLiveNowIds) {
+        hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }
+    }
+    var liveNowRows by remember(viewModel) { mutableStateOf(viewModel.cachedLiveNowRows ?: LiveNowRows.Empty) }
     var unlockedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
     val restrictedGroupSet = remember(lockedGroupSet, unlockedGroupKeys) {
         lockedGroupSet - unlockedGroupKeys
@@ -954,14 +971,16 @@ fun LiveTvScreen(
         mutableStateOf(mapOf("fav" to emptyList<EnrichedChannel>(), "recent" to emptyList<EnrichedChannel>()))
     }
     LaunchedEffect(currentProfile?.id, enrichedState.value.all, favoriteOrderIds, recents.value, hiddenGroupSet,
-        restrictedGroupSet, selectedProviderId, state.config, lastKnownPagedTotal, state.snapshot.loadedAt) {
+        restrictedGroupSet, selectedProviderId, state.config, lastKnownPagedTotal, state.snapshot.loadedAt,
+        hiddenChannelFilter) {
         val candidates = if (lastKnownPagedTotal > 10_000) withContext(Dispatchers.IO) {
             viewModel.iptvRepository.pagedChannelsByIds((favoriteOrderIds + recents.value).distinct())
                 .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
         } else enrichedState.value.all
         quickGuideRows = withContext(Dispatchers.Default) {
             quickGuideChannels(candidates.filter(providerMatcher(selectedProviderId, state.config)),
-                favoriteOrderIds, recents.value, hiddenGroupSet, restrictedGroupSet, lastKnownPagedTotal <= 8_000)
+                favoriteOrderIds, recents.value, hiddenGroupSet, restrictedGroupSet, lastKnownPagedTotal <= 8_000,
+                hiddenChannels = hiddenChannelFilter)
         }
     }
     val visibleEnrichedState = remember { mutableStateOf(EnrichedChannels.Empty) }
@@ -1033,10 +1052,14 @@ fun LiveTvScreen(
         }
         visibleEnrichedState.value = EnrichedChannels(all = visibleChannels, tree = tree, index = index)
     }
-    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet) {
+    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections) {
         val tree = visibleEnrichedState.value.tree
         if (selectedCategoryId == "fav" && favSet.isEmpty()) {
             selectedCategoryId = "all"
+        } else if (isLiveNowCategoryId(selectedCategoryId)) {
+            // Live sections are not part of the channel tree; only a hidden or unknown one falls back.
+            val section = LiveNowSection.fromId(selectedCategoryId)
+            if (section == null || section in hiddenLiveNowSections) selectedCategoryId = "all"
         } else if (tree.top.isNotEmpty() && selectedCategoryId != "all" &&
             (tree.byId(selectedCategoryId) == null || tree.hidden.categories.any { it.id == selectedCategoryId })
         ) {
@@ -1135,6 +1158,10 @@ fun LiveTvScreen(
     var filteredChannelsCategoryKey by remember { mutableStateOf<String?>(null) }
     var filteredChannelsScopeKey by remember { mutableStateOf(categoryScope) }
     val recentsFilterKey = if (selectedCategoryId == "recent") recents.value else Unit
+    // Only the selected section's rows matter here; a rescan must not reload other categories.
+    val selectedLiveNowRows = if (isLiveNowCategoryId(selectedCategoryId)) {
+        liveNowRows.rows[selectedCategoryId].orEmpty()
+    } else null
     LaunchedEffect(
         visibleEnrichedState.value.index,
         visibleEnrichedState.value.tree,
@@ -1152,7 +1179,21 @@ fun LiveTvScreen(
         lastKnownPagedTotal,
         lastKnownPlaylistGroupCounts,
         manualChannelOrder,
+        hiddenChannelFilter,
+        selectedLiveNowRows,
     ) {
+        if (selectedLiveNowRows != null) {
+            // Rows come straight from the live scan, already in playlist order.
+            filteredChannelsCategoryKey = selectedCategoryId
+            filteredChannelsScopeKey = categoryScope
+            filteredChannelsState.value = withContext(Dispatchers.Default) {
+                prepareGuideChannels(
+                    selectedLiveNowRows, selectedCategoryId, state.snapshot.sortOrder,
+                    hiddenGroupSet, restrictedGroupSet, hiddenChannels = hiddenChannelFilter,
+                )
+            }
+            return@LaunchedEffect
+        }
         val tree = visibleEnrichedState.value.tree
         val categoryCount = when (selectedCategoryId) {
             "all" -> {
@@ -1246,13 +1287,14 @@ fun LiveTvScreen(
         // outgoing one-row favorites would clamp the restored All position.
         filteredChannelsScopeKey = categoryScope
         filteredChannelsState.value = prepareGuideChannels(
-            result, selectedCategoryId, state.snapshot.sortOrder, hiddenGroupSet, restrictedGroupSet, manualChannelOrder
+            result, selectedCategoryId, state.snapshot.sortOrder, hiddenGroupSet, restrictedGroupSet, manualChannelOrder,
+            hiddenChannels = hiddenChannelFilter,
         )
     }
     val visibleChannels = visibleEnrichedState.value.all
-    val accessibleVisibleChannels = remember(visibleChannels, restrictedGroupSet) {
-        if (restrictedGroupSet.isEmpty()) visibleChannels
-        else visibleChannels.filterNot { isRestrictedPlaylistGroup(it, restrictedGroupSet) }
+    val accessibleVisibleChannels = remember(visibleChannels, restrictedGroupSet, hiddenChannelFilter) {
+        if (restrictedGroupSet.isEmpty() && hiddenChannelFilter.isEmpty()) visibleChannels
+        else visibleChannels.filterNot { it.id in hiddenChannelFilter || isRestrictedPlaylistGroup(it, restrictedGroupSet) }
     }
     // Variant grouping + collapsing + index building are O(channels). Doing them
     // synchronously in composition froze the main thread for ~10s on very large
@@ -1313,8 +1355,13 @@ fun LiveTvScreen(
         displayedChannelsCategoryKey = categoryKey
         displayedChannelsScopeKey = scopeKey
     }
-    val filteredChannels = if (displayedChannelsScopeKey == categoryScope && displayedChannelsCategoryKey == selectedCategoryId) filteredChannelsCollapsedState.value else emptyList()
-    val filteredChannelIndexById = if (displayedChannelsScopeKey == categoryScope && displayedChannelsCategoryKey == selectedCategoryId) filteredChannelIndexState.value else emptyMap()
+    // While a channel is being moved the guide shows the move's local copy, so Up/Down
+    // reorder instantly and nothing is stored until OK.
+    val activeChannelMove = channelMove?.takeIf { it.scope == categoryScope }
+    val filteredChannels = activeChannelMove?.order
+        ?: if (displayedChannelsScopeKey == categoryScope && displayedChannelsCategoryKey == selectedCategoryId) filteredChannelsCollapsedState.value else emptyList()
+    val filteredChannelIndexById = activeChannelMove?.indexById
+        ?: if (displayedChannelsScopeKey == categoryScope && displayedChannelsCategoryKey == selectedCategoryId) filteredChannelIndexState.value else emptyMap()
     val selectedCategoryTotalCount = remember(
         visibleEnrichedState.value.tree,
         selectedCategoryId,
@@ -1972,7 +2019,10 @@ fun LiveTvScreen(
         state.snapshot.nowNext.size / 64)
     var sportsFocusSignal by remember { mutableIntStateOf(0) }
     val sportsClockFormat by remember(currentProfile?.id) { viewModel.sportsClockFormat(currentProfile?.id) }.collectAsStateWithLifecycle(initialValue = "24h")
-    val guideRowCount by remember(currentProfile?.id) { viewModel.guideRowCount(currentProfile?.id) }.collectAsStateWithLifecycle(initialValue = null)
+    // Settings → Interface → Text size: scales the browse screens' text (not the top bar or fullscreen).
+    val tvTextSize by remember(currentProfile?.id) { viewModel.tvTextSize(currentProfile?.id) }
+        .collectAsStateWithLifecycle(initialValue = TvTextSize.Default)
+    val liveTextScale = tvTextSize.scale
     val sportsScope = remember(currentProfile?.id, selectedProviderId, state.snapshot.loadedAt, hiddenGroupSet, restrictedGroupSet) { Any() }
     var sportsScan by remember(sportsScope) {
         mutableStateOf(viewModel.cachedSportsSchedule?.takeIf { it.request.key.sameCatalogueScope(sportsScheduleKey) })
@@ -2098,8 +2148,80 @@ fun LiveTvScreen(
     val sportsProviderNames = remember(state.config.playlists, state.config.stalkerPortals) {
         state.config.playlists.associate { it.id to it.name } + state.config.stalkerPortals.associate { it.id to it.name }
     }
-    val sportsSidebarTree = remember(visibleEnrichedState.value.tree, quickGuideRows) {
+    // Smart live sections: classify what FHD/4K channels are airing right now. The scan
+    // streams the channel store and the EPG index on IO, then sleeps until the first of
+    // the scanned programmes ends, so sections follow the schedule without polling.
+    val latestLiveNowChannels by rememberUpdatedState(allDisplayChannels)
+    val latestLiveNowProviderMatcher by rememberUpdatedState(providerMatcher(selectedProviderId, state.config))
+    val liveNowScopeKey = "${currentProfile?.id}|$selectedProviderId"
+    LaunchedEffect(
+        liveNowScopeKey,
+        hiddenGroupSet,
+        restrictedGroupSet,
+        hiddenChannelFilter,
+        hiddenLiveNowSections,
+        state.snapshot.loadedAt,
+        state.epgBackfillInProgress,
+        allDisplayChannels.isEmpty(),
+    ) {
+        if (state.snapshot.loadedAt.toEpochMilli() <= 0L) return@LaunchedEffect
+        if (hiddenLiveNowSections.size == LiveNowSection.entries.size) {
+            liveNowRows = LiveNowRows(liveNowScopeKey, emptyMap(), System.currentTimeMillis())
+            return@LaunchedEffect
+        }
+        // Startup and guide imports change several keys in a row; scan once they settle.
+        delay(LiveNowSettleMs)
+        while (true) {
+            val scanNow = System.currentTimeMillis()
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val load = try {
+                withContext(Dispatchers.IO) {
+                    loadLiveNowRows(
+                        repository = viewModel.iptvRepository,
+                        providerId = selectedProviderId,
+                        inMemory = latestLiveNowChannels,
+                        inMemoryMatches = latestLiveNowProviderMatcher,
+                        guide = state.snapshot.nowNext,
+                        excludedGroups = hiddenGroupSet + restrictedGroupSet,
+                        hiddenGroups = hiddenGroupSet,
+                        restrictedGroups = restrictedGroupSet,
+                        hiddenChannels = hiddenChannelFilter,
+                        hiddenSections = hiddenLiveNowSections,
+                        nowMs = scanNow,
+                    )
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                System.err.println("[LiveNow-Scan] failed: ${error.javaClass.simpleName}")
+                null
+            }
+            if (load != null) {
+                // An empty pass while the guide is still importing must not wipe the last result.
+                if (load.scannedChannels > 0 || liveNowRows.scopeKey != liveNowScopeKey) {
+                    val updated = LiveNowRows(liveNowScopeKey, load.rows, scanNow)
+                    liveNowRows = updated
+                    viewModel.cachedLiveNowRows = updated
+                }
+                System.err.println(
+                    "[LiveNow-Scan] candidates=${load.candidates} live=${load.scannedChannels} " +
+                        "sections=${load.rows.mapValues { it.value.size }} " +
+                        "elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms"
+                )
+            }
+            val wait = when {
+                load == null || load.scannedChannels == 0 -> LiveNowGuideRetryMs
+                else -> (load.nextChangeAtMs - System.currentTimeMillis())
+                    .coerceIn(LIVE_NOW_MIN_RESCAN_MS, LIVE_NOW_MAX_RESCAN_MS)
+            }
+            delay(wait)
+        }
+    }
+    val sportsSidebarTree = remember(
+        visibleEnrichedState.value.tree, quickGuideRows, liveNowRows, hiddenLiveNowSections, selectedCategoryId,
+    ) {
         val tree = visibleEnrichedState.value.tree.withSportsDestination()
+            .withLiveNowSections(liveNowCategories(liveNowRows.rows, hiddenLiveNowSections, selectedCategoryId))
         tree.copy(top = tree.top.map { category ->
             quickGuideRows[category.id]?.let { category.copy(count = it.size) } ?: category
         })
@@ -2298,7 +2420,7 @@ fun LiveTvScreen(
         }
     }
     // Changing this on drawer toggle makes channel labels and the EPG jump before the slide.
-    val guideChannelColumnWidth = LiveDims.EpgChannelWideColWidth
+    val guideChannelColumnWidth = liveChannelColumnWidth(liveTextScale, compact = false)
     var focusGuideAfterDrawerClose by remember { mutableStateOf(false) }
     var focusCategoryAfterDrawerOpen by remember { mutableStateOf(false) }
     var pendingLockedGroupAction by remember { mutableStateOf<LockedGroupPinAction?>(null) }
@@ -2528,7 +2650,8 @@ fun LiveTvScreen(
         if (tree.top.isEmpty() && tree.global.categories.isEmpty() && playlistCategorySections.isEmpty()) return@LaunchedEffect
         selectedCategoryId = LiveTvStartup.resumeCategoryId(
             lastGroupName = state.tvSession.lastGroupName,
-            availableCategoryIds = getAvailableCategoryIds(tree).toSet(),
+            availableCategoryIds = getAvailableCategoryIds(tree).toSet() +
+                LiveNowSection.entries.filterNot { it in hiddenLiveNowSections }.map { it.id },
         )
         startupCategoryApplied = true
     }
@@ -2868,12 +2991,72 @@ fun LiveTvScreen(
         // open?" instead is a race: that guard reads channelMenuActions, a plain captured
         // val that is only correct after recomposition, and repeats arrive sooner.
         if (fromKeyHold) selectKeyGuard.blockCurrentPress(includeSyntheticBurst = true)
+        val selection = channelSelection
         channelMenu = ChannelMenuState(
             channelId = channel.id,
             channelName = channel.name,
             isFavorite = channel.id in favSet,
             hasVariants = variantCountFor(channel, variantGroups) > 1,
+            isHidden = channel.id in hiddenChannelSet,
+            canMove = !isTouchDevice && isChannelMoveSupported(selectedCategoryId) && filteredChannels.size > 1,
+            canSelect = !isTouchDevice,
+            bulk = selection != null,
+            selectedIds = selection?.toList().orEmpty(),
         )
+    }
+
+    /** TiviMate-style move: the focused row follows Up/Down until OK commits or Back cancels. */
+    fun startChannelMove(channelId: String) {
+        val rows = filteredChannels
+        if (!isChannelMoveSupported(selectedCategoryId) || rows.size < 2 || rows.none { it.id == channelId }) return
+        channelSelection = null
+        channelMove = ChannelMoveSession(
+            channelId = channelId,
+            categoryId = selectedCategoryId,
+            scope = categoryScope,
+            original = rows,
+        )
+        focusChannelList(channelId)
+    }
+
+    fun stepChannelMove(delta: Int) {
+        val move = channelMove ?: return
+        val next = move.step(delta)
+        if (next === move) return
+        channelMove = next
+        focusChannelList(move.channelId)
+    }
+
+    fun cancelChannelMove() {
+        val move = channelMove ?: return
+        channelMove = null
+        focusChannelList(move.channelId)
+    }
+
+    /**
+     * Stores the new position. Favourites: the favourites list order (also the home
+     * "Favorite TV" row). Playlist group: the `playlistId|group` manual order shared with
+     * ARVIO Web. Other lists never start a move (see [isChannelMoveSupported]).
+     */
+    fun commitChannelMove() {
+        val move = channelMove ?: return
+        channelMove = null
+        focusChannelList(move.channelId)
+        if (!move.changed) return
+        if (move.categoryId == "fav") {
+            val updated = favoriteOrderAfterDisplayMove(favoriteOrderIds, move.channelId, move.order.map { it.id })
+            val target = updated.indexOf(move.channelId)
+            if (updated != favoriteOrderIds && target >= 0) viewModel.moveFavoriteChannelTo(move.channelId, target)
+        } else {
+            val moved = move.order.firstOrNull { it.id == move.channelId } ?: return
+            val key = channelOrderGroupKey(moved)
+            val groupIds = move.order.filter { channelOrderGroupKey(it) == key }.map { it.id }
+            viewModel.setGroupChannelOrder(key, groupOrderAfterDisplayMove(groupIds, manualChannelOrder[key].orEmpty()))
+        }
+        // Keep the committed order on screen until the stored one is read back.
+        if (filteredChannelsCategoryKey == move.categoryId && filteredChannelsScopeKey == move.scope) {
+            filteredChannelsState.value = move.order
+        }
     }
 
     fun playVariant(channel: EnrichedChannel) {
@@ -4111,30 +4294,57 @@ fun LiveTvScreen(
     }
 
     BackHandler(enabled = searchOpen) { searchOpen = false }
+    // Closes the menu; a bulk action also ends the multi-select mode it came from.
+    fun closeChannelMenuAfterAction() {
+        if (channelMenu?.bulk == true) channelSelection = null
+        channelMenu = null
+    }
+    val channelMenuCallbacks = ChannelMenuCallbacks(
+        onSetFavorite = { ids, favorite ->
+            closeChannelMenuAfterAction()
+            if (ids.size == 1) viewModel.setFavoriteChannel(ids.first(), favorite)
+            else viewModel.setFavoriteChannels(ids, favorite)
+        },
+        onSetHidden = { ids, hidden ->
+            closeChannelMenuAfterAction()
+            viewModel.setChannelsHidden(ids, hidden)
+        },
+        onStartMove = { id ->
+            channelMenu = null
+            startChannelMove(id)
+        },
+        onStartSelection = { id ->
+            channelMenu = null
+            channelSelection = linkedSetOf(id)
+        },
+        onExitSelection = {
+            channelMenu = null
+            channelSelection = null
+        },
+        onToggleShowHidden = {
+            channelMenu = null
+            showHiddenChannels = !showHiddenChannels
+        },
+        onOpenVariants = { id ->
+            channelMenu = null
+            visibleEnrichedState.value.index.byId[id]?.let { openVariantPicker(it) }
+        },
+    )
     val channelMenuActions = channelMenu?.let { menu ->
         buildChannelMenuActions(
-            isFavorite = menu.isFavorite,
-            hasVariants = menu.hasVariants,
-            onToggleFavorite = {
-                channelMenu = null
-                viewModel.setFavoriteChannel(menu.channelId, !menu.isFavorite)
-            },
-            onMoveUp = {
-                channelMenu = null
-                viewModel.moveFavoriteChannelUp(menu.channelId)
-            },
-            onMoveDown = {
-                channelMenu = null
-                viewModel.moveFavoriteChannelDown(menu.channelId)
-            },
-            onOpenVariants = {
-                channelMenu = null
-                visibleEnrichedState.value.index.byId[menu.channelId]?.let { openVariantPicker(it) }
-            },
+            state = menu,
+            favorites = favSet,
+            hiddenChannels = hiddenChannelSet,
+            showHiddenActive = showHiddenChannels,
+            callbacks = channelMenuCallbacks,
         )
     }.orEmpty()
 
     BackHandler(enabled = channelMenu != null) { channelMenu = null }
+    BackHandler(enabled = channelMenu == null && channelMove != null) { cancelChannelMove() }
+    BackHandler(enabled = channelMenu == null && channelMove == null && channelSelection != null) {
+        channelSelection = null
+    }
     val dismissAccountBusy: () -> Unit = {
         liveAccountBusy = null
         liveRetuneOnSelect = true
@@ -4168,7 +4378,10 @@ fun LiveTvScreen(
             exitFullScreenPlayback()
         }
     }
-    BackHandler(enabled = !searchOpen && channelMenu == null && variantPickerChannel == null && !isFullScreen) {
+    BackHandler(
+        enabled = !searchOpen && channelMenu == null && channelMove == null && channelSelection == null &&
+            variantPickerChannel == null && !isFullScreen
+    ) {
         when (LiveTvStartup.guideBackAction(isTouchDevice, categoryDrawerOpen, currentMode)) {
             LiveTvStartup.GuideBackAction.OPEN_GROUP_HOME -> {
                 sportsSelected = false
@@ -4190,6 +4403,12 @@ fun LiveTvScreen(
         }
     }
 
+    val channelEditVisuals = ChannelEditVisuals(
+        selection = channelSelection,
+        movingId = activeChannelMove?.channelId,
+        hidden = if (showHiddenChannels) hiddenChannelSet else emptySet(),
+    )
+    androidx.compose.runtime.CompositionLocalProvider(LocalChannelEditVisuals provides channelEditVisuals) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -4221,7 +4440,7 @@ fun LiveTvScreen(
                             // Keep a held menu action and its synthetic repeats out of
                             // the underlying row, while accepting a fresh deliberate click.
                             if (isSelectKey) selectKeyGuard.blockCurrentPress(includeSyntheticBurst = true)
-                            return@onPreviewKeyEvent when (event.key) {
+                            return@onPreviewKeyEvent when (event.key.mirrorHorizontalForRtl(isRtl)) {
                                 Key.DirectionUp -> {
                                     channelMenu = menu.copy(
                                         focusedIndex = (menu.focusedIndex - 1).coerceAtLeast(0)
@@ -4238,10 +4457,12 @@ fun LiveTvScreen(
                                 Key.DirectionCenter, Key.Enter -> {
                                     channelMenuActions
                                         .getOrNull(menu.focusedIndex.coerceIn(0, channelMenuActions.lastIndex))
+                                        ?.takeIf { it.enabled }
                                         ?.onClick?.invoke()
                                     true
                                 }
-                                Key.Back, Key.Escape -> {
+                                // The panel sits on the end edge: moving back toward the list closes it.
+                                Key.Back, Key.Escape, Key.DirectionLeft -> {
                                     channelMenu = null
                                     true
                                 }
@@ -4265,6 +4486,22 @@ fun LiveTvScreen(
                                 Key.DirectionLeft -> liveAccountBusy = busy.copy(focusedIndex = (busy.focusedIndex - 1).coerceAtLeast(0))
                                 Key.DirectionRight -> liveAccountBusy = busy.copy(focusedIndex = (busy.focusedIndex + 1).coerceAtMost(LIVE_BUSY_ACTION_COUNT - 1))
                                 else -> if (busy.focusedIndex == 0) retryAfterAccountBusy() else playAnywayAfterAccountBusy()
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        // TiviMate-style move: Up/Down carry the channel, OK stores it, Back
+                        // cancels. Every other key is swallowed so focus cannot leave the row.
+                        if (channelMove != null && !searchOpen && !isFullScreen) {
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                            when (event.key) {
+                                Key.DirectionUp -> stepChannelMove(-1)
+                                Key.DirectionDown -> stepChannelMove(+1)
+                                Key.DirectionCenter, Key.Enter -> if (event.nativeKeyEvent.repeatCount == 0) {
+                                    selectKeyGuard.blockCurrentPress(includeSyntheticBurst = true)
+                                    commitChannelMove()
+                                }
+                                Key.Back, Key.Escape -> cancelChannelMove()
+                                else -> Unit
                             }
                             return@onPreviewKeyEvent true
                         }
@@ -4301,7 +4538,13 @@ fun LiveTvScreen(
                                     val wasHold = selectKeyGuard.holdHandled
                                     selectKeyGuard.holdHandled = false
                                     if (!wasHold && focusedChannel != null) {
-                                        selectChannel(focusedChannel)
+                                        val selection = channelSelection
+                                        if (selection != null) {
+                                            // Multi-select: a short OK checks or unchecks the row.
+                                            channelSelection = toggledChannelSelection(selection, focusedChannel.id)
+                                        } else {
+                                            selectChannel(focusedChannel)
+                                        }
                                     }
                                 }
                             }
@@ -4398,7 +4641,7 @@ fun LiveTvScreen(
                     topBarFocusIndex = topBarSelectedIndex(SidebarItem.TV, hasProfile).coerceIn(0, maxTopBarIndex)
                 }
             )
-        } else {
+        } else LiveTextScaleScope(liveTextScale) {
             if (isTouchDevice) {
                 val groupHomeListState = androidx.compose.foundation.lazy.rememberLazyListState()
                 if (currentMode == LiveTvStartup.LiveTvMode.GroupHome) {
@@ -4427,7 +4670,7 @@ fun LiveTvScreen(
                     mobileGroupList,
                     sportsDisplayEvents
                 ) {
-                    val treeSports = visibleEnrichedState.value.tree.countForCategory("g-sports")?.takeIf { it > 0 }
+                    val treeSports = liveNowRows.rows[LiveNowSection.Sport.id]?.size?.takeIf { it > 0 }
                     if (treeSports != null) {
                         treeSports
                     } else {
@@ -4650,7 +4893,8 @@ fun LiveTvScreen(
                         scrollResetKey = filteredChannelsScopeKey,
                         compact = true,
                         gridFocused = focusZone == LiveTvFocusZone.EPG,
-                        backHandlingEnabled = channelMenu == null && !searchOpen && variantPickerChannel == null,
+                        backHandlingEnabled = channelMenu == null && channelMove == null && channelSelection == null &&
+                            !searchOpen && variantPickerChannel == null,
                         onChannelSelect = { channel ->
                             focusZone = LiveTvFocusZone.CHANNEL_LIST
                             selectChannel(channel)
@@ -4716,6 +4960,11 @@ fun LiveTvScreen(
                     },
                     onMoveCategoryDown = { playlistId, groupName ->
                         viewModel.moveGroupDown(playlistId, groupName)
+                    },
+                    onHideLiveNowSection = { sectionId ->
+                        noteGuideUserNavigation()
+                        if (selectedCategoryId == sectionId) selectedCategoryId = "all"
+                        coroutineScope.launch { viewModel.iptvRepository.setLiveNowSectionHidden(sectionId, hidden = true) }
                     },
                     lockedGroupKeys = lockedGroupSet,
                     onToggleCategoryLock = ::requestCategoryLockToggle,
@@ -4812,9 +5061,9 @@ fun LiveTvScreen(
                         },
                         scrollResetKey = filteredChannelsScopeKey,
                         compact = compactTouchLayout,
-                        rowCount = guideRowCount,
                         gridFocused = focusZone == LiveTvFocusZone.CHANNEL_LIST || focusZone == LiveTvFocusZone.EPG,
-                        backHandlingEnabled = channelMenu == null && !searchOpen && variantPickerChannel == null,
+                        backHandlingEnabled = channelMenu == null && channelMove == null && channelSelection == null &&
+                            !searchOpen && variantPickerChannel == null,
                         onChannelSelect = { channel ->
                             selectChannel(channel)
                         },
@@ -5250,7 +5499,55 @@ fun LiveTvScreen(
                     },
                     modifier = Modifier,
                 )
-                QuickZapOverlay(
+                fun tuneFromSidePanel(channel: EnrichedChannel) {
+                    playingChannelId = channel.id
+                    focusedChannelId = channel.id
+                    epgPrefetchAnchorId = channel.id
+                    playingCatchupProgram = null
+                    catchupPlaybackOffsetMs = 0L
+                    quickZapOpen = false
+                    rememberedChannelByCategory[categoryScope] = channel.id
+                    hudPokeSignal++
+                }
+                // On a remote, Left opens the TiviMate-style side panel: channels
+                // of the group, groups, then the guide and its past days. Touch
+                // devices keep the centred quick-zap list.
+                if (!isTouchDevice) LiveSidePanel(
+                    visible = isFullScreen && quickZapOpen,
+                    currentChannel = playingChannel,
+                    channels = filteredChannels,
+                    nowNextMap = actionGuideNowNext,
+                    categoriesTree = visibleEnrichedState.value.tree,
+                    selectedCategoryId = selectedCategoryId,
+                    nowMillis = guideClockMillis,
+                    guideFor = { channel ->
+                        resolveFullscreenGuide(channel.id, state.snapshot.nowNext, effectiveGuideNowNext, guideClockMillis)
+                    },
+                    onCategorySelected = { selectedCategoryId = it },
+                    onEpgOpened = { channel ->
+                        // Loads the provider archive so the past days have programmes.
+                        viewModel.refreshCatchupHistoryForChannel(channel.id, channel.source)
+                    },
+                    onChannelSelect = { channel -> tuneFromSidePanel(channel) },
+                    onProgramSelect = { channel, program ->
+                        when {
+                            program.endUtcMillis <= guideClockMillis -> {
+                                quickZapOpen = false
+                                playProgramInFullscreen(program, channel)
+                            }
+                            isSamePlayingChannel(channel) && playingCatchupProgram != null -> {
+                                quickZapOpen = false
+                                playProgramInFullscreen(null, channel)
+                            }
+                            isSamePlayingChannel(channel) -> quickZapOpen = false
+                            else -> tuneFromSidePanel(channel)
+                        }
+                    },
+                    onDismiss = {
+                        // Back closes the whole panel, straight back to fullscreen.
+                        quickZapOpen = false
+                    },
+                ) else QuickZapOverlay(
                     visible = isFullScreen && quickZapOpen,
                     currentChannel = playingChannel,
                     channels = filteredChannels,
@@ -5318,42 +5615,44 @@ fun LiveTvScreen(
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
         ) {
-            SearchOverlay(
-                channels = allDisplayChannels,
-                nowNext = effectiveGuideNowNext,
-                searchProvider = { query ->
-                    viewModel.iptvRepository
-                        .pagedSearchChannels(query, limit = 200)
-                        .asSequence()
-                        .filterNot { channel -> isAdultGroup(channel.group, channel.name) }
-                        .filterNot { channel ->
-                            val playlistId = StalkerPortalSupport.playlistIdFromChannelId(channel.id)
-                            val groupKey = com.arflix.tv.data.model.PlaylistGroupKey
-                                .build(playlistId, channel.group.ifBlank { "Ungrouped" })
-                            groupKey in hiddenGroupSet
+            LiveTextScaleScope(liveTextScale) {
+                SearchOverlay(
+                    channels = allDisplayChannels,
+                    nowNext = effectiveGuideNowNext,
+                    searchProvider = { query ->
+                        viewModel.iptvRepository
+                            .pagedSearchChannels(query, limit = 200)
+                            .asSequence()
+                            .filterNot { channel -> isAdultGroup(channel.group, channel.name) }
+                            .filterNot { channel ->
+                                val playlistId = StalkerPortalSupport.playlistIdFromChannelId(channel.id)
+                                val groupKey = com.arflix.tv.data.model.PlaylistGroupKey
+                                    .build(playlistId, channel.group.ifBlank { "Ungrouped" })
+                                groupKey in hiddenGroupSet
+                            }
+                            .filterNot { channel -> isRestrictedPlaylistGroup(channel, restrictedGroupSet) }
+                            .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
+                            .toList()
+                    },
+                    onDismiss = { searchOpen = false },
+                    onPick = { channel ->
+                        retainedPlayingChannel = channel
+                        selectedCategoryId = bestCategoryIdForChannel(channel, visibleEnrichedState.value.tree)
+                        playingChannelId = channel.id
+                        focusedChannelId = channel.id
+                        epgPrefetchAnchorId = channel.id
+                        playingCatchupProgram = null
+                        catchupPlaybackOffsetMs = 0L
+                        searchOpen = false
+                        if (isTouchDevice) {
+                            sportsSelected = false
+                            currentMode = LiveTvStartup.LiveTvMode.Guide
                         }
-                        .filterNot { channel -> isRestrictedPlaylistGroup(channel, restrictedGroupSet) }
-                        .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
-                        .toList()
-                },
-                onDismiss = { searchOpen = false },
-                onPick = { channel ->
-                    retainedPlayingChannel = channel
-                    selectedCategoryId = bestCategoryIdForChannel(channel, visibleEnrichedState.value.tree)
-                    playingChannelId = channel.id
-                    focusedChannelId = channel.id
-                    epgPrefetchAnchorId = channel.id
-                    playingCatchupProgram = null
-                    catchupPlaybackOffsetMs = 0L
-                    searchOpen = false
-                    if (isTouchDevice) {
-                        sportsSelected = false
-                        currentMode = LiveTvStartup.LiveTvMode.Guide
-                    }
-                    if (!useTouchRail) categoryDrawerOpen = false
-                    focusChannelList(channel.id)
-                },
-            )
+                        if (!useTouchRail) categoryDrawerOpen = false
+                        focusChannelList(channel.id)
+                    },
+                )
+            }
         }
 
         if (!searchOpen && isFullScreen && subtitlePickerOpen) {
@@ -5440,19 +5739,36 @@ fun LiveTvScreen(
             )
         }
 
+        if (!isFullScreen && (activeChannelMove != null || channelSelection != null)) {
+            ChannelEditHintBar(
+                text = if (activeChannelMove != null) {
+                    stringResource(R.string.live_move_hint)
+                } else {
+                    val count = channelSelection?.size ?: 0
+                    stringResource(R.string.live_selection_hint, count)
+                },
+                moving = activeChannelMove != null,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 24.dp),
+            )
+        }
+
         channelMenu?.let { menu ->
             if (channelMenuActions.isNotEmpty()) {
-                ChannelContextMenu(
-                    state = menu,
-                    actions = channelMenuActions,
-                    onDismiss = { channelMenu = null },
-                    onFocusedIndexChange = { index ->
-                        channelMenu = menu.copy(
-                            focusedIndex = index.coerceIn(0, channelMenuActions.lastIndex)
-                        )
-                    },
-                    onAction = { index -> channelMenuActions.getOrNull(index)?.onClick?.invoke() },
-                )
+                LiveTextScaleScope(liveTextScale) {
+                    ChannelContextMenu(
+                        state = menu,
+                        actions = channelMenuActions,
+                        onDismiss = { channelMenu = null },
+                        onFocusedIndexChange = { index ->
+                            channelMenu = menu.copy(
+                                focusedIndex = index.coerceIn(0, channelMenuActions.lastIndex)
+                            )
+                        },
+                        onAction = { index -> channelMenuActions.getOrNull(index)?.onClick?.invoke() },
+                    )
+                }
             }
         }
 
@@ -5651,6 +5967,7 @@ fun LiveTvScreen(
             }
         }
     }
+    }
 }
 
 /** State bundle of the enriched channel list + category tree. */
@@ -5671,6 +5988,11 @@ data class EnrichedChannels(
         )
     }
 }
+
+/** Quiet period before the first live-now scan, so startup key churn triggers one pass. */
+private const val LiveNowSettleMs = 1_500L
+/** Retry delay while the guide index has nothing on air yet (still importing). */
+private const val LiveNowGuideRetryMs = 30_000L
 
 private fun LiveCategoryTree.countForCategory(categoryId: String): Int? {
     fun Sequence<LiveCategory>.findCount(): Int? {

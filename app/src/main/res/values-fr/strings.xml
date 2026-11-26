@@ -192,6 +192,11 @@
     <string name="show_loading_stats_desc">Affiche la progression de résolution du stream</string>
     <string name="volume_boost_desc">Amplifie les sources peu sonores (via le LoudnessEnhancer système)</string>
     <string name="dns_desc">Résout les requêtes API et de stream</string>
+    <string name="dns_custom_title">DNS personnalisé</string>
+    <string name="dns_custom_desc">L\'application utilise ces serveurs DNS à la place de ceux de votre box ou de votre FAI. Le DNS 2 sert de secours si le DNS 1 ne répond pas.</string>
+    <string name="dns_custom_primary">DNS 1 (principal)</string>
+    <string name="dns_custom_secondary">DNS 2 (secondaire, facultatif)</string>
+    <string name="dns_custom_invalid_ip">Adresse IPv4 invalide (ex. 9.9.9.9)</string>
     <string name="add_catalog_desc">Importez une URL de catalogue Trakt ou MDBList</string>
 
     <!-- Player / audio -->
@@ -781,6 +786,8 @@
     <string name="live_section_hidden">MASQUÉ</string>
     <string name="live_label_yesterday">Hier</string>
     <string name="live_label_today">Aujourd\'hui</string>
+    <string name="live_label_day_before_yesterday">Avant-hier</string>
+    <string name="live_side_panel_no_programmes_day">Aucun programme pour ce jour.</string>
     <string name="live_label_tomorrow">Demain</string>
     <string name="live_label_starts_in_min">dans %1$dmin</string>
     <string name="live_label_starts_in_hm">dans %1$dh %2$dmin</string>
@@ -1143,6 +1150,26 @@
     <string name="live_menu_move_down">Descendre</string>
     <string name="live_menu_hide_category">Masquer la catégorie</string>
     <string name="live_menu_unhide_category">Afficher la catégorie</string>
+    <string name="live_menu_favorite_add">Ajouter aux favoris</string>
+    <string name="live_menu_favorite_remove">Retirer des favoris</string>
+    <string name="live_menu_channel_variants">Variantes de qualité</string>
+    <string name="live_menu_hide_channel">Masquer la chaîne</string>
+    <string name="live_menu_show_channel">Afficher la chaîne</string>
+    <string name="live_menu_move_channel">Déplacer la chaîne</string>
+    <string name="live_menu_move_unavailable">Disponible dans Favoris ou dans un groupe</string>
+    <string name="live_menu_select_multiple">Sélectionner plusieurs chaînes</string>
+    <string name="live_menu_show_hidden_channels">Afficher les chaînes masquées</string>
+    <string name="live_menu_hide_hidden_channels">Cacher les chaînes masquées</string>
+    <string name="live_menu_exit_selection">Quitter la sélection</string>
+    <string name="live_menu_bulk_favorite_add">Ajouter aux favoris (%1$d)</string>
+    <string name="live_menu_bulk_favorite_remove">Retirer des favoris (%1$d)</string>
+    <string name="live_menu_bulk_hide">Masquer (%1$d)</string>
+    <string name="live_menu_bulk_show">Afficher (%1$d)</string>
+    <string name="live_menu_selected_count">%1$d sélectionnée(s)</string>
+    <string name="live_menu_panel_hint">OK : choisir · Retour : fermer</string>
+    <string name="live_selection_hint">%1$d sélectionnée(s) · OK : cocher · Appui long OK : actions · Retour : quitter</string>
+    <string name="live_move_hint">▲▼ Déplacer · OK : valider · Retour : annuler</string>
+    <string name="live_cd_channel_hidden">Chaîne masquée</string>
     <string name="ratings">Notes des Épisodes</string>
 
     <!-- Type on the phone (QR in TV text dialogs) -->
@@ -1155,4 +1182,20 @@
     <string name="phone_input_page_sent">Envoyé ✓ — appuyez sur OK sur la TV.</string>
     <string name="phone_input_page_not_sent">Non envoyé</string>
     <string name="phone_input_page_expired">Ce code a expiré — scannez à nouveau le QR code sur la TV.</string>
+    <string name="live_now_sport">Sport</string>
+    <string name="live_now_cinema">Cinéma</string>
+    <string name="live_now_anime">Animé</string>
+    <string name="live_now_news">Infos</string>
+    <string name="live_now_entertainment">Divertissement</string>
+    <string name="live_menu_hide_section">Masquer la section</string>
+    <string name="live_menu_show_section">Afficher la section</string>
+    <string name="settings_live_now_sections">Sections en direct</string>
+    <string name="settings_live_now_sections_desc">Créées à partir des programmes en cours sur les chaînes FHD et 4K. Désactivez une section pour la masquer du menu TV.</string>
+    <string name="live_cat_documentary">Documentaire</string>
+    <string name="tv_text_size">Taille du texte</string>
+    <string name="tv_text_size_desc">Taille des textes de la section TV</string>
+    <string name="tv_text_size_small">Petit</string>
+    <string name="tv_text_size_medium">Moyen</string>
+    <string name="tv_text_size_large">Grand</string>
+    <string name="tv_text_size_xlarge">Très grand</string>
 </resources>

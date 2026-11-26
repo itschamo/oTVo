@@ -24,7 +24,9 @@ class LiveCategoryIndexTest {
         assertThat(index.channelsFor("fav", favorites = listOf("2", "1"), recents = emptyList()).map { it.id })
             .containsExactly("2", "1")
             .inOrder()
-        assertThat(index.channelsFor("g-sports", favorites = emptyList(), recents = emptyList()).map { it.id })
+        // Content sections now come from the live EPG scan, not from group names.
+        assertThat(index.channelsFor("g-sports", favorites = emptyList(), recents = emptyList())).isEmpty()
+        assertThat(index.channelsFor("g-4k", favorites = emptyList(), recents = emptyList()).map { it.id })
             .containsExactly("2")
         assertThat(index.channelsFor("NL-news", favorites = emptyList(), recents = emptyList()).map { it.id })
             .containsExactly("1")

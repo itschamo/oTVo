@@ -36,7 +36,7 @@ internal fun PlaylistDropdown(providers: List<TvProviderFilter>, selectedId: Str
     var open by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val label = providers.firstOrNull { it.id == selectedId }?.label ?: "All playlists"
-    Row(Modifier.fillMaxWidth().height(34.dp).focusRequester(requester)
+    Row(Modifier.fillMaxWidth().height(34.dp.liveScaled()).focusRequester(requester)
         .onFocusChanged { focused = it.isFocused }
         .onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) false else when (event.key) {

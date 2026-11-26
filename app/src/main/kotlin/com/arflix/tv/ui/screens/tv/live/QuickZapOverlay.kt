@@ -65,7 +65,7 @@ import com.arflix.tv.ui.focus.mirrorHorizontalForRtl
 /**
  * Helper to flat list categories with items.
  */
-private fun getAvailableCategories(tree: LiveCategoryTree): List<LiveCategory> {
+internal fun getAvailableCategories(tree: LiveCategoryTree): List<LiveCategory> {
     val list = mutableListOf<LiveCategory>()
     tree.top.forEach { cat ->
         if (cat.count > 0 || cat.id == "all") {

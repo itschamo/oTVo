@@ -78,6 +78,7 @@ import com.arflix.tv.data.repository.TraktRepository
 import com.arflix.tv.data.repository.TraktSyncService
 import com.arflix.tv.data.repository.WatchlistRepository
 import com.arflix.tv.network.OkHttpProvider
+import com.arflix.tv.network.UdpDns
 import com.arflix.tv.data.repository.CatalogException
 import com.arflix.tv.data.repository.KidsContentFilter
 import com.arflix.tv.data.repository.KidsListApprovalSession
@@ -217,6 +218,17 @@ data class PendingAddonInstall(
     val fromLink: Boolean = false
 )
 
+/** Picker label of the user-entered DNS servers option. */
+const val CUSTOM_DNS_LABEL = "Custom DNS"
+
+/** DNS provider as shown in setting rows: the custom option also shows its servers. */
+val SettingsUiState.dnsProviderSummary: String
+    get() = if (dnsProvider == CUSTOM_DNS_LABEL && dnsCustomPrimary.isNotBlank()) {
+        listOf(dnsCustomPrimary, dnsCustomSecondary).filter { it.isNotBlank() }.joinToString(" / ")
+    } else {
+        dnsProvider
+    }
+
 data class SettingsUiState(
     val defaultSubtitle: String = "Off",
     val subtitleOptions: List<String> = emptyList(),
@@ -230,7 +242,9 @@ data class SettingsUiState(
     val autoPlayMaxQuality: String = "Unlimited",
     val autoPlayMaxSizeGb: Int = 0,
     val dnsProvider: String = "System DNS",
-    val dnsProviderOptions: List<String> = listOf("System DNS", "Cloudflare", "Google", "AdGuard"),
+    val dnsProviderOptions: List<String> = listOf("System DNS", "Cloudflare", "Google", "AdGuard", CUSTOM_DNS_LABEL),
+    val dnsCustomPrimary: String = "",
+    val dnsCustomSecondary: String = "",
     val customUserAgent: String = "",
     val subtitleSize: String = "Medium",
     val subtitleColor: String = "White",
@@ -245,8 +259,8 @@ data class SettingsUiState(
     val trailerSoundEnabled: Boolean = false,
     val showAddonStreamDetails: Boolean = false,
     val trailerDelaySeconds: Int = 1,
-    /** 0 keeps the fixed row height; 6..10 divides the TV guide into that many rows. */
-    val guideRowCount: Int = 0,
+    /** Text size of the Live TV section (TvTextSize id); "small" is the historical look. */
+    val tvTextSize: String = com.arflix.tv.ui.screens.tv.live.TvTextSize.Default.id,
     val trailerInCards: Boolean = true,
     val netflixHomeStyle: Boolean = true,
     val watchlistOnHome: Boolean = false,
@@ -257,6 +271,8 @@ data class SettingsUiState(
     val animeStructuringStyle: AnimeStructuringStyle = AnimeStructuringStyle.BROADCAST,
     /** Pin the IPTV "Favorite TV" row to the top of the home screen. */
     val iptvFavoritesOnHome: Boolean = true,
+    /** Smart Live TV sections ("live:sport", …) turned off for this profile. */
+    val iptvHiddenLiveNowSections: List<String> = emptyList(),
     // Volume boost in decibels (0 = off, up to 15 dB). Applied via system LoudnessEnhancer
     // attached to the ExoPlayer audio session. Issue #88.
     val volumeBoostDb: Int = 0,
@@ -595,7 +611,9 @@ class SettingsViewModel @Inject constructor(
     private fun trailerSoundEnabledKey() = profileManager.profileBooleanKey("trailer_sound_enabled")
     private fun addonStreamDetailsKey() = com.arflix.tv.util.addonStreamDetailsKey(profileManager.getProfileIdSync())
     private fun trailerDelayKey() = profileManager.profileStringKey("trailer_delay_seconds")
-    private fun guideRowCountKey() = profileManager.profileStringKey("guide_row_count")
+    private fun tvTextSizeKey() = profileManager.profileStringKey("tv_text_size")
+    /** Former "Guide rows" setting; a row count has no text-size equivalent, so it is dropped. */
+    private fun legacyGuideRowCountKey() = profileManager.profileStringKey("guide_row_count")
     private fun trailerInCardsKey() = profileManager.profileBooleanKey("trailer_in_cards")
     private fun netflixHomeStyleKey() = profileManager.profileBooleanKey(com.arflix.tv.ui.screens.home.NETFLIX_HOME_STYLE_KEY)
     private fun watchlistOnHomeKey() = profileManager.profileBooleanKey(com.arflix.tv.util.WATCHLIST_ON_HOME)
@@ -623,6 +641,8 @@ class SettingsViewModel @Inject constructor(
     private fun useForcedSubtitlesKey() = profileManager.profileBooleanKey("use_forced_subtitles")
     private fun secondarySubtitleKey() = profileManager.profileStringKey("secondary_subtitle")
     private val dnsProviderKey = stringPreferencesKey(OkHttpProvider.DNS_PROVIDER_PREF_KEY)
+    private val dnsCustomPrimaryKey = stringPreferencesKey(OkHttpProvider.DNS_CUSTOM_PRIMARY_PREF_KEY)
+    private val dnsCustomSecondaryKey = stringPreferencesKey(OkHttpProvider.DNS_CUSTOM_SECONDARY_PREF_KEY)
     private val customUserAgentKey = stringPreferencesKey(OkHttpProvider.USER_AGENT_PREF_KEY)
     private fun includeSpecialsKey() = profileManager.profileBooleanKey("include_specials")
     private val qualityFiltersKey = stringPreferencesKey("quality_filters")
@@ -817,6 +837,20 @@ class SettingsViewModel @Inject constructor(
                 )
             }
         }
+        viewModelScope.launch {
+            iptvRepository.observeHiddenLiveNowSections()
+                .distinctUntilChanged()
+                .collect { hidden ->
+                    _uiState.value = _uiState.value.copy(iptvHiddenLiveNowSections = hidden)
+                }
+        }
+    }
+
+    /** Shows or hides one smart Live TV section (Sport, Cinema, …). */
+    fun setLiveNowSectionVisible(sectionId: String, visible: Boolean) {
+        viewModelScope.launch {
+            iptvRepository.setLiveNowSectionHidden(sectionId, hidden = !visible)
+        }
     }
 
     private fun initializeUpdaterState() {
@@ -901,8 +935,10 @@ class SettingsViewModel @Inject constructor(
             val trailerSoundEnabled = prefs[trailerSoundEnabledKey()] ?: false
             val showAddonStreamDetails = prefs[addonStreamDetailsKey()] ?: false
             val trailerDelaySeconds = prefs[trailerDelayKey()]?.toIntOrNull() ?: 1
-            val guideRowCount = prefs[guideRowCountKey()]?.toIntOrNull()
-                ?.takeIf { it in 6..10 } ?: 0
+            val tvTextSize = com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(prefs[tvTextSizeKey()]).id
+            if (prefs[legacyGuideRowCountKey()] != null) {
+                context.settingsDataStore.edit { it.remove(legacyGuideRowCountKey()) }
+            }
             val trailerInCards = prefs[trailerInCardsKey()] ?: true
             val netflixHomeStyle = prefs[netflixHomeStyleKey()] ?: true
             val watchlistOnHome = prefs[watchlistOnHomeKey()] ?: false
@@ -942,7 +978,12 @@ class SettingsViewModel @Inject constructor(
             val filterSubtitlesByLanguage = prefs[filterSubtitlesByLanguageKey()] ?: true
             val useForcedSubtitles = prefs[useForcedSubtitlesKey()] ?: false
             val secondarySubtitle = prefs[secondarySubtitleKey()]?.trim()?.takeIf { it.isNotBlank() } ?: "Off"
-            val dnsProviderValue = normalizeDnsProviderValue(prefs[dnsProviderKey])
+            val dnsCustomPrimary = prefs[dnsCustomPrimaryKey].orEmpty().trim()
+            val dnsCustomSecondary = prefs[dnsCustomSecondaryKey].orEmpty().trim()
+            val dnsProviderValue = normalizeDnsProviderValue(prefs[dnsProviderKey]).let { value ->
+                // A custom provider without a usable server is applied as System DNS.
+                if (value == "custom" && !UdpDns.isValidIpv4(dnsCustomPrimary)) "system" else value
+            }
             val customUserAgent = prefs[customUserAgentKey].orEmpty().trim()
             OkHttpProvider.setCustomUserAgent(customUserAgent)
             val includeSpecials = prefs[includeSpecialsKey()] ?: false
@@ -1027,7 +1068,7 @@ class SettingsViewModel @Inject constructor(
                 trailerSoundEnabled = trailerSoundEnabled,
                 showAddonStreamDetails = showAddonStreamDetails,
                 trailerDelaySeconds = trailerDelaySeconds,
-                guideRowCount = guideRowCount,
+                tvTextSize = tvTextSize,
                 trailerInCards = trailerInCards,
                 netflixHomeStyle = netflixHomeStyle,
                 watchlistOnHome = watchlistOnHome,
@@ -1049,6 +1090,8 @@ class SettingsViewModel @Inject constructor(
                 useForcedSubtitles = useForcedSubtitles,
                 secondarySubtitle = secondarySubtitle,
                 dnsProvider = dnsProviderLabel(dnsProviderValue),
+                dnsCustomPrimary = dnsCustomPrimary,
+                dnsCustomSecondary = dnsCustomSecondary,
                 customUserAgent = customUserAgent,
                 includeSpecials = includeSpecials,
                 spoilerBlurEnabled = spoilerBlurEnabled,
@@ -2176,14 +2219,11 @@ class SettingsViewModel @Inject constructor(
         preferenceWriter.save(comingUpOnHomeKey(), enabled, { it.comingUpOnHome }, { state, value -> state.copy(comingUpOnHome = value) })
     }
 
-    fun cycleGuideRowCount() {
+    /** Small → Medium → Large → Extra large → Small. */
+    fun cycleTvTextSize() {
         if (!canManage("appearance")) return
-        val next = when (val n = _uiState.value.guideRowCount) {
-            in 6..9 -> n + 1
-            10 -> 0
-            else -> 6
-        }
-        preferenceWriter.save(guideRowCountKey(), next.toString(), { it.guideRowCount.toString() }, { state, value -> state.copy(guideRowCount = value.toInt()) })
+        val next = com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(_uiState.value.tvTextSize).next().id
+        preferenceWriter.save(tvTextSizeKey(), next, { it.tvTextSize }, { state, value -> state.copy(tvTextSize = value) })
     }
 
     fun cycleTrailerDelay() {
@@ -2459,6 +2499,7 @@ class SettingsViewModel @Inject constructor(
             "cloudflare", "cloudflare dns", "cloudflare_dns" -> "cloudflare"
             "google" -> "google"
             "adguard", "ad guard" -> "adguard"
+            "custom", "custom dns", "custom_dns" -> "custom"
             else -> "system"
         }
     }
@@ -2468,6 +2509,7 @@ class SettingsViewModel @Inject constructor(
             "system" -> "System DNS"
             "google" -> "Google"
             "adguard" -> "AdGuard"
+            "custom" -> CUSTOM_DNS_LABEL
             else -> "Cloudflare"
         }
     }
@@ -2477,38 +2519,71 @@ class SettingsViewModel @Inject constructor(
             "system dns" -> "system"
             "google" -> "google"
             "adguard" -> "adguard"
+            "custom dns" -> "custom"
             else -> "cloudflare"
         }
     }
 
     fun setDnsProvider(label: String) {
         val value = dnsProviderValueFromLabel(label)
+        // Custom DNS needs server addresses first: the screen opens the input dialog and
+        // applies it through setCustomDns().
+        if (value == "custom") return
         viewModelScope.launch {
             val currentValue = dnsProviderValueFromLabel(_uiState.value.dnsProvider)
             if (value == currentValue) {
                 return@launch
             }
+            applyDnsProvider(value)
+        }
+    }
 
+    /**
+     * Saves and applies user-entered DNS servers: [primary] is required, [secondary] optional
+     * (blank). Returns false without changing anything when an address is invalid.
+     */
+    fun setCustomDns(primary: String, secondary: String): Boolean {
+        val primaryIp = primary.trim()
+        val secondaryIp = secondary.trim()
+        if (!UdpDns.isValidIpv4(primaryIp)) return false
+        if (secondaryIp.isNotEmpty() && !UdpDns.isValidIpv4(secondaryIp)) return false
+        viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                OkHttpProvider.setDnsProvider(OkHttpProvider.parseDnsProvider(value))
-                // Warm up the new DNS provider's lazy init off the main thread
-                // so the first image request doesn't block
-                runCatching { OkHttpProvider.dns.lookup("image.tmdb.org") }
+                OkHttpProvider.setCustomDnsServers(primaryIp, secondaryIp)
             }
             context.settingsDataStore.edit { prefs ->
-                prefs[dnsProviderKey] = value
+                prefs[dnsCustomPrimaryKey] = primaryIp
+                if (secondaryIp.isEmpty()) prefs.remove(dnsCustomSecondaryKey) else prefs[dnsCustomSecondaryKey] = secondaryIp
             }
             _uiState.value = _uiState.value.copy(
-                dnsProvider = dnsProviderLabel(value)
+                dnsCustomPrimary = primaryIp,
+                dnsCustomSecondary = secondaryIp
             )
-            syncLocalStateToCloud(silent = true)
-
-            // Replace Coil image loader with one using the new DNS
-            val imageLoader = withContext(Dispatchers.IO) {
-                OkHttpProvider.createCoilImageLoader(context)
-            }
-            Coil.setImageLoader(imageLoader)
+            applyDnsProvider("custom")
         }
+        return true
+    }
+
+    private suspend fun applyDnsProvider(value: String) {
+        withContext(Dispatchers.IO) {
+            OkHttpProvider.setDnsProvider(OkHttpProvider.parseDnsProvider(value))
+            // Warm up the new DNS provider's lazy init off the main thread
+            // so the first image request doesn't block
+            runCatching { OkHttpProvider.dns.lookup("image.tmdb.org") }
+        }
+        context.settingsDataStore.edit { prefs ->
+            prefs[dnsProviderKey] = value
+        }
+        _uiState.value = _uiState.value.copy(
+            dnsProvider = dnsProviderLabel(value)
+        )
+        syncLocalStateToCloud(silent = true)
+
+        // Replace Coil image loader with one using the new DNS
+        val imageLoader = withContext(Dispatchers.IO) {
+            OkHttpProvider.createCoilImageLoader(context)
+        }
+        Coil.setImageLoader(imageLoader)
     }
 
     fun setCustomUserAgent(value: String) {

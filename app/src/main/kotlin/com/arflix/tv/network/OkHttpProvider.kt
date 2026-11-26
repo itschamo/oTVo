@@ -56,6 +56,8 @@ object OkHttpProvider {
     private const val ADGUARD_DOH_URL = "https://dns.adguard-dns.com/dns-query"
 
     const val DNS_PROVIDER_PREF_KEY = "dns_provider_global"
+    const val DNS_CUSTOM_PRIMARY_PREF_KEY = "dns_custom_primary_global"
+    const val DNS_CUSTOM_SECONDARY_PREF_KEY = "dns_custom_secondary_global"
     const val DEFAULT_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     const val USER_AGENT_PREF_KEY = "custom_user_agent_global"
 
@@ -63,7 +65,9 @@ object OkHttpProvider {
         SYSTEM,
         CLOUDFLARE,
         GOOGLE,
-        ADGUARD
+        ADGUARD,
+        /** User-entered classic DNS servers (primary, then secondary), see [setCustomDnsServers]. */
+        CUSTOM
     }
 
     /**
@@ -83,6 +87,13 @@ object OkHttpProvider {
 
     @Volatile
     private var selectedDnsProvider: AppDnsProvider = AppDnsProvider.SYSTEM
+
+    /** Resolver for [AppDnsProvider.CUSTOM]; null until valid servers have been configured. */
+    @Volatile
+    private var customDns: Dns? = null
+
+    @Volatile
+    private var customUdpDns: UdpDns? = null
 
     @Volatile
     private var _customUserAgent: String = ""
@@ -239,6 +250,8 @@ object OkHttpProvider {
             AppDnsProvider.CLOUDFLARE -> cloudflareDns
             AppDnsProvider.GOOGLE -> googleDns
             AppDnsProvider.ADGUARD -> adguardDns
+            // No valid custom server configured yet: behave like System DNS.
+            AppDnsProvider.CUSTOM -> customDns ?: systemDns
         }
     }
 
@@ -387,6 +400,7 @@ object OkHttpProvider {
             "cloudflare", "cloudflare dns", "cloudflare_dns" -> AppDnsProvider.CLOUDFLARE
             "google" -> AppDnsProvider.GOOGLE
             "adguard", "ad guard" -> AppDnsProvider.ADGUARD
+            "custom", "custom dns", "custom_dns" -> AppDnsProvider.CUSTOM
             else -> AppDnsProvider.SYSTEM
         }
     }
@@ -399,6 +413,33 @@ object OkHttpProvider {
             playbackConnectionPool.evictAll()
             Log.i(TAG, "Evicted pooled app connections after DNS change")
         }
+    }
+
+    /**
+     * Configures the servers used by [AppDnsProvider.CUSTOM]: [primary] first, [secondary] when
+     * the primary does not answer. Invalid addresses are ignored; returns false when no valid
+     * server remains (the custom provider then falls back to System DNS).
+     */
+    fun setCustomDnsServers(primary: String?, secondary: String?): Boolean {
+        val servers = listOfNotNull(UdpDns.parseIpv4(primary), UdpDns.parseIpv4(secondary))
+        customUdpDns?.clearCache()
+        if (servers.isEmpty()) {
+            customUdpDns = null
+            customDns = null
+            Log.w(TAG, "Custom DNS cleared: no valid server")
+            return false
+        }
+        val udp = UdpDns.forServers(servers)
+        customUdpDns = udp
+        customDns = preferIpv4ForTmdb(udp)
+        Log.i(TAG, "Custom DNS servers=${servers.joinToString { it.hostAddress.orEmpty() }}")
+        if (selectedDnsProvider == AppDnsProvider.CUSTOM) {
+            dnsScope.launch {
+                appConnectionPool.evictAll()
+                playbackConnectionPool.evictAll()
+            }
+        }
+        return true
     }
 
     private fun preferIpv4ForTmdb(delegate: Dns): Dns {

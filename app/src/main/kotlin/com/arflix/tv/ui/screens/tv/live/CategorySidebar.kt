@@ -129,6 +129,8 @@ fun CategorySidebar(
     onMoveCategoryDown: (String?, String) -> Unit = { _, _ -> },
     lockedGroupKeys: Set<String> = emptySet(),
     onToggleCategoryLock: (String?, String, Boolean) -> Unit = { _, _, _ -> },
+    /** Turns a smart live section ("live:sport", …) off; it can be turned back on in Settings. */
+    onHideLiveNowSection: (String) -> Unit = {},
     onFocusEnter: () -> Unit = {},
     onMoveRight: () -> Unit = {},
     onMoveUpFromSearch: () -> Unit = {},
@@ -195,6 +197,21 @@ fun CategorySidebar(
         )
     }
 
+    fun openLiveNowMenu(category: LiveCategory) {
+        menuSelectArmed = false
+        activeMenu = CategoryMenuState(
+            id = category.id,
+            playlistId = null,
+            groupName = category.id,
+            canMove = false,
+            canHide = true,
+            canUnhide = false,
+            canLock = false,
+            canUnlock = false,
+            liveNowSectionId = category.id,
+        )
+    }
+
     fun isCategoryLocked(category: LiveCategory): Boolean {
         val playlistId = category.playlistId ?: return false
         val groupName = category.playlistGroupName ?: return false
@@ -209,10 +226,13 @@ fun CategorySidebar(
             canUnhide = menu.canUnhide,
             canLock = menu.canLock,
             canUnlock = menu.canUnlock,
+            hideLabelRes = if (menu.liveNowSectionId != null) R.string.live_menu_hide_section else R.string.live_menu_hide_category,
             onHide = {
                 hiddenCategoryPendingFocus = menu.id
                 activeMenu = null
-                onHideCategory(menu.playlistId, menu.groupName)
+                val liveNowId = menu.liveNowSectionId
+                if (liveNowId != null) onHideLiveNowSection(liveNowId)
+                else onHideCategory(menu.playlistId, menu.groupName)
             },
             onUnhide = {
                 activeMenu = null
@@ -261,6 +281,13 @@ fun CategorySidebar(
 
     val visibleTopCategories = remember(tree.top) {
         tree.top.distinctBy { it.id }.filter { it.id != "fav" || it.count > 0 }
+    }
+    // Deduplicated once per tree change instead of on every LazyColumn content pass
+    // (each D-pad focus move recomposes the sidebar).
+    val distinctGlobalCategories = remember(tree.global.categories) { tree.global.categories.distinctBy { it.id } }
+    val distinctCountryCategories = remember(tree.countries.categories) { tree.countries.categories.distinctBy { it.id } }
+    val distinctPlaylistCategories = remember(playlistSections) {
+        playlistSections.associate { section -> section.id to section.categories.distinctBy { it.id } }
     }
     val categoriesLoaded = LiveTvStartup.searchIsReachable(visibleTopCategories.size)
     val categoryStructureKey = remember(tree, playlistSections, visibleTopCategories) {
@@ -617,6 +644,9 @@ fun CategorySidebar(
                             lastFocusedCategoryKey = itemKey
                             onCategoryFocused()
                         },
+                        onLongClick = if (isLiveNowCategoryId(cat.id)) {
+                            { openLiveNowMenu(cat) }
+                        } else null,
                         onClick = {
                             if (isAllGroup) {
                                 // Expanding must not close the drawer, or the
@@ -730,7 +760,7 @@ fun CategorySidebar(
                         }
                         if (contentVisible && section.id in expandedPlaylistIds) {
                             itemsIndexed(
-                                section.categories.distinctBy { it.id },
+                                distinctPlaylistCategories[section.id].orEmpty(),
                                 key = { _, cat -> "playlist:${section.id}:${cat.id}" },
                                 contentType = { _, _ -> "CategorySidebar.section" },
                             ) { _, cat ->
@@ -765,7 +795,7 @@ fun CategorySidebar(
                     }
                 } else if (tree.global.categories.isNotEmpty()) {
                     item(contentType = "CategorySidebar.item") { SectionHeader(liveSectionLabel(tree.global.label), contentVisible) }
-                    itemsIndexed(tree.global.categories.distinctBy { it.id }, key = { _, cat -> "global:${cat.id}" }, contentType = { _, _ -> "CategorySidebar.tree" }) { _, cat ->
+                    itemsIndexed(distinctGlobalCategories, key = { _, cat -> "global:${cat.id}" }, contentType = { _, _ -> "CategorySidebar.tree" }) { _, cat ->
                         val catKey = "global:${cat.id}"
                         val catRequester = rememberCategoryRequester(
                             key = catKey,
@@ -797,7 +827,7 @@ fun CategorySidebar(
                 }
                 if (tree.countries.categories.isNotEmpty()) {
                     item(contentType = "CategorySidebar.item2") { SectionHeader(liveSectionLabel(tree.countries.label), contentVisible) }
-                    itemsIndexed(tree.countries.categories.distinctBy { it.id }, key = { _, country -> "country:${country.id}" }, contentType = { _, _ -> "CategorySidebar.tree2" }) { _, country ->
+                    itemsIndexed(distinctCountryCategories, key = { _, country -> "country:${country.id}" }, contentType = { _, _ -> "CategorySidebar.tree2" }) { _, country ->
                         val isExpanded = expandedCountry == country.id
                         val countryKey = "country:${country.id}"
                         val countryRequester = rememberCategoryRequester(
@@ -927,7 +957,7 @@ private fun SearchEntry(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (LocalDeviceType.current.isTouchDevice()) 48.dp else 36.dp)
+            .height((if (LocalDeviceType.current.isTouchDevice()) 48.dp else 36.dp).liveScaled())
             .onFocusChanged {
                 focused = it.isFocused
                 onFocusChanged(it.isFocused)
@@ -1105,7 +1135,7 @@ private fun SidebarRow(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (LocalDeviceType.current.isTouchDevice()) 48.dp else LiveDims.SidebarRowHeight)
+            .height((if (LocalDeviceType.current.isTouchDevice()) 48.dp else LiveDims.SidebarRowHeight).liveScaled())
             .padding(start = indent),
     ) {
         Row(
@@ -1283,6 +1313,7 @@ private fun CategoryContextMenu(
 }
 
 private fun buildCategoryMenuActions(
+    hideLabelRes: Int = R.string.live_menu_hide_category,
     canHide: Boolean,
     canUnhide: Boolean,
     canMove: Boolean,
@@ -1302,7 +1333,7 @@ private fun buildCategoryMenuActions(
         add(CategoryMenuAction(R.string.live_menu_move_down, Icons.Filled.KeyboardArrowDown, onMoveDown))
     }
     if (canHide) {
-        add(CategoryMenuAction(R.string.live_menu_hide_category, Icons.Filled.VisibilityOff, onHide))
+        add(CategoryMenuAction(hideLabelRes, Icons.Filled.VisibilityOff, onHide))
     }
     if (canUnhide) {
         add(CategoryMenuAction(R.string.live_menu_unhide_category, Icons.Filled.Visibility, onUnhide))
@@ -1331,6 +1362,8 @@ private data class CategoryMenuState(
     val canLock: Boolean,
     val canUnlock: Boolean,
     val focusedIndex: Int = 0,
+    /** Set when the menu belongs to a smart live section instead of a playlist group. */
+    val liveNowSectionId: String? = null,
 )
 
 @OptIn(ExperimentalTvMaterial3Api::class)
@@ -1343,7 +1376,7 @@ private fun CategoryMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(36.dp)
+            .height(36.dp.liveScaled())
             .clip(RoundedCornerShape(8.dp))
             .background(if (focused) LiveColors.FocusRing else Color.Transparent)
             .clickable { onClick() }

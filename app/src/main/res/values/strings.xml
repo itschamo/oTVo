@@ -200,8 +200,6 @@
     <string name="trailer_sound_desc">TV: enable audio for Home trailer previews</string>
     <string name="trailer_delay">Trailer Delay</string>
     <string name="trailer_delay_desc">Seconds before trailer starts playing</string>
-    <string name="guide_rows">Guide Rows</string>
-    <string name="guide_rows_desc">Channel rows shown in the TV guide</string>
     <string name="trailer_in_cards">Trailers In Cards</string>
     <string name="trailer_in_cards_desc">TV: preview trailers in the expanded card instead of the hero</string>
     <string name="netflix_home_style">Netflix-Style Home</string>
@@ -235,6 +233,11 @@
     <string name="show_loading_stats_desc">Display stream resolution progress</string>
     <string name="volume_boost_desc">Amplify quiet sources (via system LoudnessEnhancer)</string>
     <string name="dns_desc">Resolve API and stream requests</string>
+    <string name="dns_custom_title">Custom DNS</string>
+    <string name="dns_custom_desc">The app uses these DNS servers instead of the ones from your box or ISP. DNS 2 is used when DNS 1 does not answer.</string>
+    <string name="dns_custom_primary">DNS 1 (primary)</string>
+    <string name="dns_custom_secondary">DNS 2 (secondary, optional)</string>
+    <string name="dns_custom_invalid_ip">Invalid IPv4 address (e.g. 9.9.9.9)</string>
     <string name="add_catalog_desc">Import a Trakt, MDBList or TMDB catalog URL, or add a YouTube video link</string>
 
     <!-- Player / audio -->
@@ -755,6 +758,23 @@
     <string name="live_menu_favorite_remove">Remove from favorites</string>
     <string name="live_menu_favorite_add">Add to favorites</string>
     <string name="live_menu_channel_variants">Quality variants</string>
+    <string name="live_menu_hide_channel">Hide channel</string>
+    <string name="live_menu_show_channel">Show channel</string>
+    <string name="live_menu_move_channel">Move channel</string>
+    <string name="live_menu_move_unavailable">Available in Favorites or in a group</string>
+    <string name="live_menu_select_multiple">Select multiple channels</string>
+    <string name="live_menu_show_hidden_channels">Show hidden channels</string>
+    <string name="live_menu_hide_hidden_channels">Hide hidden channels</string>
+    <string name="live_menu_exit_selection">Exit selection</string>
+    <string name="live_menu_bulk_favorite_add">Add to favorites (%1$d)</string>
+    <string name="live_menu_bulk_favorite_remove">Remove from favorites (%1$d)</string>
+    <string name="live_menu_bulk_hide">Hide (%1$d)</string>
+    <string name="live_menu_bulk_show">Show (%1$d)</string>
+    <string name="live_menu_selected_count">%1$d selected</string>
+    <string name="live_menu_panel_hint">OK: choose · Back: close</string>
+    <string name="live_selection_hint">%1$d selected · OK: check · Hold OK: actions · Back: exit</string>
+    <string name="live_move_hint">▲▼ Move · OK: save · Back: cancel</string>
+    <string name="live_cd_channel_hidden">Hidden channel</string>
     <string name="settings_iptv_favorites_home">Favorite channels on Home</string>
     <string name="settings_iptv_favorites_home_desc">Pin your starred IPTV channels to the top of the Home screen</string>
     <string name="settings_iptv_order_provider">Provider order</string>
@@ -1408,6 +1428,8 @@
     <string name="live_section_hidden">HIDDEN</string>
     <string name="live_label_yesterday">Yesterday</string>
     <string name="live_label_today">Today</string>
+    <string name="live_label_day_before_yesterday">Day before yesterday</string>
+    <string name="live_side_panel_no_programmes_day">No programmes for this day.</string>
     <string name="live_label_tomorrow">Tomorrow</string>
     <string name="live_label_starts_in_min">in %1$dm</string>
     <string name="live_label_starts_in_hm">in %1$dh %2$dm</string>
@@ -2229,4 +2251,19 @@
     <string name="news_topics_uncovered">No feed for these topics: %1$s</string>
     <string name="news_no_topic_sources">None of your sources covers these topics</string>
     <string name="news_no_topic_sources_desc">Pick more topics or other sources in Settings, News.</string>
+    <string name="live_now_sport">Sport</string>
+    <string name="live_now_cinema">Movies</string>
+    <string name="live_now_anime">Anime</string>
+    <string name="live_now_news">News</string>
+    <string name="live_now_entertainment">Entertainment</string>
+    <string name="live_menu_hide_section">Hide section</string>
+    <string name="live_menu_show_section">Show section</string>
+    <string name="settings_live_now_sections">Live now sections</string>
+    <string name="settings_live_now_sections_desc">Built from what is on air right now on FHD and 4K channels. Turn a section off to hide it from the Live TV menu.</string>
+    <string name="tv_text_size">Text size</string>
+    <string name="tv_text_size_desc">Size of the text in the TV section</string>
+    <string name="tv_text_size_small">Small</string>
+    <string name="tv_text_size_medium">Medium</string>
+    <string name="tv_text_size_large">Large</string>
+    <string name="tv_text_size_xlarge">Extra large</string>
 </resources>

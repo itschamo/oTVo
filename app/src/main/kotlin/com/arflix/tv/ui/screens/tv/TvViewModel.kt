@@ -183,6 +183,8 @@ class TvViewModel @Inject constructor(
 
     suspend fun cachedSportsMetadata() = sportsRepository.cachedMetadata()
     internal var cachedSportsSchedule: com.arflix.tv.ui.screens.tv.live.SportsScanResult? = null
+    /** Last live-now scan ("live:sport" -> rows), shown at once when Live TV reopens. */
+    internal var cachedLiveNowRows: com.arflix.tv.ui.screens.tv.live.LiveNowRows? = null
     internal var cachedSportsCatalogue: com.arflix.tv.ui.screens.tv.live.SportsScheduleSnapshot? = null
     private var sportsBroadcasterIndexLoad: Pair<SportsBroadcasterIndexKey, Deferred<SportsBroadcasterIndex>>? = null
 
@@ -224,11 +226,11 @@ class TvViewModel @Inject constructor(
         val key = profileId?.let { profileManager.profileStringKeyFor(it, "clock_format") } ?: profileManager.profileStringKey("clock_format")
         prefs[key] ?: "24h"
     }
-    /** Rows the TV guide is divided into, or null for the fixed row height. */
-    fun guideRowCount(profileId: String?) = context.settingsDataStore.data.map { prefs ->
-        val key = profileId?.let { profileManager.profileStringKeyFor(it, "guide_row_count") } ?: profileManager.profileStringKey("guide_row_count")
-        prefs[key]?.toIntOrNull()?.takeIf { it in 6..10 }
-    }
+    /** Text size of the Live TV browse screens (Settings → Interface → Text size). */
+    fun tvTextSize(profileId: String?) = context.settingsDataStore.data.map { prefs ->
+        val key = profileId?.let { profileManager.profileStringKeyFor(it, "tv_text_size") } ?: profileManager.profileStringKey("tv_text_size")
+        com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(prefs[key])
+    }.distinctUntilChanged()
 
     /**
      * Resolve an EPG title to a confident TMDB movie/series match.
@@ -1471,6 +1473,38 @@ class TvViewModel @Inject constructor(
     private fun moveFavoriteChannel(channelId: String, delta: Int) {
         viewModelScope.launch {
             iptvRepository.moveFavoriteChannel(channelId, delta)
+            scheduleIptvCloudSync()
+        }
+    }
+
+    /** Final position of a favourite after a Live TV "move" session. */
+    fun moveFavoriteChannelTo(channelId: String, toIndex: Int) {
+        viewModelScope.launch {
+            iptvRepository.moveFavoriteChannelTo(channelId, toIndex)
+            scheduleIptvCloudSync()
+        }
+    }
+
+    fun setFavoriteChannels(channelIds: Collection<String>, favorite: Boolean) {
+        if (channelIds.isEmpty()) return
+        viewModelScope.launch {
+            iptvRepository.setFavoriteChannels(channelIds, favorite)
+            scheduleIptvCloudSync()
+        }
+    }
+
+    fun setChannelsHidden(channelIds: Collection<String>, hidden: Boolean) {
+        if (channelIds.isEmpty()) return
+        viewModelScope.launch {
+            iptvRepository.setChannelsHidden(channelIds, hidden)
+            scheduleIptvCloudSync()
+        }
+    }
+
+    /** Manual order of one playlist category, keyed `"<playlistId>|<group>"`. */
+    fun setGroupChannelOrder(groupKey: String, channelIds: List<String>) {
+        viewModelScope.launch {
+            iptvRepository.setGroupChannelOrder(groupKey, channelIds)
             scheduleIptvCloudSync()
         }
     }

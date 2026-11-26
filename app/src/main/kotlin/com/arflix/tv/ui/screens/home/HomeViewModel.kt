@@ -1270,7 +1270,9 @@ class HomeViewModel @Inject constructor(
             ?: return FavoriteTvOutcome.Unavailable
         // favoriteChannels is read straight from DataStore, so an empty set is
         // authoritative even when the channel cache is stone cold.
-        val favoriteIds = snapshot.favoriteChannels.filter { it.isNotBlank() }
+        // Channels hidden from Live TV (long-press menu) stay off the home row too.
+        val hiddenChannelIds = iptvRepository.observeHiddenChannels().first().toHashSet()
+        val favoriteIds = snapshot.favoriteChannels.filter { it.isNotBlank() && it !in hiddenChannelIds }
         if (favoriteIds.isEmpty()) return FavoriteTvOutcome.Empty
 
         // snapshot.channels is only the currently-paged window — on a large playlist

@@ -26,7 +26,10 @@ class ApiProxyInterceptor : Interceptor {
                 // TMDB browsing is very high-volume. Proxy it only when the
                 // build explicitly opts in; otherwise use the direct API key
                 // and OkHttp cache to avoid runaway Function billing.
-                if (BuildConfig.ENABLE_TMDB_EDGE_PROXY) {
+                // Builds without a local TMDB key (forks, contributor builds) would
+                // otherwise get 401 on every call and an empty home, so they use the
+                // proxy, which injects the key server-side.
+                if (shouldProxyTmdb(BuildConfig.ENABLE_TMDB_EDGE_PROXY, Constants.TMDB_API_KEY)) {
                     val proxyRequest = rewriteForTmdbProxy(originalRequest) ?: originalRequest
                     chain.proceed(proxyRequest)
                 } else {
@@ -127,6 +130,12 @@ class ApiProxyInterceptor : Interceptor {
             .header("apikey", Constants.APP_ANON_KEY)
             .header("Authorization", "Bearer ${Constants.APP_ANON_KEY}")
             .build()
+    }
+
+    internal companion object {
+        /** TMDB goes through the proxy when the build opts in, or when there is no usable local key. */
+        fun shouldProxyTmdb(edgeProxyEnabled: Boolean, localTmdbApiKey: String): Boolean =
+            edgeProxyEnabled || localTmdbApiKey.isBlank()
     }
 
     private fun hasProxyConfig(): Boolean {

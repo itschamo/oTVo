@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -149,8 +150,6 @@ fun EpgGrid(
     favorites: Set<String>,
     variantCountFor: (EnrichedChannel) -> Int = { 1 },
     compact: Boolean = false,
-    /** Divide the guide into this many rows instead of using the fixed row height. */
-    rowCount: Int? = null,
     gridFocused: Boolean = false,
     backHandlingEnabled: Boolean = true,
     onMoveLeftFromChannels: () -> Unit = {},
@@ -579,7 +578,7 @@ fun EpgGrid(
                 }
             }
         } else if (!compact) {
-            Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 14.dp),
+            Row(Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!sidebarOpen) {
@@ -614,7 +613,9 @@ fun EpgGrid(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(headerHeight)
+                // Fixed height: the children fill it (fillMaxHeight / fillMaxSize), so an
+                // open-ended heightIn would let the header swallow the whole guide body.
+                .height(headerHeight.liveScaled())
                 .background(LiveColors.PanelDeep),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -714,10 +715,9 @@ fun EpgGrid(
 
         // ─── Body ───────────────────────────────────────────────────
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            // The clamp keeps rows readable and under the 60dp at which cells
-            // start showing descriptions.
-            val rowHeight = rowCount?.let { (maxHeight / it).coerceIn(24.dp, 56.dp) }
-                ?: if (compact) 52.dp else LiveDims.EpgRowHeight
+            // Tall enough for the channel logo and for both text lines at the chosen
+            // text size; on TV it stays under the 60dp at which cells show descriptions.
+            val rowHeight = liveGuideRowHeight(LocalLiveTextScale.current, compact)
             val totalWidth = halfHourWidth * slots.size
             val viewportWidth = (maxWidth - channelColumnWidth - 1.dp).coerceAtLeast(0.dp)
             val renderWindow by remember(hScroll, density, viewportWidth, pxPerMin) {

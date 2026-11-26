@@ -196,6 +196,11 @@
     <string name="show_loading_stats_desc">Exibir o progresso da resolução do stream</string>
     <string name="volume_boost_desc">Amplificar fontes com volume baixo (via LoudnessEnhancer do sistema)</string>
     <string name="dns_desc">Resolver requisições de API e streams</string>
+    <string name="dns_custom_title">DNS personalizado</string>
+    <string name="dns_custom_desc">A app usa estes servidores DNS em vez dos do seu router ou operador. O DNS 2 é usado quando o DNS 1 não responde.</string>
+    <string name="dns_custom_primary">DNS 1 (principal)</string>
+    <string name="dns_custom_secondary">DNS 2 (secundário, opcional)</string>
+    <string name="dns_custom_invalid_ip">Endereço IPv4 inválido (ex.: 9.9.9.9)</string>
     <string name="add_catalog_desc">Importar URL de catálogo do Trakt ou MDBList</string>
 
     <!-- Player / audio -->
@@ -605,6 +610,23 @@
     <string name="live_menu_favorite_remove">Remover dos favoritos</string>
     <string name="live_menu_favorite_add">Adicionar aos favoritos</string>
     <string name="live_menu_channel_variants">Variações de qualidade</string>
+    <string name="live_menu_hide_channel">Ocultar canal</string>
+    <string name="live_menu_show_channel">Mostrar canal</string>
+    <string name="live_menu_move_channel">Mover canal</string>
+    <string name="live_menu_move_unavailable">Disponível nos Favoritos ou num grupo</string>
+    <string name="live_menu_select_multiple">Selecionar vários canais</string>
+    <string name="live_menu_show_hidden_channels">Mostrar canais ocultos</string>
+    <string name="live_menu_hide_hidden_channels">Esconder canais ocultos</string>
+    <string name="live_menu_exit_selection">Sair da seleção</string>
+    <string name="live_menu_bulk_favorite_add">Adicionar aos favoritos (%1$d)</string>
+    <string name="live_menu_bulk_favorite_remove">Remover dos favoritos (%1$d)</string>
+    <string name="live_menu_bulk_hide">Ocultar (%1$d)</string>
+    <string name="live_menu_bulk_show">Mostrar (%1$d)</string>
+    <string name="live_menu_selected_count">%1$d selecionado(s)</string>
+    <string name="live_menu_panel_hint">OK: escolher · Voltar: fechar</string>
+    <string name="live_selection_hint">%1$d selecionado(s) · OK: marcar · Manter OK: ações · Voltar: sair</string>
+    <string name="live_move_hint">▲▼ Mover · OK: guardar · Voltar: cancelar</string>
+    <string name="live_cd_channel_hidden">Canal oculto</string>
     <string name="settings_iptv_favorites_home">Canais favoritos no Início</string>
     <string name="settings_iptv_favorites_home_desc">Fixar seus canais favoritos de IPTV no topo da tela inicial</string>
     <string name="settings_iptv_order_provider">Ordem do provedor</string>
@@ -1038,6 +1060,8 @@
     <string name="live_section_hidden">OCULTO</string>
     <string name="live_label_yesterday">Ontem</string>
     <string name="live_label_today">Hoje</string>
+    <string name="live_label_day_before_yesterday">Anteontem</string>
+    <string name="live_side_panel_no_programmes_day">Sem programas para este dia.</string>
     <string name="live_label_tomorrow">Amanhã</string>
     <string name="live_label_starts_in_min">em %1$d min</string>
     <string name="live_label_starts_in_hm">em %1$dh %2$dmin</string>
@@ -1584,4 +1608,20 @@
     <string name="phone_input_page_sent">Enviado ✓ — prima OK na TV.</string>
     <string name="phone_input_page_not_sent">Não enviado</string>
     <string name="phone_input_page_expired">Este código expirou — leia novamente o código QR na TV.</string>
+    <string name="live_now_sport">Desporto</string>
+    <string name="live_now_cinema">Cinema</string>
+    <string name="live_now_anime">Anime</string>
+    <string name="live_now_news">Notícias</string>
+    <string name="live_now_entertainment">Entretenimento</string>
+    <string name="live_menu_hide_section">Ocultar secção</string>
+    <string name="live_menu_show_section">Mostrar secção</string>
+    <string name="settings_live_now_sections">Secções em direto</string>
+    <string name="settings_live_now_sections_desc">Criadas a partir do que está a passar agora nos canais FHD e 4K. Desative uma secção para a ocultar do menu de TV.</string>
+    <string name="live_cat_documentary">Documentários</string>
+    <string name="tv_text_size">Tamanho do texto</string>
+    <string name="tv_text_size_desc">Tamanho dos textos da secção TV</string>
+    <string name="tv_text_size_small">Pequeno</string>
+    <string name="tv_text_size_medium">Médio</string>
+    <string name="tv_text_size_large">Grande</string>
+    <string name="tv_text_size_xlarge">Muito grande</string>
 </resources>

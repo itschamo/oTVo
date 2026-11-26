@@ -423,7 +423,7 @@ private fun PlaylistSubwayTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(58.dp)
+                .heightIn(min = 58.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(LiveColors.Panel)
                 .border(
@@ -556,7 +556,7 @@ private fun PlaylistSubwayTile(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(54.dp)
+                                        .heightIn(min = 54.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .background(if (isSelected) liveAccent().copy(alpha = 0.16f) else LiveColors.PanelRaised)
                                         .border(

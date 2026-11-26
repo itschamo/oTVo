@@ -371,7 +371,7 @@ internal fun SportsGuidePane(
                 }
             } else {
                 Row(
-                    Modifier.height(38.dp).padding(horizontal = 14.dp),
+                    Modifier.heightIn(min = 38.dp).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -499,7 +499,7 @@ internal fun SportsGuidePane(
                                     returnFocus = requester; showScore = false; selected = event
                                 }
                                 .padding(2.dp)) {
-                                if (scheduleOnly) Row(Modifier.fillMaxWidth().height(36.dp)
+                                if (scheduleOnly) Row(Modifier.fillMaxWidth().heightIn(min = 36.dp)
                                     .border(2.dp, if (focused) Color.White else LiveColors.DividerStrong, RoundedCornerShape(8.dp))
                                     .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text(eventTime(event), color = LiveColors.Fg, fontSize = 11.sp)

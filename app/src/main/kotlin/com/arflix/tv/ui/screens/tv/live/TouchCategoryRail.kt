@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -71,7 +72,7 @@ fun TouchCategoryRail(
         item(key = "search", contentType = "rail-search") {
             Row(
                 modifier = Modifier
-                    .height(38.dp)
+                    .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(LiveColors.PanelRaised)
                     .clickable(onClick = onOpenSearch)
@@ -104,7 +105,7 @@ fun TouchCategoryRail(
             }
             Box(
                 modifier = Modifier
-                    .height(38.dp)
+                    .heightIn(min = 38.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (active) liveAccent() else LiveColors.Panel)
                     .clickable {

@@ -23,8 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
@@ -102,6 +106,13 @@ fun ChannelRow(
     // Latches for the duration of one long press so the trailing repeats and the KeyUp
     // can be swallowed before combinedClickable turns them into a click.
     var longPressConsumed by remember { mutableStateOf(false) }
+    // Long-press editing modes (multi-select, move, show hidden) — see ChannelEditing.kt.
+    val editVisuals = LocalChannelEditVisuals.current
+    val selectionMode = editVisuals.selection != null
+    val isChecked = editVisuals.selection?.contains(channel.id) == true
+    val isMoving = editVisuals.movingId == channel.id
+    val isHiddenChannel = channel.id in editVisuals.hidden
+    val accent = liveAccent()
     val bg = when {
         visuallyFocused -> Color.White
         isActive -> LiveColors.FocusBg
@@ -115,6 +126,7 @@ fun ChannelRow(
         modifier = modifier
             .fillMaxWidth()
             .height(rowHeight)
+            .then(if (isHiddenChannel) Modifier.graphicsLayer { alpha = 0.45f } else Modifier)
             .onFocusChanged {
                 focused = it.hasFocus
                 if (it.hasFocus) onFocused()
@@ -141,6 +153,17 @@ fun ChannelRow(
                         size = Size((surfaceSize.width - stroke).coerceAtLeast(0f), (surfaceSize.height - stroke).coerceAtLeast(0f)),
                         cornerRadius = CornerRadius((radius - stroke / 2f).coerceAtLeast(0f)),
                         style = Stroke(stroke),
+                    )
+                }
+                if (isMoving) {
+                    // The row being moved keeps an accent outline on top of the focus ring.
+                    val moveStroke = 3.dp.toPx()
+                    drawRoundRect(
+                        color = accent,
+                        topLeft = Offset(inset + moveStroke / 2f, inset + moveStroke / 2f),
+                        size = Size((surfaceSize.width - moveStroke).coerceAtLeast(0f), (surfaceSize.height - moveStroke).coerceAtLeast(0f)),
+                        cornerRadius = CornerRadius((radius - moveStroke / 2f).coerceAtLeast(0f)),
+                        style = Stroke(moveStroke),
                     )
                 }
             }
@@ -211,7 +234,7 @@ fun ChannelRow(
             // ─ channel number ────────────────────────────────────
             Box(
                 modifier = Modifier
-                    .width(32.dp)
+                    .width(32.dp.liveScaled())
                     .padding(start = 8.dp, end = 4.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -226,8 +249,32 @@ fun ChannelRow(
             Spacer(Modifier.width(10.dp))
         }
 
+        // ─ multi-select checkbox / move handle ───────────────
+        if (selectionMode) {
+            Icon(
+                imageVector = if (isChecked) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
+                contentDescription = null,
+                tint = when {
+                    visuallyFocused -> Color.Black
+                    isChecked -> accent
+                    else -> secondary
+                },
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        if (isMoving) {
+            Icon(
+                imageVector = Icons.Filled.SwapVert,
+                contentDescription = null,
+                tint = if (visuallyFocused) Color.Black else accent,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+
         // ─ logo ──────────────────────────────────────────────
-        ChannelLogo(channel = channel, size = 24.dp)
+        ChannelLogo(channel = channel, size = LiveChannelLogoSize)
 
         Spacer(Modifier.width(6.dp))
 
@@ -257,6 +304,15 @@ fun ChannelRow(
                     Icon(
                         imageVector = Icons.Filled.Star,
                         contentDescription = null,
+                        tint = foreground,
+                        modifier = Modifier.size(11.dp),
+                    )
+                }
+                if (isHiddenChannel) {
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector = Icons.Filled.VisibilityOff,
+                        contentDescription = stringResource(R.string.live_cd_channel_hidden),
                         tint = foreground,
                         modifier = Modifier.size(11.dp),
                     )

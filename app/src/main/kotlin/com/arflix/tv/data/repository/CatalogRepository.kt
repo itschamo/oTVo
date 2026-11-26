@@ -1546,7 +1546,8 @@ class CatalogRepository @Inject constructor(
             // Genre pages have no detail endpoint; the slug names them well enough.
             else -> null
         }
-        val name = if (endpoint == null || apiKey.isBlank()) {
+        // A blank key is fine: ApiProxyInterceptor then routes the call through the TMDB proxy.
+        val name = if (endpoint == null) {
             null
         } else {
             val body = fetchUrl("https://api.themoviedb.org/3/$endpoint?api_key=$apiKey")

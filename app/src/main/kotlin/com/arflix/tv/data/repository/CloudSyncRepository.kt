@@ -14,6 +14,7 @@ import com.arflix.tv.data.model.Profile
 import com.arflix.tv.data.model.StreamSearchMode
 import com.arflix.tv.data.repository.ContinueWatchingItem
 import com.arflix.tv.network.OkHttpProvider
+import com.arflix.tv.network.UdpDns
 import com.arflix.tv.ui.components.CARD_LAYOUT_MODE_LANDSCAPE
 import com.arflix.tv.ui.components.catalogueRowLayoutKeyFromPreferenceName
 import com.arflix.tv.ui.components.catalogueRowLayoutPreferencePrefixFor
@@ -126,6 +127,8 @@ class CloudSyncRepository @Inject constructor(
     private val cloudSyncFieldTsKey = stringPreferencesKey("cloud_sync_field_ts")
     private val cloudSyncFieldBaseKey = stringPreferencesKey("cloud_sync_field_base")
     private val globalDnsProviderKey = stringPreferencesKey(OkHttpProvider.DNS_PROVIDER_PREF_KEY)
+    private val dnsCustomPrimaryKey = stringPreferencesKey(OkHttpProvider.DNS_CUSTOM_PRIMARY_PREF_KEY)
+    private val dnsCustomSecondaryKey = stringPreferencesKey(OkHttpProvider.DNS_CUSTOM_SECONDARY_PREF_KEY)
     private val customUserAgentKey = stringPreferencesKey(OkHttpProvider.USER_AGENT_PREF_KEY)
     @Volatile
     private var latestLocalDirtyAt: Long = 0L
@@ -360,7 +363,8 @@ class CloudSyncRepository @Inject constructor(
         val watchlistOnHome: Boolean? = null,
         val hiddenNavigationSections: List<String>? = null,
         val clockFormat: String = "24h",
-        val guideRowCount: Int? = null,
+        /** Live TV text size id; null from older clients, which keeps the local value. */
+        val tvTextSize: String? = null,
         val showBudget: Boolean = true,
         val showEpisodeRatings: Boolean = false,
         val animeEpisodeStructuring: String = AnimeStructuringStyle.BROADCAST.id,
@@ -416,8 +420,8 @@ class CloudSyncRepository @Inject constructor(
         profileManager.profileStringKeyFor(profileId, "trailer_delay_seconds")
     private fun clockFormatKeyFor(profileId: String) =
         profileManager.profileStringKeyFor(profileId, "clock_format")
-    private fun guideRowCountKeyFor(profileId: String) =
-        profileManager.profileStringKeyFor(profileId, "guide_row_count")
+    private fun tvTextSizeKeyFor(profileId: String) =
+        profileManager.profileStringKeyFor(profileId, "tv_text_size")
     private fun showBudgetKeyFor(profileId: String) =
         profileManager.profileBooleanKeyFor(profileId, "show_budget_on_home")
     private fun showEpisodeRatingsKeyFor(profileId: String) =
@@ -551,7 +555,7 @@ class CloudSyncRepository @Inject constructor(
 
     private val globalMergeKeys = listOf(
         "accentColor", "oledBlackBackground", "skipProfileSelection", "customUserAgent",
-        "dnsProvider", "subtitleAiEnabled", "subtitleAiAutoSelect", "subtitleAiFindBestMatch",
+        "dnsProvider", "dnsCustomPrimary", "dnsCustomSecondary", "subtitleAiEnabled", "subtitleAiAutoSelect", "subtitleAiFindBestMatch",
         "subtitlePreloadEnabled", "dolbyVisionCompatEnabled", "subtitleAiApiKey",
         "subtitleAiModel", "subtitleRemoveHearingImpaired", "telegramSearchOnClickOnly",
         "subtitleHearingSyncV2", "liveAiSubsEnabled", "liveAiSubsAutoStart"
@@ -770,8 +774,8 @@ class CloudSyncRepository @Inject constructor(
                         watchlistOnHome = prefs[watchlistOnHomeKeyFor(profile.id)] ?: false,
                         hiddenNavigationSections = com.arflix.tv.util.navigationSectionsForCloud(prefs, profile.id),
                         clockFormat = prefs[clockFormatKeyFor(profile.id)] ?: "24h",
-                        guideRowCount = prefs[guideRowCountKeyFor(profile.id)]?.toIntOrNull()
-                            ?.takeIf { it in 6..10 } ?: 0,
+                        tvTextSize = com.arflix.tv.ui.screens.tv.live.TvTextSize
+                            .fromId(prefs[tvTextSizeKeyFor(profile.id)]).id,
                         showBudget = prefs[showBudgetKeyFor(profile.id)] ?: true,
                         showEpisodeRatings = prefs[showEpisodeRatingsKeyFor(profile.id)] ?: false,
                         animeEpisodeStructuring = prefs[animeEpisodeStructuringKeyFor(profile.id)] ?: AnimeStructuringStyle.BROADCAST.id,
@@ -836,6 +840,8 @@ class CloudSyncRepository @Inject constructor(
         root.put("autoPlayMaxSizeGb", AutoplayLimits.normalizeSizeGb(prefs[profileManager.profileIntKey("auto_play_max_size_gb")] ?: 0))
         root.put("includeSpecials", prefs[includeSpecialsKey()] ?: false)
         root.put("dnsProvider", globalDnsProvider)
+        root.put("dnsCustomPrimary", prefs[dnsCustomPrimaryKey] ?: "")
+        root.put("dnsCustomSecondary", prefs[dnsCustomSecondaryKey] ?: "")
         root.put("customUserAgent", prefs[customUserAgentKey] ?: "")
         root.put("oledBlackBackground", prefs[OLED_BLACK_BACKGROUND_KEY] ?: false)
         val accentColor = prefs[ACCENT_COLOR_KEY] ?: "White"
@@ -1770,9 +1776,9 @@ class CloudSyncRepository @Inject constructor(
                         com.arflix.tv.util.restoreNavigationSections(prefs, profileId, state.hiddenNavigationSections)
                         prefs[clockFormatKeyFor(profileId)] = state.clockFormat
                         // Older clients omit this field; keep the local preference in that case.
-                        state.guideRowCount?.let { count ->
-                            prefs[guideRowCountKeyFor(profileId)] =
-                                (count.takeIf { it in 6..10 } ?: 0).toString()
+                        state.tvTextSize?.let { size ->
+                            prefs[tvTextSizeKeyFor(profileId)] =
+                                com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(size).id
                         }
                         prefs[showBudgetKeyFor(profileId)] = state.showBudget
                         prefs[showEpisodeRatingsKeyFor(profileId)] = state.showEpisodeRatings
@@ -1896,9 +1902,12 @@ class CloudSyncRepository @Inject constructor(
         }
 
         var restoredDnsProvider: String? = null
+        var restoredCustomDns: Pair<String, String>? = null
         var restoredCustomUserAgent: String? = null
         if (
             root.has("dnsProvider") ||
+            root.has("dnsCustomPrimary") ||
+            root.has("dnsCustomSecondary") ||
             root.has("customUserAgent") ||
             root.has("oledBlackBackground") ||
             root.has("accentColor") ||
@@ -1910,6 +1919,23 @@ class CloudSyncRepository @Inject constructor(
                     prefs[globalDnsProviderKey] = dnsProvider
                     prefs[dnsProviderKeyFor(activeProfileId)] = dnsProvider
                     restoredDnsProvider = dnsProvider
+                }
+                if (root.has("dnsCustomPrimary") || root.has("dnsCustomSecondary")) {
+                    val primary = root.optString("dnsCustomPrimary", prefs[dnsCustomPrimaryKey] ?: "").trim()
+                    val secondary = root.optString("dnsCustomSecondary", prefs[dnsCustomSecondaryKey] ?: "").trim()
+                    if (UdpDns.isValidIpv4(primary)) prefs[dnsCustomPrimaryKey] = primary else prefs.remove(dnsCustomPrimaryKey)
+                    if (UdpDns.isValidIpv4(secondary)) prefs[dnsCustomSecondaryKey] = secondary else prefs.remove(dnsCustomSecondaryKey)
+                    restoredCustomDns = primary to secondary
+                }
+                // A custom provider restored without any usable server would silently mean
+                // System DNS; persist it as such so every screen agrees.
+                val effectiveProvider = prefs[globalDnsProviderKey]
+                if (OkHttpProvider.parseDnsProvider(effectiveProvider) == OkHttpProvider.AppDnsProvider.CUSTOM &&
+                    !UdpDns.isValidIpv4(prefs[dnsCustomPrimaryKey])
+                ) {
+                    prefs[globalDnsProviderKey] = "system"
+                    prefs[dnsProviderKeyFor(activeProfileId)] = "system"
+                    if (restoredDnsProvider != null) restoredDnsProvider = "system"
                 }
                 if (root.has("customUserAgent")) {
                     val userAgent = root.optString("customUserAgent", "").trim()
@@ -1930,6 +1956,7 @@ class CloudSyncRepository @Inject constructor(
                     ).ifBlank { "White" }
                 }
             }
+            restoredCustomDns?.let { (primary, secondary) -> OkHttpProvider.setCustomDnsServers(primary, secondary) }
             restoredDnsProvider?.let { OkHttpProvider.setDnsProvider(OkHttpProvider.parseDnsProvider(it)) }
             restoredCustomUserAgent?.let { OkHttpProvider.setCustomUserAgent(it) }
         }

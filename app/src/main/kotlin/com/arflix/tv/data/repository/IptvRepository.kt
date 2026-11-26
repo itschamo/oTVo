@@ -385,6 +385,8 @@ data class IptvCloudProfileState(
     val favoriteGroups: List<String> = emptyList(),
     val favoriteChannels: List<String> = emptyList(),
     val hiddenGroups: List<String> = emptyList(),
+    /** Individual channel ids hidden from Live TV lists (channel long-press menu). */
+    val hiddenChannels: List<String> = emptyList(),
     val lockedGroups: List<String> = emptyList(),
     val groupOrder: List<String> = emptyList(),
     val groupOrderSchema: Int = 0,
@@ -1217,6 +1219,12 @@ class IptvRepository @Inject constructor(
     fun observeHiddenGroups(): Flow<List<String>> =
         profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
             decodeHiddenGroups(prefs)
+        }
+
+    /** Channel ids hidden one by one from the Live TV channel long-press menu. */
+    fun observeHiddenChannels(): Flow<List<String>> =
+        profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
+            decodeIdList(prefs[hiddenChannelsKey()].orEmpty())
         }
 
     /**
@@ -2633,6 +2641,7 @@ class IptvRepository @Inject constructor(
             prefs.remove(favoriteGroupsKey())
             prefs.remove(favoriteChannelsKey())
             prefs.remove(hiddenGroupsKey())
+            prefs.remove(hiddenChannelsKey())
             prefs.remove(lockedGroupsKey())
             prefs.remove(groupOrderKey())
             prefs.remove(groupOrderSchemaKey())
@@ -2644,6 +2653,7 @@ class IptvRepository @Inject constructor(
                 .put("stalkerPortals", org.json.JSONArray()).put("stalkerPortalUrl", "").put("stalkerMacAddress", "")
                 .put("favoriteGroups", org.json.JSONArray()).put("favoriteChannels", org.json.JSONArray())
                 .put("hiddenGroups", org.json.JSONArray()).put("lockedGroups", org.json.JSONArray())
+                .put("hiddenChannels", org.json.JSONArray())
                 .put("groupOrder", org.json.JSONArray()).put("groupOrderSchema", IPTV_GROUP_ORDER_SCHEMA)
                 .put("channelOrder", org.json.JSONObject()).put("groupNames", org.json.JSONObject()))
         }
@@ -3009,6 +3019,104 @@ class IptvRepository @Inject constructor(
                 profileManager.getProfileIdSync(),
                 "move favorite channel"
             )
+        }
+    }
+
+    /** Moves a favourite to [toIndex] in the favourites order (the Live TV and home order). */
+    suspend fun moveFavoriteChannelTo(channelId: String, toIndex: Int) {
+        val trimmed = channelId.trim()
+        if (trimmed.isEmpty()) return
+        var changed = false
+        editLocalIptvSettings { prefs ->
+            val existing = decodeFavoriteChannels(prefs)
+            val updated = idListWithItemMovedTo(existing, trimmed, toIndex)
+            if (updated != existing) {
+                prefs[favoriteChannelsKey()] = gson.toJson(updated)
+                changed = true
+            }
+        }
+        if (changed) {
+            invalidationBus.markDirty(CloudSyncScope.IPTV, profileManager.getProfileIdSync(), "move favorite channel")
+        }
+    }
+
+    /** Adds or removes several channels from the favourites at once. */
+    suspend fun setFavoriteChannels(channelIds: Collection<String>, favorite: Boolean) {
+        val ids = channelIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (ids.isEmpty()) return
+        var changed = false
+        editLocalIptvSettings { prefs ->
+            val existing = decodeFavoriteChannels(prefs)
+            val updated = favoriteChannelsWithMemberships(existing, ids, favorite)
+            if (updated != existing) {
+                prefs[favoriteChannelsKey()] = gson.toJson(updated)
+                changed = true
+            }
+        }
+        if (changed) {
+            invalidationBus.markDirty(CloudSyncScope.IPTV, profileManager.getProfileIdSync(), "set favorite channels")
+        }
+    }
+
+    /**
+     * Smart Live TV sections ("live:sport", …) the user turned off. Local to this
+     * device and profile; a hidden section is not scanned either.
+     */
+    fun observeHiddenLiveNowSections(): Flow<List<String>> =
+        profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
+            decodeIdList(prefs[hiddenLiveNowSectionsKey()].orEmpty())
+        }
+
+    suspend fun setLiveNowSectionHidden(sectionId: String, hidden: Boolean) {
+        val id = sectionId.trim().takeIf { it.isNotEmpty() } ?: return
+        context.settingsDataStore.edit { prefs ->
+            val existing = decodeIdList(prefs[hiddenLiveNowSectionsKey()].orEmpty())
+            val updated = if (hidden) (existing + id).distinct() else existing - id
+            if (updated.isEmpty()) prefs.remove(hiddenLiveNowSectionsKey())
+            else prefs[hiddenLiveNowSectionsKey()] = gson.toJson(updated)
+        }
+    }
+
+    /** Hides or shows individual channels in Live TV. */
+    suspend fun setChannelsHidden(channelIds: Collection<String>, hidden: Boolean) {
+        val ids = channelIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (ids.isEmpty()) return
+        var changed = false
+        editLocalIptvSettings { prefs ->
+            val existing = decodeIdList(prefs[hiddenChannelsKey()].orEmpty())
+            val updated = hiddenChannelsWithMembership(existing, ids, hidden)
+            if (updated != existing) {
+                if (updated.isEmpty()) prefs.remove(hiddenChannelsKey())
+                else prefs[hiddenChannelsKey()] = gson.toJson(updated)
+                changed = true
+            }
+        }
+        if (changed) {
+            invalidationBus.markDirty(CloudSyncScope.IPTV, profileManager.getProfileIdSync(), "set hidden channels")
+        }
+    }
+
+    /**
+     * Stores the manual order of one playlist category (`"<playlistId>|<group>"`): the same
+     * [IptvCloudProfileState.channelOrder] entry ARVIO Web Settings writes, so both stay in step.
+     */
+    suspend fun setGroupChannelOrder(groupKey: String, channelIds: List<String>) {
+        val key = groupKey.trim()
+        if ('|' !in key) return
+        val ids = channelIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        var changed = false
+        editLocalIptvSettings { prefs ->
+            val existing = decodeChannelOrder(prefs[channelOrderKey()].orEmpty())
+            val updated = existing.toMutableMap()
+            if (ids.isEmpty()) updated.remove(key) else updated[key] = ids
+            if (updated != existing) {
+                if (updated.isEmpty()) prefs.remove(channelOrderKey())
+                else prefs[channelOrderKey()] = gson.toJson(updated)
+                changed = true
+            }
+        }
+        if (changed) {
+            invalidationBus.markDirty(CloudSyncScope.IPTV, profileManager.getProfileIdSync(), "set channel order")
         }
     }
 
@@ -4812,6 +4920,7 @@ class IptvRepository @Inject constructor(
             "favoriteGroups" to json(favoriteGroupsKeyFor(profileId)) { org.json.JSONArray() },
             "favoriteChannels" to json(favoriteChannelsKeyFor(profileId)) { org.json.JSONArray() },
             "hiddenGroups" to json(hiddenGroupsKeyFor(profileId)) { org.json.JSONArray() },
+            "hiddenChannels" to json(hiddenChannelsKeyFor(profileId)) { org.json.JSONArray() },
             "lockedGroups" to json(lockedGroupsKeyFor(profileId)) { org.json.JSONArray() },
             "groupOrder" to json(groupOrderKeyFor(profileId)) { org.json.JSONArray() },
             "channelOrder" to json(channelOrderKeyFor(profileId)) { org.json.JSONObject() },
@@ -4924,6 +5033,11 @@ class IptvRepository @Inject constructor(
     private fun hiddenGroupsKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_hidden_groups")
     private fun hiddenGroupsKeyFor(profileId: String): Preferences.Key<String> =
         profileManager.profileStringKeyFor(profileId, "iptv_hidden_groups")
+    private fun hiddenLiveNowSectionsKey(): Preferences.Key<String> =
+        profileManager.profileStringKey("iptv_hidden_live_now_sections")
+    private fun hiddenChannelsKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_hidden_channels")
+    private fun hiddenChannelsKeyFor(profileId: String): Preferences.Key<String> =
+        profileManager.profileStringKeyFor(profileId, "iptv_hidden_channels")
     private fun lockedGroupsKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_locked_groups")
     private fun lockedGroupsKeyFor(profileId: String): Preferences.Key<String> =
         profileManager.profileStringKeyFor(profileId, "iptv_locked_groups")
@@ -4945,6 +5059,15 @@ class IptvRepository @Inject constructor(
     private fun tvSessionKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_tv_session")
     private fun tvSessionKeyFor(profileId: String): Preferences.Key<String> =
         profileManager.profileStringKeyFor(profileId, "iptv_tv_session")
+
+    /** A JSON list of ids, trimmed and de-duplicated; tolerates Gson nulls. */
+    private fun decodeIdList(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return runCatching {
+            val type = TypeToken.getParameterized(List::class.java, String::class.java).type
+            normalizeIptvIdList(gson.fromJson<List<String>>(raw, type))
+        }.getOrDefault(emptyList())
+    }
 
     private fun decodeHiddenGroups(prefs: Preferences): List<String> {
         val raw = prefs[hiddenGroupsKey()].orEmpty()
@@ -5156,6 +5279,7 @@ class IptvRepository @Inject constructor(
             stalkerPortals = stalkerPortals,
             favoriteGroups = decodeFavoriteGroups(prefs[favoriteGroupsKeyFor(safeProfileId)].orEmpty()),
             favoriteChannels = decodeFavoriteChannels(prefs[favoriteChannelsKeyFor(safeProfileId)].orEmpty()),
+            hiddenChannels = decodeIdList(prefs[hiddenChannelsKeyFor(safeProfileId)].orEmpty()),
             hiddenGroups = if (hiddenRaw.isNotBlank()) {
                 runCatching {
                     val type = TypeToken.getParameterized(List::class.java, String::class.java).type
@@ -5199,7 +5323,11 @@ class IptvRepository @Inject constructor(
     ): Boolean {
         val safeProfileId = profileId.trim().ifBlank { "default" }
         val previousState = exportCloudConfigForProfile(safeProfileId)
-        if (previousState == state) return false
+        // A payload without hiddenChannels (ARVIO Web, older app) leaves that field as it is here.
+        val comparableState = if (runCatching { state.hiddenChannels }.getOrNull() == null) {
+            state.copy(hiddenChannels = previousState.hiddenChannels)
+        } else state
+        if (previousState == comparableState) return false
         val normalizedM3u = normalizeStoredIptvUrl(state.m3uUrl)
         val normalizedEpgUrls = normalizeStoredEpgInputs(state.epgUrl)
         val normalizedEpg = normalizedEpgUrls.firstOrNull().orEmpty()
@@ -5259,6 +5387,15 @@ class IptvRepository @Inject constructor(
             .map(StalkerPortalSupport::migrateLegacyChannelId)
             .filter { it.isNotBlank() }
             .distinct()
+        // Older payloads (and ARVIO Web) do not carry the field; Gson leaves it null then,
+        // and an absent field must not wipe the channels hidden on this device.
+        val incomingHiddenChannels: List<String>? = runCatching { state.hiddenChannels }.getOrNull()
+        val normalizedHiddenChannels = incomingHiddenChannels?.let { ids ->
+            normalizeIptvIdList(ids)
+                .map(StalkerPortalSupport::migrateLegacyChannelId)
+                .filter { it.isNotBlank() }
+                .distinct()
+        }
         val normalizedTvSession = state.tvSession.copy(
             lastChannelId = StalkerPortalSupport.migrateLegacyChannelId(state.tvSession.lastChannelId),
             lastGroupName = state.tvSession.lastGroupName.trim(),
@@ -5291,6 +5428,11 @@ class IptvRepository @Inject constructor(
             prefs[favoriteChannelsKeyFor(safeProfileId)] = gson.toJson(normalizedFavoriteChannels)
             if (normalizedHiddenGroups.isEmpty()) prefs.remove(hiddenGroupsKeyFor(safeProfileId))
             else prefs[hiddenGroupsKeyFor(safeProfileId)] = gson.toJson(normalizedHiddenGroups)
+            when {
+                normalizedHiddenChannels == null -> Unit
+                normalizedHiddenChannels.isEmpty() -> prefs.remove(hiddenChannelsKeyFor(safeProfileId))
+                else -> prefs[hiddenChannelsKeyFor(safeProfileId)] = gson.toJson(normalizedHiddenChannels)
+            }
             if (normalizedLockedGroups.isEmpty()) prefs.remove(lockedGroupsKeyFor(safeProfileId))
             else prefs[lockedGroupsKeyFor(safeProfileId)] = gson.toJson(normalizedLockedGroups)
             if (normalizedGroupOrder.isEmpty()) prefs.remove(groupOrderKeyFor(safeProfileId))

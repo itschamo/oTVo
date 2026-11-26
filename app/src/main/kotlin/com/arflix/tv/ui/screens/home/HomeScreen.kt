@@ -2132,9 +2132,15 @@ private fun HeroSection(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 if (primaryNetworkLogo != null) {
-                                    val networkLogoRequest = remember(primaryNetworkLogo, context) {
+                                    val networkLogoDensity = LocalDensity.current
+                                    val networkLogoRequest = remember(primaryNetworkLogo, context, networkLogoDensity) {
+                                        // Decode at the 52x16dp slot size instead of the source resolution.
+                                        val logoW = with(networkLogoDensity) { 52.dp.roundToPx() }.coerceAtLeast(1)
+                                        val logoH = with(networkLogoDensity) { 16.dp.roundToPx() }.coerceAtLeast(1)
                                         ImageRequest.Builder(context)
                                             .data(primaryNetworkLogo)
+                                            .size(logoW, logoH)
+                                            .precision(Precision.INEXACT)
                                             .bitmapConfig(Bitmap.Config.ARGB_8888)
                                             .allowRgb565(false)
                                             .build()

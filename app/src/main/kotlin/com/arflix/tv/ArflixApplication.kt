@@ -128,7 +128,14 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
             val prefs = settingsDataStore.data.first()
             val dnsKey = androidx.datastore.preferences.core.stringPreferencesKey(OkHttpProvider.DNS_PROVIDER_PREF_KEY)
             val dnsPref = prefs[dnsKey]
-            val provider = OkHttpProvider.parseDnsProvider(dnsPref)
+            var provider = OkHttpProvider.parseDnsProvider(dnsPref)
+            if (provider == OkHttpProvider.AppDnsProvider.CUSTOM) {
+                val primary = prefs[androidx.datastore.preferences.core.stringPreferencesKey(OkHttpProvider.DNS_CUSTOM_PRIMARY_PREF_KEY)]
+                val secondary = prefs[androidx.datastore.preferences.core.stringPreferencesKey(OkHttpProvider.DNS_CUSTOM_SECONDARY_PREF_KEY)]
+                if (!OkHttpProvider.setCustomDnsServers(primary, secondary)) {
+                    provider = OkHttpProvider.AppDnsProvider.SYSTEM
+                }
+            }
             OkHttpProvider.setDnsProvider(provider)
 
             val uaKey = androidx.datastore.preferences.core.stringPreferencesKey(OkHttpProvider.USER_AGENT_PREF_KEY)

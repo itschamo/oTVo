@@ -335,12 +335,15 @@ internal fun prepareGuideChannels(
     hiddenGroups: Set<String>,
     restrictedGroups: Set<String>,
     channelOrder: Map<String, List<String>> = emptyMap(),
+    /** Channels hidden one by one from the long-press menu; empty while "show hidden" is on. */
+    hiddenChannels: Set<String> = emptySet(),
 ): List<EnrichedChannel> {
     val visible = channels.filterNot {
+        it.id in hiddenChannels ||
         isHiddenPlaylistGroup(it, hiddenGroups) || isRestrictedPlaylistGroup(it, restrictedGroups) ||
             (categoryId in setOf("all", "fav", "recent") && it.isAdult)
     }.distinctBy { it.id }
-    return if (categoryId == "fav" || categoryId == "recent") visible
+    return if (categoryId == "fav" || categoryId == "recent" || isLiveNowCategoryId(categoryId)) visible
         else applyManualChannelOrder(sortChannelsByConfiguredOrder(visible, sortOrder), categoryId, channelOrder)
 }
 
@@ -410,6 +413,11 @@ fun liveCategoryLabel(raw: String): String = when (raw) {
     "Kids · Global" -> stringResource(R.string.live_cat_global_kids)
     "Documentary" -> stringResource(R.string.live_cat_documentary)
     "Music" -> stringResource(R.string.live_cat_music)
+    "Sport" -> stringResource(R.string.live_now_sport)
+    "Cinema" -> stringResource(R.string.live_now_cinema)
+    "Anime" -> stringResource(R.string.live_now_anime)
+    "News" -> stringResource(R.string.live_now_news)
+    "Entertainment" -> stringResource(R.string.live_now_entertainment)
     else -> raw
 }
 
@@ -491,6 +499,10 @@ private fun playlistGroupKey(playlistId: String, group: String): String {
     return com.arflix.tv.data.model.PlaylistGroupKey.build(playlistId, playlistGroupLabel(group))
 }
 
+/** The `playlistId|group` key [applyManualChannelOrder] reads this channel's manual order from. */
+internal fun channelOrderGroupKey(channel: EnrichedChannel): String =
+    playlistGroupKey(channelPlaylistId(channel.id), channel.source.group)
+
 fun isHiddenPlaylistGroup(channel: EnrichedChannel, hiddenGroups: Set<String>): Boolean {
     if (hiddenGroups.isEmpty()) return false
     val playlistId = channelPlaylistId(channel.id)
@@ -547,12 +559,6 @@ fun buildCategoryTree(
     var allCount = 0
     var adultCount = 0
     var ultraHdCount = 0
-    var sportsCount = 0
-    var moviesCount = 0
-    var newsCount = 0
-    var kidsCount = 0
-    var docsCount = 0
-    var musicCount = 0
     val countryAccumulators = LinkedHashMap<String, CountryAccumulator>()
     val playlistGroupCounts = LinkedHashMap<String, Pair<String, Int>>()
     val hiddenPlaylistGroupCounts = LinkedHashMap<String, Pair<String, Int>>()
@@ -581,15 +587,6 @@ fun buildCategoryTree(
             Quality.K4 -> ultraHdCount += 1
             else -> Unit
         }
-        when (channel.genre) {
-            Genre.Sports -> sportsCount += 1
-            Genre.Movies -> moviesCount += 1
-            Genre.News -> newsCount += 1
-            Genre.Kids -> kidsCount += 1
-            Genre.Docs -> docsCount += 1
-            Genre.Music -> musicCount += 1
-            else -> Unit
-        }
 
         val countryCode = channel.country
         if (!countryCode.isNullOrBlank()) {
@@ -613,14 +610,9 @@ fun buildCategoryTree(
         }
     }
 
+    // Content sections (Sport, Cinema, …) come from the live EPG scan, see LiveNowSections.kt.
     val autoGlobal = listOf(
         LiveCategory("g-4k",     "4K | Ultra HD",      ultraHdCount, CategoryIcon.Grid),
-        LiveCategory("g-sports", "Sports · Global",    sportsCount, CategoryIcon.Sport),
-        LiveCategory("g-movies", "Movies · Global",    moviesCount, CategoryIcon.Movie),
-        LiveCategory("g-news",   "News · Global",      newsCount,   CategoryIcon.News),
-        LiveCategory("g-kids",   "Kids · Global",      kidsCount,   CategoryIcon.Kids),
-        LiveCategory("g-docs",   "Documentary",        docsCount,   CategoryIcon.Docs),
-        LiveCategory("g-music",  "Music",              musicCount,  CategoryIcon.Music),
     ).filter { it.count > 0 }
 
     val countryCategories = countryAccumulators
@@ -724,12 +716,6 @@ fun buildCategoryTree(
     var allCount = 0
     var adultCount = 0
     var ultraHdCount = 0
-    var sportsCount = 0
-    var moviesCount = 0
-    var newsCount = 0
-    var kidsCount = 0
-    var docsCount = 0
-    var musicCount = 0
     val countryAccumulators = LinkedHashMap<String, RawCountryAccumulator>()
     val playlistGroupCounts = LinkedHashMap<String, Pair<String, Int>>()
     val hiddenPlaylistGroupCounts = LinkedHashMap<String, Pair<String, Int>>()
@@ -756,15 +742,6 @@ fun buildCategoryTree(
 
         allCount += 1
         if (traits.quality == Quality.K4) ultraHdCount += 1
-        when (traits.genre) {
-            Genre.Sports -> sportsCount += 1
-            Genre.Movies -> moviesCount += 1
-            Genre.News -> newsCount += 1
-            Genre.Kids -> kidsCount += 1
-            Genre.Docs -> docsCount += 1
-            Genre.Music -> musicCount += 1
-            else -> Unit
-        }
 
         val countryCode = traits.country
         if (!countryCode.isNullOrBlank()) {
@@ -788,14 +765,9 @@ fun buildCategoryTree(
         }
     }
 
+    // Content sections (Sport, Cinema, …) come from the live EPG scan, see LiveNowSections.kt.
     val autoGlobal = listOf(
         LiveCategory("g-4k", "4K | Ultra HD", ultraHdCount, CategoryIcon.Grid),
-        LiveCategory("g-sports", "Sports · Global", sportsCount, CategoryIcon.Sport),
-        LiveCategory("g-movies", "Movies · Global", moviesCount, CategoryIcon.Movie),
-        LiveCategory("g-news", "News · Global", newsCount, CategoryIcon.News),
-        LiveCategory("g-kids", "Kids · Global", kidsCount, CategoryIcon.Kids),
-        LiveCategory("g-docs", "Documentary", docsCount, CategoryIcon.Docs),
-        LiveCategory("g-music", "Music", musicCount, CategoryIcon.Music),
     ).filter { it.count > 0 }
 
     val countryCategories = countryAccumulators
@@ -923,12 +895,6 @@ private fun rawCategoryMatcher(
     if (categoryId == "adult") return { ch -> ch.traits().isAdult }
     if (categoryId.startsWith("grp:")) return { ch -> playlistGroupCategoryId(channelPlaylistId(ch.id), ch.group) == categoryId }
     if (categoryId == "g-4k") return { ch -> ch.traits().let { !it.isAdult && it.quality == Quality.K4 } }
-    if (categoryId == "g-sports") return { ch -> ch.traits().let { !it.isAdult && it.genre == Genre.Sports } }
-    if (categoryId == "g-movies") return { ch -> ch.traits().let { !it.isAdult && it.genre == Genre.Movies } }
-    if (categoryId == "g-news") return { ch -> ch.traits().let { !it.isAdult && it.genre == Genre.News } }
-    if (categoryId == "g-kids") return { ch -> ch.traits().let { !it.isAdult && it.genre == Genre.Kids } }
-    if (categoryId == "g-docs") return { ch -> ch.traits().let { !it.isAdult && it.genre == Genre.Docs } }
-    if (categoryId == "g-music") return { ch -> ch.traits().let { !it.isAdult && it.genre == Genre.Music } }
     if (categoryId.length == 2 && categoryId.all { it.isUpperCase() }) {
         return { ch -> ch.traits().let { !it.isAdult && it.country == categoryId } }
     }
@@ -1279,15 +1245,6 @@ fun buildCategoryIndex(
         add("all", channel)
 
         if (channel.quality == Quality.K4) add("g-4k", channel)
-        when (channel.genre) {
-            Genre.Sports -> add("g-sports", channel)
-            Genre.Movies -> add("g-movies", channel)
-            Genre.News -> add("g-news", channel)
-            Genre.Kids -> add("g-kids", channel)
-            Genre.Docs -> add("g-docs", channel)
-            Genre.Music -> add("g-music", channel)
-            else -> Unit
-        }
 
         val country = channel.country
         if (!country.isNullOrBlank()) {
@@ -1356,12 +1313,6 @@ fun categoryMatcher(
         categoryId == "adult"  -> { ch -> ch.isAdult }
         categoryId.startsWith("grp:") -> { ch -> playlistGroupCategoryId(channelPlaylistId(ch.source.id), ch.source.group) == categoryId }
         categoryId == "g-4k"      -> { ch -> ch.quality == Quality.K4 && !ch.isAdult }
-        categoryId == "g-sports"  -> { ch -> ch.genre == Genre.Sports && !ch.isAdult }
-        categoryId == "g-movies"  -> { ch -> ch.genre == Genre.Movies && !ch.isAdult }
-        categoryId == "g-news"    -> { ch -> ch.genre == Genre.News && !ch.isAdult }
-        categoryId == "g-kids"    -> { ch -> ch.genre == Genre.Kids && !ch.isAdult }
-        categoryId == "g-docs"    -> { ch -> ch.genre == Genre.Docs && !ch.isAdult }
-        categoryId == "g-music"   -> { ch -> ch.genre == Genre.Music && !ch.isAdult }
         categoryId.length == 2 && categoryId.all { it.isUpperCase() } ->
             { ch -> ch.country == categoryId && !ch.isAdult }
         "-" in categoryId -> {
@@ -1390,12 +1341,6 @@ private fun matchesCategoryId(channel: EnrichedChannel, categoryId: String): Boo
     when (categoryId) {
         "adult" -> channel.isAdult
         "g-4k" -> !channel.isAdult && channel.quality == Quality.K4
-        "g-sports" -> !channel.isAdult && channel.genre == Genre.Sports
-        "g-movies" -> !channel.isAdult && channel.genre == Genre.Movies
-        "g-news" -> !channel.isAdult && channel.genre == Genre.News
-        "g-kids" -> !channel.isAdult && channel.genre == Genre.Kids
-        "g-docs" -> !channel.isAdult && channel.genre == Genre.Docs
-        "g-music" -> !channel.isAdult && channel.genre == Genre.Music
         else -> {
             val parts = categoryId.split("-", limit = 2)
             if (parts.size != 2 || parts[0] != channel.country || channel.isAdult) {

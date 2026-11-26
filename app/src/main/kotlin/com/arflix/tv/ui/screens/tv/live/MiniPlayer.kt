@@ -258,8 +258,17 @@ fun MiniPlayerRow(
 private fun GuideProgrammeSummary(
     channel: EnrichedChannel?, programme: IptvProgram?, modifier: Modifier,
 ) {
+    // The preview keeps its fixed height at every text size; larger text shows fewer lines.
+    val textScale = LocalLiveTextScale.current
+    val nameLines = if (textScale > 1f) 1 else 2
+    val titleLines = if (textScale > 1f) 1 else 2
+    val descriptionLines = when {
+        textScale >= 1.5f -> 1
+        textScale > 1f -> 2
+        else -> 3
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(Modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             if (channel != null) ChannelLogo(
                 channel = channel,
@@ -270,11 +279,11 @@ private fun GuideProgrammeSummary(
             )
             Text(listOfNotNull(channel?.name, channel?.quality?.takeIf { it != Quality.UNKNOWN }?.label).joinToString(" · "),
                 color = LiveColors.FgDim, fontSize = 11.sp, lineHeight = 13.sp,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                maxLines = nameLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
         Text(liveProgrammeTitle(programme?.title, channel?.name, stringResource(R.string.live_empty_no_programme)),
             color = LiveColors.Fg, fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold,
-            maxLines = if (programme?.title.isNullOrBlank()) Int.MAX_VALUE else 2,
+            maxLines = if (programme?.title.isNullOrBlank()) Int.MAX_VALUE else titleLines,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("live-programme-title"))
         Text(listOfNotNull(programme?.let(::formatTimeWindow),
             channel?.genre?.name?.let(::formatGenreName), remainingLabel(programme).takeIf(String::isNotBlank)).joinToString("  ·  "),
@@ -294,7 +303,7 @@ private fun GuideProgrammeSummary(
         val description = programme?.description.orEmpty()
         if (!programme?.title.isNullOrBlank() || description.isNotBlank()) {
             Text(description, color = LiveColors.Fg, fontSize = 12.sp, lineHeight = 16.sp,
-                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                maxLines = descriptionLines, overflow = TextOverflow.Ellipsis,
                 modifier = if (programme?.title.isNullOrBlank()) Modifier else Modifier.weight(1f))
         }
     }

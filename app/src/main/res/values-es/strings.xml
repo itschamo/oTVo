@@ -200,8 +200,6 @@
     <string name="trailer_sound_desc">TV: activar el audio de las vistas previas de tráilers</string>
     <string name="trailer_delay">Retraso del tráiler</string>
     <string name="trailer_delay_desc">Segundos antes de que el tráiler comience a reproducirse</string>
-    <string name="guide_rows">Filas de la guía</string>
-    <string name="guide_rows_desc">Filas de canales que se muestran en la guía de TV</string>
     <string name="trailer_in_cards">Tráilers en tarjetas</string>
     <string name="trailer_in_cards_desc">TV: previsualizar tráilers en la tarjeta ampliada en lugar del encabezado</string>
     <string name="netflix_home_style">Inicio estilo Netflix</string>
@@ -235,6 +233,11 @@
     <string name="show_loading_stats_desc">Mostrar el progreso de resolución del stream</string>
     <string name="volume_boost_desc">Amplificar fuentes con volumen bajo (vía LoudnessEnhancer del sistema)</string>
     <string name="dns_desc">Resolver solicitudes de API y streams</string>
+    <string name="dns_custom_title">DNS personalizado</string>
+    <string name="dns_custom_desc">La app usa estos servidores DNS en lugar de los de tu router o proveedor. El DNS 2 se usa si el DNS 1 no responde.</string>
+    <string name="dns_custom_primary">DNS 1 (principal)</string>
+    <string name="dns_custom_secondary">DNS 2 (secundario, opcional)</string>
+    <string name="dns_custom_invalid_ip">Dirección IPv4 no válida (p. ej. 9.9.9.9)</string>
     <string name="add_catalog_desc">Importar una URL de catálogo de Trakt, MDBList o TMDB, o añadir un enlace de vídeo de YouTube</string>
 
     <!-- Player / audio -->
@@ -755,6 +758,23 @@
     <string name="live_menu_favorite_remove">Quitar de favoritos</string>
     <string name="live_menu_favorite_add">Añadir a favoritos</string>
     <string name="live_menu_channel_variants">Variantes de calidad</string>
+    <string name="live_menu_hide_channel">Ocultar canal</string>
+    <string name="live_menu_show_channel">Mostrar canal</string>
+    <string name="live_menu_move_channel">Mover canal</string>
+    <string name="live_menu_move_unavailable">Disponible en Favoritos o en un grupo</string>
+    <string name="live_menu_select_multiple">Seleccionar varios canales</string>
+    <string name="live_menu_show_hidden_channels">Mostrar canales ocultos</string>
+    <string name="live_menu_hide_hidden_channels">Esconder canales ocultos</string>
+    <string name="live_menu_exit_selection">Salir de la selección</string>
+    <string name="live_menu_bulk_favorite_add">Añadir a favoritos (%1$d)</string>
+    <string name="live_menu_bulk_favorite_remove">Quitar de favoritos (%1$d)</string>
+    <string name="live_menu_bulk_hide">Ocultar (%1$d)</string>
+    <string name="live_menu_bulk_show">Mostrar (%1$d)</string>
+    <string name="live_menu_selected_count">%1$d seleccionado(s)</string>
+    <string name="live_menu_panel_hint">OK: elegir · Atrás: cerrar</string>
+    <string name="live_selection_hint">%1$d seleccionado(s) · OK: marcar · Mantener OK: acciones · Atrás: salir</string>
+    <string name="live_move_hint">▲▼ Mover · OK: guardar · Atrás: cancelar</string>
+    <string name="live_cd_channel_hidden">Canal oculto</string>
     <string name="settings_iptv_favorites_home">Canales favoritos en Inicio</string>
     <string name="settings_iptv_favorites_home_desc">Fijar tus canales IPTV marcados con estrella en la parte superior de la pantalla de Inicio</string>
     <string name="settings_iptv_order_provider">Orden del proveedor</string>
@@ -1408,6 +1428,8 @@
     <string name="live_section_hidden">OCULTO</string>
     <string name="live_label_yesterday">Ayer</string>
     <string name="live_label_today">Hoy</string>
+    <string name="live_label_day_before_yesterday">Anteayer</string>
+    <string name="live_side_panel_no_programmes_day">No hay programas para este día.</string>
     <string name="live_label_tomorrow">Mañana</string>
     <string name="live_label_starts_in_min">en %1$dm</string>
     <string name="live_label_starts_in_hm">en %1$dh %2$dm</string>
@@ -2177,4 +2199,19 @@
     <string name="service_home_top_rated_movies">Películas mejor valoradas</string>
     <string name="service_home_filter_all">Todo</string>
     <string name="service_home_filter_grid">Filtrar</string>
+    <string name="live_now_sport">Deportes</string>
+    <string name="live_now_cinema">Cine</string>
+    <string name="live_now_anime">Anime</string>
+    <string name="live_now_news">Noticias</string>
+    <string name="live_now_entertainment">Entretenimiento</string>
+    <string name="live_menu_hide_section">Ocultar sección</string>
+    <string name="live_menu_show_section">Mostrar sección</string>
+    <string name="settings_live_now_sections">Secciones en directo</string>
+    <string name="settings_live_now_sections_desc">Creadas con lo que se emite ahora en los canales FHD y 4K. Desactiva una sección para ocultarla del menú de TV.</string>
+    <string name="tv_text_size">Tamaño del texto</string>
+    <string name="tv_text_size_desc">Tamaño de los textos de la sección TV</string>
+    <string name="tv_text_size_small">Pequeño</string>
+    <string name="tv_text_size_medium">Mediano</string>
+    <string name="tv_text_size_large">Grande</string>
+    <string name="tv_text_size_xlarge">Muy grande</string>
 </resources>

@@ -603,15 +603,26 @@ fun escapeBuildConfigString(value: String): String =
         .replace("\\", "\\\\")
         .replace("\"", "\\\"")
 
-val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") {
-    doLast {
+// The debug-signed sideloadRelease (see androidComponents below) is a local adb build,
+// not an official one: unless it opts into the release keystore, missing Telegram/Trakt
+// credentials only warn there. Official builds keep failing on them.
+val sideloadReleaseUsesReleaseKeystore: Boolean =
+    providers.gradleProperty("arvio.sideloadReleaseSigning").orNull == "release" &&
+        rootProject.file("keystore.properties").exists()
+
+fun validateCloudSecrets(requireOfficialCredentials: Boolean) {
+        fun requireOfficial(condition: Boolean, message: () -> String) {
+            if (condition) return
+            if (requireOfficialCredentials) throw IllegalArgumentException(message())
+            logger.warn("WARNING (local debug-signed sideload build): ${message()} The feature is disabled in this APK.")
+        }
         val appAnonKey = localSecretValue("APP_ANON_KEY").ifBlank { localSecretValue("SUPABASE_ANON_KEY") }
         val supabaseUrl = localSecretValue("SUPABASE_URL")
         val traktClientId = localSecretValue("TRAKT_CLIENT_ID")
         val traktClientSecret = localSecretValue("TRAKT_CLIENT_SECRET")
         val telegramApiId = localSecretValue("TELEGRAM_API_ID").toIntOrNull() ?: 0
         val telegramApiHash = localSecretValue("TELEGRAM_API_HASH")
-        require(telegramApiId > 0 && telegramApiHash.matches(Regex("[a-fA-F0-9]{32}"))) {
+        requireOfficial(telegramApiId > 0 && telegramApiHash.matches(Regex("[a-fA-F0-9]{32}"))) {
             "Release builds require valid TELEGRAM_API_ID and TELEGRAM_API_HASH values. " +
                 "Refusing to ship an official build with Telegram disabled."
         }
@@ -632,7 +643,7 @@ val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") 
         ) {
             "Release builds require a real APP_ANON_KEY in secrets.properties, Gradle properties, or the environment."
         }
-        require(
+        requireOfficial(
             traktClientId.length > 20 &&
                 !traktClientId.startsWith("your-", ignoreCase = true) &&
                 traktClientSecret.length > 20 &&
@@ -640,19 +651,26 @@ val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") 
         ) {
             "Release builds require real TRAKT_CLIENT_ID and TRAKT_CLIENT_SECRET values."
         }
-    }
+}
+
+val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") {
+    doLast { validateCloudSecrets(requireOfficialCredentials = true) }
+}
+
+val validateSideloadReleaseCloudSecrets = tasks.register("validateSideloadReleaseCloudSecrets") {
+    doLast { validateCloudSecrets(requireOfficialCredentials = sideloadReleaseUsesReleaseKeystore) }
 }
 
 tasks.configureEach {
     if (name in setOf(
             "prePlayReleaseBuild",
-            "preSideloadReleaseBuild",
             "prePlayStagingBuild",
             "preSideloadStagingBuild"
         )
     ) {
         dependsOn(validateReleaseCloudSecrets)
     }
+    if (name == "preSideloadReleaseBuild") dependsOn(validateSideloadReleaseCloudSecrets)
 }
 
 
@@ -711,3 +729,15 @@ dependencies {
 }
 
 
+
+// sideloadRelease: release-grade build (R8 minify + resource shrinking, not debuggable,
+// inherited from the release build type) signed with the debug keystore by default so it
+// can be installed straight over adb without a manual keystore. Pass
+// -Parvio.sideloadReleaseSigning=release to keep the keystore.properties signing instead.
+androidComponents {
+    onVariants(selector().withFlavor("distribution" to "sideload").withBuildType("release")) { variant ->
+        if (!sideloadReleaseUsesReleaseKeystore) {
+            variant.signingConfig.setConfig(android.signingConfigs.getByName("debug"))
+        }
+    }
+}

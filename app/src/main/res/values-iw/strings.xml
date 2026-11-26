@@ -200,8 +200,6 @@
     <string name="trailer_sound_desc">טלוויזיה: הפעלת שמע בתצוגות המקדימות של הטריילרים במסך הבית</string>
     <string name="trailer_delay">עיכוב לפני הפעלת הטריילר</string>
     <string name="trailer_delay_desc">שניות לפני שהטריילר מתחיל</string>
-    <string name="guide_rows">שורות מדריך</string>
-    <string name="guide_rows_desc">שורות הערוצים שמוצגות במדריך הטלוויזיה</string>
     <string name="trailer_in_cards">טריילרים בכרטיסים</string>
     <string name="trailer_in_cards_desc">טלוויזיה: תצוגה מקדימה של טריילרים בכרטיס המורחב במקום באזור הראשי</string>
     <string name="netflix_home_style">מסך בית בסגנון Netflix</string>
@@ -235,6 +233,11 @@
     <string name="show_loading_stats_desc">הצגת התקדמות רזולוציית הזרם</string>
     <string name="volume_boost_desc">הגברת מקורות שקטים (באמצעות LoudnessEnhancer של המערכת)</string>
     <string name="dns_desc">פתרון בקשות API וזרמים</string>
+    <string name="dns_custom_title">DNS מותאם אישית</string>
+    <string name="dns_custom_desc">האפליקציה משתמשת בשרתי DNS אלה במקום אלה של הנתב או הספק. DNS 2 משמש כאשר DNS 1 אינו מגיב.</string>
+    <string name="dns_custom_primary">DNS 1 (ראשי)</string>
+    <string name="dns_custom_secondary">DNS 2 (משני, אופציונלי)</string>
+    <string name="dns_custom_invalid_ip">כתובת IPv4 לא תקינה (לדוגמה 9.9.9.9)</string>
     <string name="add_catalog_desc">ייבוא כתובת קטלוג של Trakt, MDBList או TMDB, או הוספת קישור לסרטון YouTube</string>
 
     <!-- Player / audio -->
@@ -751,6 +754,23 @@
     <string name="live_menu_favorite_remove">הסרה ממועדפים</string>
     <string name="live_menu_favorite_add">הוספה למועדפים</string>
     <string name="live_menu_channel_variants">גרסאות איכות</string>
+    <string name="live_menu_hide_channel">הסתר ערוץ</string>
+    <string name="live_menu_show_channel">הצג ערוץ</string>
+    <string name="live_menu_move_channel">הזז ערוץ</string>
+    <string name="live_menu_move_unavailable">זמין במועדפים או בקבוצה</string>
+    <string name="live_menu_select_multiple">בחר מספר ערוצים</string>
+    <string name="live_menu_show_hidden_channels">הצג ערוצים מוסתרים</string>
+    <string name="live_menu_hide_hidden_channels">הסתר ערוצים מוסתרים</string>
+    <string name="live_menu_exit_selection">צא מהבחירה</string>
+    <string name="live_menu_bulk_favorite_add">הוסף למועדפים (%1$d)</string>
+    <string name="live_menu_bulk_favorite_remove">הסר מהמועדפים (%1$d)</string>
+    <string name="live_menu_bulk_hide">הסתר (%1$d)</string>
+    <string name="live_menu_bulk_show">הצג (%1$d)</string>
+    <string name="live_menu_selected_count">%1$d נבחרו</string>
+    <string name="live_menu_panel_hint">OK: בחירה · חזרה: סגירה</string>
+    <string name="live_selection_hint">%1$d נבחרו · OK: סימון · לחיצה ארוכה על OK: פעולות · חזרה: יציאה</string>
+    <string name="live_move_hint">▲▼ הזזה · OK: שמירה · חזרה: ביטול</string>
+    <string name="live_cd_channel_hidden">ערוץ מוסתר</string>
     <string name="settings_iptv_favorites_home">ערוצים מועדפים במסך הבית</string>
     <string name="settings_iptv_favorites_home_desc">הצמדת ערוצי IPTV המסומנים בכוכב לראש מסך הבית</string>
     <string name="settings_iptv_order_provider">סדר הספקים</string>
@@ -1404,6 +1424,8 @@
     <string name="live_section_hidden">מוסתר</string>
     <string name="live_label_yesterday">אתמול</string>
     <string name="live_label_today">היום</string>
+    <string name="live_label_day_before_yesterday">שלשום</string>
+    <string name="live_side_panel_no_programmes_day">אין תוכניות ליום זה.</string>
     <string name="live_label_tomorrow">מחר</string>
     <string name="live_label_starts_in_min">בעוד %1$d דק׳</string>
     <string name="live_label_starts_in_hm">בעוד %1$d ש׳ %2$d דק׳</string>
@@ -2190,4 +2212,19 @@
     <string name="news_topics_uncovered">אין פיד בנושאים האלה: %1$s</string>
     <string name="news_no_topic_sources">לאף מקור שלכם אין פיד בנושאים האלה</string>
     <string name="news_no_topic_sources_desc">בחרו נושאים נוספים או מקורות אחרים בהגדרות, חדשות.</string>
+    <string name="live_now_sport">ספורט</string>
+    <string name="live_now_cinema">קולנוע</string>
+    <string name="live_now_anime">אנימה</string>
+    <string name="live_now_news">חדשות</string>
+    <string name="live_now_entertainment">בידור</string>
+    <string name="live_menu_hide_section">הסתרת מדור</string>
+    <string name="live_menu_show_section">הצגת מדור</string>
+    <string name="settings_live_now_sections">מדורים בשידור חי</string>
+    <string name="settings_live_now_sections_desc">נבנים ממה שמשודר כעת בערוצי FHD ו-4K. כבו מדור כדי להסתיר אותו מתפריט הטלוויזיה.</string>
+    <string name="tv_text_size">גודל טקסט</string>
+    <string name="tv_text_size_desc">גודל הטקסט באזור הטלוויזיה</string>
+    <string name="tv_text_size_small">קטן</string>
+    <string name="tv_text_size_medium">בינוני</string>
+    <string name="tv_text_size_large">גדול</string>
+    <string name="tv_text_size_xlarge">גדול מאוד</string>
 </resources>

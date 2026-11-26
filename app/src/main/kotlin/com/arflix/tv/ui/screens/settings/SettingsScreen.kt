@@ -1,7 +1,7 @@
 package com.arflix.tv.ui.screens.settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.TableRows
+import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.ui.text.font.FontWeight
 import com.arflix.tv.data.model.AnimeStructuringStyle
 
@@ -287,6 +287,7 @@ import kotlin.math.abs
 import androidx.compose.ui.res.stringResource
 import com.arflix.tv.R
 import com.arflix.tv.network.OkHttpProvider
+import com.arflix.tv.network.UdpDns
 
 /**
  * Per-section registry of [BringIntoViewRequester]s keyed by the row's
@@ -762,6 +763,7 @@ fun SettingsScreen(
     var showAiModelDialog by remember { mutableStateOf(false) }
     var showAiApiKeyDialog by remember { mutableStateOf(false) }
     var showCustomUserAgentDialog by remember { mutableStateOf(false) }
+    var showCustomDnsDialog by remember { mutableStateOf(false) }
     var qualityFilterRegexPattern by remember { mutableStateOf("") }
     var showHomeServerInput by remember { mutableStateOf(false) }
     var showPlexHomeServerInput by remember { mutableStateOf(false) }
@@ -810,7 +812,9 @@ fun SettingsScreen(
             } else {
                 // Add-Playlist + M3U rows + Stalker rows + order + VOD search
                 // + EPG actions + favorites-on-home + refresh + clear + fallback logos
-                7 + uiState.iptvPlaylists.size + uiState.iptvStalkerPortals.size
+                // + one toggle per smart live section
+                7 + com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries.size +
+                    uiState.iptvPlaylists.size + uiState.iptvStalkerPortals.size
             }
             "stream_integrations" -> uiState.streamProviderItems.size
             "home_server" -> uiState.homeServerConnections.size + 3
@@ -1070,6 +1074,7 @@ fun SettingsScreen(
         showAiModelDialog ||
         showAiApiKeyDialog ||
         showCustomUserAgentDialog ||
+        showCustomDnsDialog ||
         uiState.aiKeyServerState.isActive ||
         uiState.showCloudPairDialog ||
         uiState.showCloudEmailPasswordDialog ||
@@ -1541,7 +1546,7 @@ fun SettingsScreen(
                                                 33 -> viewModel.startAiKeyServer()
                                                 51, 52 -> onLiveAiSubsRowClick(context, tvGeneralRowsForSection(currentSection)[contentFocusIndex])
                                                 34 -> viewModel.cycleTrailerDelay()
-                                                47 -> viewModel.cycleGuideRowCount()
+                                                47 -> viewModel.cycleTvTextSize()
                                                 37 -> viewModel.setTrailerInCards(!uiState.trailerInCards)
                                                 49 -> viewModel.setNetflixHomeStyle(!uiState.netflixHomeStyle)
                                                 50 -> viewModel.setWatchlistOnHome(!uiState.watchlistOnHome)
@@ -1717,6 +1722,16 @@ fun SettingsScreen(
                                                     }
                                                     contentFocusIndex == m3uCount + stalkerCount + 7 -> {
                                                         viewModel.setFallbackChannelLogosEnabled(!uiState.fallbackChannelLogosEnabled)
+                                                    }
+                                                    contentFocusIndex - (m3uCount + stalkerCount + 1 + IPTV_LIVE_NOW_FIRST_OFFSET) in
+                                                        com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries.indices -> {
+                                                        val section = com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries[
+                                                            contentFocusIndex - (m3uCount + stalkerCount + 1 + IPTV_LIVE_NOW_FIRST_OFFSET)
+                                                        ]
+                                                        viewModel.setLiveNowSectionVisible(
+                                                            section.id,
+                                                            section.id in uiState.iptvHiddenLiveNowSections,
+                                                        )
                                                     }
                                                 }
                                             }
@@ -2143,7 +2158,7 @@ fun SettingsScreen(
                             defaultSubtitle = uiState.defaultSubtitle,
                             secondarySubtitle = uiState.secondarySubtitle,
                             defaultAudioLanguage = uiState.defaultAudioLanguage,
-                            dnsProvider = uiState.dnsProvider,
+                            dnsProvider = uiState.dnsProviderSummary,
                             cardLayoutMode = uiState.cardLayoutMode,
                             frameRateMatchingMode = uiState.frameRateMatchingMode,
                             autoPlayNext = uiState.autoPlayNext,
@@ -2190,8 +2205,8 @@ fun SettingsScreen(
                             onComingUpOnHomeToggle = viewModel::setComingUpOnHome,
                             trailerDelaySeconds = uiState.trailerDelaySeconds,
                             onTrailerDelayClick = { viewModel.cycleTrailerDelay() },
-                            guideRowCount = uiState.guideRowCount,
-                            onGuideRowCountClick = { viewModel.cycleGuideRowCount() },
+                            tvTextSize = uiState.tvTextSize,
+                            onTvTextSizeClick = { viewModel.cycleTvTextSize() },
                             onDeviceModeClick = openUiModeWarningDialog,
                             onContentLanguageClick = openContentLanguagePicker,
                             onSkipProfileSelectionToggle = { viewModel.setSkipProfileSelection(it) },
@@ -2418,6 +2433,8 @@ fun SettingsScreen(
                             onFallbackChannelLogosToggle = viewModel::setFallbackChannelLogosEnabled,
                             favoritesOnHomeEnabled = uiState.iptvFavoritesOnHome,
                             onFavoritesOnHomeToggle = viewModel::setIptvFavoritesOnHome,
+                            hiddenLiveNowSections = uiState.iptvHiddenLiveNowSections,
+                            onLiveNowSectionToggle = viewModel::setLiveNowSectionVisible,
                         )
                         "TV" -> IptvSettings(
                             playlists = uiState.iptvPlaylists,
@@ -2484,6 +2501,8 @@ fun SettingsScreen(
                             onFallbackChannelLogosToggle = viewModel::setFallbackChannelLogosEnabled,
                             favoritesOnHomeEnabled = uiState.iptvFavoritesOnHome,
                             onFavoritesOnHomeToggle = viewModel::setIptvFavoritesOnHome,
+                            hiddenLiveNowSections = uiState.iptvHiddenLiveNowSections,
+                            onLiveNowSectionToggle = viewModel::setLiveNowSectionVisible,
                         )
                         "home_server" -> HomeServerSettings(
                             connections = uiState.homeServerConnections,
@@ -3283,9 +3302,26 @@ fun SettingsScreen(
                 onFocusChange = { dnsProviderPickerIndex = it },
                 onSelect = {
                     showDnsProviderPicker = false
-                    viewModel.setDnsProvider(it)
+                    if (it == CUSTOM_DNS_LABEL) {
+                        showCustomDnsDialog = true
+                    } else {
+                        viewModel.setDnsProvider(it)
+                    }
                 },
                 onDismiss = { showDnsProviderPicker = false }
+            )
+        }
+
+        if (showCustomDnsDialog) {
+            CustomDnsDialog(
+                currentPrimary = uiState.dnsCustomPrimary,
+                currentSecondary = uiState.dnsCustomSecondary,
+                onSave = { primary, secondary ->
+                    if (viewModel.setCustomDns(primary, secondary)) {
+                        showCustomDnsDialog = false
+                    }
+                },
+                onDismiss = { showCustomDnsDialog = false }
             )
         }
 
@@ -5519,7 +5555,7 @@ private fun MobileSettingsSubPage(
                     MobileSettingsRow(
                         icon = Icons.Default.Language,
                         title = stringResource(R.string.dns_provider),
-                        value = uiState.dnsProvider,
+                        value = uiState.dnsProviderSummary,
                         isFocused = false,
                         onClick = openDnsProviderPicker
                     )
@@ -6024,6 +6060,8 @@ private fun MobileSettingsSubPage(
                     onFallbackChannelLogosToggle = viewModel::setFallbackChannelLogosEnabled,
                     favoritesOnHomeEnabled = uiState.iptvFavoritesOnHome,
                     onFavoritesOnHomeToggle = viewModel::setIptvFavoritesOnHome,
+                    hiddenLiveNowSections = uiState.iptvHiddenLiveNowSections,
+                    onLiveNowSectionToggle = viewModel::setLiveNowSectionVisible,
                     onMovePlaylistBy = { id, steps -> viewModel.moveIptvPlaylistBy(id, steps) },
                     onMoveStalkerPortalBy = { id, steps -> viewModel.onMoveStalkerPortalBy(id, steps) },
                     pageScrollState = scrollState,
@@ -6796,7 +6834,7 @@ private fun tvSettingsSectionPills(
             stringResource(R.string.settings_pill_oled, if (uiState.oledBlackBackground) stringResource(R.string.settings_inline_on) else stringResource(R.string.settings_inline_off))
         )
         "profiles" -> listOf(if (uiState.skipProfileSelection) stringResource(R.string.settings_pill_skip_on) else stringResource(R.string.settings_pill_picker_on))
-        "network" -> listOf(stringResource(R.string.settings_pill_dns, uiState.dnsProvider), if (uiState.showLoadingStats) stringResource(R.string.settings_pill_stats_on) else stringResource(R.string.settings_pill_stats_off))
+        "network" -> listOf(stringResource(R.string.settings_pill_dns, uiState.dnsProviderSummary), if (uiState.showLoadingStats) stringResource(R.string.settings_pill_stats_on) else stringResource(R.string.settings_pill_stats_off))
         "stream_integrations" -> listOf(
             if (uiState.streamSearchMode == StreamSearchMode.SEQUENTIAL) {
                 stringResource(R.string.settings_stream_search_mode_sequential)
@@ -6859,7 +6897,7 @@ private fun tvSettingsPanelFacts(
             stringResource(R.string.settings_fact_startup) to if (uiState.skipProfileSelection) stringResource(R.string.settings_skip_picker) else stringResource(R.string.settings_show_picker)
         )
         "network" -> listOf(
-            stringResource(R.string.settings_fact_dns) to uiState.dnsProvider,
+            stringResource(R.string.settings_fact_dns) to uiState.dnsProviderSummary,
             stringResource(R.string.settings_fact_loading_stats) to if (uiState.showLoadingStats) stringResource(R.string.on) else stringResource(R.string.off),
             stringResource(R.string.settings_fact_user_agent) to formatUserAgentPreview(uiState.customUserAgent, 40)
         )
@@ -7087,8 +7125,8 @@ private fun TvGeneralSettingsRows(
     onWatchlistOnHomeToggle: (Boolean) -> Unit = {},
     trailerDelaySeconds: Int = 1,
     onTrailerDelayClick: () -> Unit = {},
-    guideRowCount: Int = 0,
-    onGuideRowCountClick: () -> Unit = {},
+    tvTextSize: String = com.arflix.tv.ui.screens.tv.live.TvTextSize.Default.id,
+    onTvTextSizeClick: () -> Unit = {},
     qualityFilterValue: String = "OFF",
     onQualityFiltersClick: () -> Unit = {},
     subtitleAiEnabled: Boolean = false,
@@ -7282,7 +7320,7 @@ private fun TvGeneralSettingsRows(
                 32 -> SettingsRow(Icons.Default.VpnKey, stringResource(R.string.ai_api_key_title), stringResource(R.string.ai_api_key_desc), maskAiApiKey(subtitleAiApiKey, stringResource(R.string.ai_key_not_set)), focusedIndex == localIndex, onSubtitleAiApiKeyClick, Modifier.settingsFocusSlot(localIndex).alpha(if (subtitleAiEnabled) 1f else 0.4f))
                 33 -> SettingsRow(Icons.Default.QrCode, stringResource(R.string.ai_scan_qr_title), stringResource(R.string.ai_scan_qr_desc), "", focusedIndex == localIndex, onSubtitleAiQrClick, Modifier.settingsFocusSlot(localIndex).alpha(if (subtitleAiEnabled) 1f else 0.4f))
                 34 -> SettingsRow(Icons.Default.Schedule, stringResource(R.string.trailer_delay), stringResource(R.string.trailer_delay_desc), "${trailerDelaySeconds}s", focusedIndex == localIndex, onTrailerDelayClick, Modifier.settingsFocusSlot(localIndex))
-                47 -> SettingsRow(Icons.Default.TableRows, stringResource(R.string.guide_rows), stringResource(R.string.guide_rows_desc), if (guideRowCount == 0) stringResource(R.string.auto) else "$guideRowCount", focusedIndex == localIndex, onGuideRowCountClick, Modifier.settingsFocusSlot(localIndex))
+                47 -> SettingsRow(Icons.Default.FormatSize, stringResource(R.string.tv_text_size), stringResource(R.string.tv_text_size_desc), stringResource(com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(tvTextSize).labelRes), focusedIndex == localIndex, onTvTextSizeClick, Modifier.settingsFocusSlot(localIndex))
                 35 -> SettingsRow(Icons.Default.Language, stringResource(R.string.custom_user_agent), stringResource(R.string.custom_user_agent_desc), formatUserAgentPreview(customUserAgent, 30), focusedIndex == localIndex, onCustomUserAgentClick, Modifier.settingsFocusSlot(localIndex))
                 37 -> SettingsToggleRow(stringResource(R.string.trailer_in_cards), stringResource(R.string.trailer_in_cards_desc), trailerInCards, focusedIndex == localIndex, onTrailerInCardsToggle, Modifier.settingsFocusSlot(localIndex))
                 49 -> SettingsToggleRow(stringResource(R.string.netflix_home_style), stringResource(R.string.netflix_home_style_desc), netflixHomeStyle, focusedIndex == localIndex, onNetflixHomeStyleToggle, Modifier.settingsFocusSlot(localIndex))
@@ -7932,7 +7970,7 @@ private fun AiModelDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = label, style = ArflixTypography.cardTitle, color = TextPrimary)
+                                Text(text = label, style = ArflixTypography.sectionTitle, color = TextPrimary)
                                 Text(text = note, style = ArflixTypography.caption, color = TextSecondary)
                             }
                             if (isSelected) {
@@ -8162,6 +8200,199 @@ private fun CustomUserAgentDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Keeps only what can appear in a dotted IPv4 address (a decimal comma becomes a dot). */
+private fun sanitizeIpv4Input(raw: String): String =
+    raw.replace(',', '.').filter { it.isDigit() || it == '.' }.take(15)
+
+/** True once the text has the shape of a complete address, so errors are not shown mid-typing. */
+private fun looksComplete(value: String): Boolean =
+    value.count { it == '.' } == 3 && value.lastOrNull()?.isDigit() == true
+
+@Composable
+private fun CustomDnsDialog(
+    currentPrimary: String,
+    currentSecondary: String,
+    onSave: (primary: String, secondary: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isMobile = LocalDeviceType.current.isTouchDevice()
+    var primary by remember(currentPrimary) { mutableStateOf(currentPrimary) }
+    var secondary by remember(currentSecondary) { mutableStateOf(currentSecondary) }
+    var showErrors by remember { mutableStateOf(false) }
+    val primaryFocus = remember { FocusRequester() }
+    val secondaryFocus = remember { FocusRequester() }
+    val saveFocus = remember { FocusRequester() }
+    val primaryValid = UdpDns.isValidIpv4(primary)
+    val secondaryValid = secondary.isBlank() || UdpDns.isValidIpv4(secondary)
+    val primaryError = !primaryValid && (showErrors || looksComplete(primary))
+    val secondaryError = !secondaryValid && (showErrors || looksComplete(secondary))
+
+    val trySave: () -> Unit = {
+        when {
+            !primaryValid -> {
+                showErrors = true
+                primaryFocus.requestFocus()
+            }
+            !secondaryValid -> {
+                showErrors = true
+                secondaryFocus.requestFocus()
+            }
+            else -> onSave(primary.trim(), secondary.trim())
+        }
+    }
+
+    BackHandler { onDismiss() }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(150)
+        primaryFocus.requestFocus()
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        Box(
+            modifier = Modifier
+                .then(
+                    if (isMobile) Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    else Modifier.width(520.dp)
+                )
+                .clip(RoundedCornerShape(16.dp))
+                .background(BackgroundElevated)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
+                Text(text = stringResource(R.string.dns_custom_title), style = ArflixTypography.sectionTitle, color = TextPrimary)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.dns_custom_desc),
+                    style = ArflixTypography.caption,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                CustomDnsField(
+                    label = stringResource(R.string.dns_custom_primary),
+                    placeholder = "9.9.9.9",
+                    value = primary,
+                    onValueChange = { primary = sanitizeIpv4Input(it) },
+                    isError = primaryError,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Next,
+                    onImeAction = { secondaryFocus.requestFocus() },
+                    modifier = Modifier.focusRequester(primaryFocus)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                CustomDnsField(
+                    label = stringResource(R.string.dns_custom_secondary),
+                    placeholder = "149.112.112.112",
+                    value = secondary,
+                    onValueChange = { secondary = sanitizeIpv4Input(it) },
+                    isError = secondaryError,
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                    onImeAction = {
+                        if (primaryValid && secondaryValid) trySave() else saveFocus.requestFocus()
+                    },
+                    modifier = Modifier.focusRequester(secondaryFocus)
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f).pointerInput(Unit) {
+                            detectTapGestures(onTap = { onDismiss() })
+                        },
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = BackgroundElevated,
+                            focusedContainerColor = BackgroundElevated.copy(alpha = 0.8f)
+                        ),
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                        border = ClickableSurfaceDefaults.border(
+                            border = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(1.dp, TextSecondary.copy(alpha = 0.3f))
+                            ),
+                            focusedBorder = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(2.dp, TextPrimary)
+                            )
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            modifier = Modifier.padding(vertical = 12.dp).fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = TextSecondary
+                        )
+                    }
+                    Surface(
+                        onClick = { trySave() },
+                        modifier = Modifier.weight(1f).focusRequester(saveFocus).pointerInput(Unit) {
+                            detectTapGestures(onTap = { trySave() })
+                        },
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = Pink.copy(alpha = 0.15f),
+                            focusedContainerColor = Pink.copy(alpha = 0.25f)
+                        ),
+                        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(8.dp)),
+                        border = ClickableSurfaceDefaults.border(
+                            border = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(1.dp, Pink.copy(alpha = 0.4f))
+                            ),
+                            focusedBorder = androidx.tv.material3.Border(
+                                border = androidx.compose.foundation.BorderStroke(2.dp, Pink)
+                            )
+                        )
+                    ) {
+                        Text(
+                            text = stringResource(R.string.save),
+                            modifier = Modifier.padding(vertical = 12.dp).fillMaxWidth(),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            color = Pink
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomDnsField(
+    label: String,
+    placeholder: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    isError: Boolean,
+    imeAction: androidx.compose.ui.text.input.ImeAction,
+    onImeAction: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column {
+        Text(text = label, style = ArflixTypography.caption, color = TextSecondary)
+        Spacer(modifier = Modifier.height(6.dp))
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            placeholder = { Text(placeholder, color = TextSecondary.copy(alpha = 0.4f)) },
+            singleLine = true,
+            isError = isError,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                imeAction = imeAction
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                onNext = { onImeAction() },
+                onDone = { onImeAction() }
+            ),
+            modifier = modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                focusedBorderColor = Pink,
+                unfocusedBorderColor = TextSecondary.copy(alpha = 0.3f),
+                errorBorderColor = ErrorRed,
+                errorTextColor = TextPrimary
+            )
+        )
+        if (isError) {
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(text = stringResource(R.string.dns_custom_invalid_ip), style = ArflixTypography.caption, color = ErrorRed)
         }
     }
 }
@@ -8458,6 +8689,9 @@ internal fun IptvSettings(
     onFallbackChannelLogosToggle: (Boolean) -> Unit = {},
     favoritesOnHomeEnabled: Boolean = true,
     onFavoritesOnHomeToggle: (Boolean) -> Unit = {},
+    /** Smart Live TV sections turned off ("live:sport", …). */
+    hiddenLiveNowSections: List<String> = emptyList(),
+    onLiveNowSectionToggle: (sectionId: String, visible: Boolean) -> Unit = { _, _ -> },
     // Touch only: a row dragged by its handle moves several places in one go.
     onMovePlaylistBy: (playlistId: String, steps: Int) -> Unit = { _, _ -> },
     onMoveStalkerPortalBy: (portalId: String, steps: Int) -> Unit = { _, _ -> },
@@ -8703,6 +8937,26 @@ internal fun IptvSettings(
                     onClick = { onFallbackChannelLogosToggle(!fallbackChannelLogosEnabled) },
                 )
             }
+            MobileSettingsCategory(title = stringResource(R.string.settings_live_now_sections)) {
+                Text(
+                    stringResource(R.string.settings_live_now_sections_desc),
+                    style = ArflixTypography.caption,
+                    color = TextSecondary,
+                )
+                val sections = com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries
+                sections.forEachIndexed { index, section ->
+                    val visible = section.id !in hiddenLiveNowSections
+                    MobileSettingsRow(
+                        icon = Icons.Default.LiveTv,
+                        title = com.arflix.tv.ui.screens.tv.live.liveCategoryLabel(section.label),
+                        subtitle = "",
+                        value = stringResource(if (visible) R.string.on else R.string.off),
+                        isFocused = false,
+                        showDivider = index < sections.lastIndex,
+                        onClick = { onLiveNowSectionToggle(section.id, !visible) },
+                    )
+                }
+            }
             MobileSettingsCategory(title = stringResource(R.string.settings_section_actions)) {
                 val refreshSubtitle = when { isLoading -> stringResource(R.string.settings_refreshing_channels_epg); error != null -> error; playlists.none { it.epgUrl.isNotBlank() || it.epgUrls.orEmpty().isNotEmpty() } -> stringResource(R.string.settings_reload_playlists_now); else -> stringResource(R.string.settings_reload_playlist_epg_now) }
                 MobileSettingsRow(icon = Icons.Default.Link, title = stringResource(R.string.refresh_iptv), subtitle = refreshSubtitle, value = if (isLoading) stringResource(R.string.loading_label) else "", isFocused = false, onClick = onRefresh)
@@ -8890,6 +9144,22 @@ internal fun IptvSettings(
                 onToggle = onFallbackChannelLogosToggle,
                 modifier = Modifier.settingsFocusSlot(trailingBase + 6),
             )
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(stringResource(R.string.settings_live_now_sections), style = ArflixTypography.sectionTitle, color = TextPrimary)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(stringResource(R.string.settings_live_now_sections_desc), style = ArflixTypography.caption, color = TextSecondary)
+            com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries.forEachIndexed { index, section ->
+                val slot = trailingBase + IPTV_LIVE_NOW_FIRST_OFFSET + index
+                Spacer(modifier = Modifier.height(if (index == 0) 10.dp else 8.dp))
+                SettingsToggleRow(
+                    title = com.arflix.tv.ui.screens.tv.live.liveCategoryLabel(section.label),
+                    subtitle = "",
+                    isEnabled = section.id !in hiddenLiveNowSections,
+                    isFocused = focusedIndex == slot,
+                    onToggle = { visible -> onLiveNowSectionToggle(section.id, visible) },
+                    modifier = Modifier.settingsFocusSlot(slot),
+                )
+            }
             if (isLoading && !progressText.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(stringResource(R.string.settings_progress_format, progressText, progressPercent.coerceIn(0, 100)), style = ArflixTypography.caption, color = TextSecondary)
@@ -14566,3 +14836,6 @@ private fun YouTubeActionChip(
         )
     }
 }
+
+/** Offset of the first smart live-section toggle after the IPTV trailing rows (fallback logos is +6). */
+private const val IPTV_LIVE_NOW_FIRST_OFFSET = 7
