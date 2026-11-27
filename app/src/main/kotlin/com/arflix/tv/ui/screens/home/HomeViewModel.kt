@@ -550,11 +550,37 @@ class HomeViewModel @Inject constructor(
     }
     private var selectedSportsCategoryId: String? = null
 
+    // "New movies" / "New series" straight from the IPTV provider's VOD catalog, shown on top of Home.
+    // Kept apart from [HomeUiState.categories] like the sports rows, so the many catalog
+    // reloads never drop or reorder them.
+    private val _iptvVodHomeRows = MutableStateFlow<List<Category>>(emptyList())
+    val iptvVodHomeRows: StateFlow<List<Category>> = _iptvVodHomeRows.asStateFlow()
+
+    private fun observeIptvVodHomeRows() {
+        viewModelScope.launch(Dispatchers.IO) {
+            iptvRepository.observeConfig().distinctUntilChanged().collectLatest {
+                // Let the regular Home rows load first; the VOD list can be a large download.
+                delay(3_000L)
+                val limit = if (isLowRamDevice) 20 else 30
+                val movies = runCatching { mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, limit) }
+                    .getOrDefault(emptyList())
+                val series = runCatching { mediaRepository.loadIptvVodHomeRow(MediaType.TV, limit) }
+                    .getOrDefault(emptyList())
+                _iptvVodHomeRows.value = listOfNotNull(
+                    Category(IPTV_VOD_MOVIES_ROW_ID, "New movies", movies).takeIf { movies.isNotEmpty() },
+                    Category(IPTV_VOD_SERIES_ROW_ID, "New series", series).takeIf { series.isNotEmpty() },
+                )
+            }
+        }
+    }
+
     companion object {
         /** Profiles already told this app run that Trakt needs reconnecting. */
         private val traktReconnectNoticeShown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         private val mdbListReconnectNoticeShown: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
         const val FAVORITE_TV_CATEGORY_ID = "favorite_tv"
+        const val IPTV_VOD_MOVIES_ROW_ID = "iptv_vod_movies"
+        const val IPTV_VOD_SERIES_ROW_ID = "iptv_vod_series"
         /** Unfiltered titles a kids top-up may load for one grid before it gives up. */
         private const val MAX_KIDS_TOP_UP_ITEMS = 600
         /** Prefix used in MediaItem.status to identify IPTV items. */
@@ -2585,6 +2611,7 @@ class HomeViewModel @Inject constructor(
             }
         }
         scheduleInitialHomeLoad()
+        observeIptvVodHomeRows()
         // Defer heavy background warmups so first-launch navigation remains smooth.
         viewModelScope.launch {
             delay(if (isLowRamDevice) 10 * 60_000L else 8 * 60_000L)

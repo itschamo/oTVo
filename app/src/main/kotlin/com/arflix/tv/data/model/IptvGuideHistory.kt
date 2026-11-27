@@ -54,7 +54,9 @@ internal object IptvGuideHistory {
         if (!channel.catchupType.isNullOrBlank() || !channel.catchupSource.isNullOrBlank() ||
             channel.streamUrl.contains("/timeshift/", ignoreCase = true)
         ) return 7
-        if (force || channel.xtreamStreamId != null || channel.streamUrl.contains("/live/", ignoreCase = true)) return 3
+        // Forced = one channel opened on demand: look back the full week; bulk loads stay at 3 days.
+        if (force) return 7
+        if (channel.xtreamStreamId != null || channel.streamUrl.contains("/live/", ignoreCase = true)) return 3
         return 0
     }
 

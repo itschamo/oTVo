@@ -12799,7 +12799,10 @@ class IptvRepository @Inject constructor(
     suspend fun getDelegatedVodCatalogSeeds(
         mediaType: MediaType? = null,
         categoryFilter: String? = null,
-        allowNetwork: Boolean = true
+        allowNetwork: Boolean = true,
+        // Home rows: keep the provider's own order and stop early instead of mapping the whole catalog.
+        keepProviderOrder: Boolean = false,
+        limit: Int = Int.MAX_VALUE
     ): List<VodCatalogSeed> = withContext(Dispatchers.IO) {
         val config = observeConfig().first()
         val filterNorm = categoryFilter?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
@@ -12822,6 +12825,7 @@ class IptvRepository @Inject constructor(
                 } else emptySet()
 
                 for (item in streams) {
+                    if (results.size >= limit) break
                     val catId = item.categoryId?.trim()
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
@@ -12859,6 +12863,7 @@ class IptvRepository @Inject constructor(
                 } else emptySet()
 
                 for (item in series) {
+                    if (results.size >= limit) break
                     val catId = item.categoryId?.trim()
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
@@ -12879,8 +12884,7 @@ class IptvRepository @Inject constructor(
             }
         }
 
-        results
-            .sortedByDescending { it.addedEpochSec }
+        (if (keepProviderOrder) results else results.sortedByDescending { it.addedEpochSec })
             .distinctBy { seed ->
                 when {
                     seed.tmdbId != null -> "${seed.mediaType.name}:tmdb:${seed.tmdbId}"

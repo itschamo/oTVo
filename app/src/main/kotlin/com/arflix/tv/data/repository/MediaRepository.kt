@@ -2170,6 +2170,35 @@ class MediaRepository @Inject constructor(
         return catalogItemFor(seed.mediaType, tmdbId)
     }
 
+    /**
+     * First [limit] IPTV provider VOD titles of [mediaType], in the provider's order, resolved to
+     * openable TMDB items. Empty when the provider has none; never throws.
+     */
+    suspend fun loadIptvVodHomeRow(mediaType: MediaType, limit: Int): List<MediaItem> = coroutineScope {
+        val seeds = runCatching {
+            iptvRepository?.getDelegatedVodCatalogSeeds(
+                mediaType = mediaType,
+                keepProviderOrder = true,
+                limit = limit
+            )
+        }.getOrNull().orEmpty().take(limit)
+        if (seeds.isEmpty()) return@coroutineScope emptyList()
+        val permits = Semaphore(6)
+        seeds.map { seed ->
+            async {
+                permits.withPermit {
+                    try {
+                        resolveVodSeedToItem(seed)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            }
+        }.awaitAll().filterNotNull().distinctBy { it.id }
+    }
+
     private suspend fun delegatedHomeSource(request: ClientCatalogRequest, catalog: CatalogConfig): String? {
         val source = request.source ?: listOfNotNull(catalog.sourceRef, catalog.sourceUrl).firstOrNull {
             it.startsWith("hslib:") || it.startsWith(HomeServerRepository.CATALOG_SOURCE_REF_PREFIX)

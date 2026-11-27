@@ -52,7 +52,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -158,15 +157,8 @@ internal fun LiveSidePanel(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // Darkens only the side the panel sits on; the rest of the
-                // picture stays visible.
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = 0.88f),
-                        0.55f to Color.Black.copy(alpha = 0.55f),
-                        0.8f to Color.Transparent,
-                    )
-                )
+                // Light scrim over the whole picture; the panel itself is near-opaque below.
+                .background(Color.Black.copy(alpha = 0.45f))
                 .focusRequester(focusRequester)
                 .focusable()
                 .onKeyEvent { ev ->
@@ -265,7 +257,8 @@ internal fun LiveSidePanel(
             Row(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .padding(start = 32.dp, top = 28.dp, bottom = 28.dp)
+                    .background(Color.Black.copy(alpha = 0.93f))
+                    .padding(start = 32.dp, end = 24.dp, top = 28.dp, bottom = 28.dp)
                     .animateContentSize(tween(200)),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {

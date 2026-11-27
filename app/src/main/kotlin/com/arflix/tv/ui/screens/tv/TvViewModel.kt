@@ -1795,7 +1795,9 @@ class TvViewModel @Inject constructor(
             val channel = knownChannel?.takeIf { it.id == id }
                 ?: current.channelLookup[id] ?: lookupChannelById(current, id)
             val now = System.currentTimeMillis()
-            if (supportsCatchup(channel) && hasRecentCatchupHistory(channel, current.snapshot.nowNext[id], now)) return@launch
+            // On-demand for this one channel only: aim for the full week (J-7).
+            val weekMs = IptvGuideHistory.days(channel, force = true) * IptvGuideHistory.DAY_MS
+            if (supportsCatchup(channel) && IptvGuideHistory.hasCoverage(current.snapshot.nowNext[id], weekMs, now)) return@launch
             val lastRefreshAt = catchupHistoryRefreshAt[id] ?: 0L
             if (now - lastRefreshAt < RichCatchupRefreshThrottleMs) return@launch
 
@@ -1815,7 +1817,7 @@ class TvViewModel @Inject constructor(
             }
             if (indexedHistory.isNotEmpty()) mergeNowNext(indexedHistory)
             val afterCache = _uiState.value
-            if (!supportsCatchup(channel) || hasRecentCatchupHistory(channel, afterCache.snapshot.nowNext[id])) {
+            if (!supportsCatchup(channel) || IptvGuideHistory.hasCoverage(afterCache.snapshot.nowNext[id], weekMs, System.currentTimeMillis())) {
                 System.err.println(
                     "[EPG-Catchup] cache satisfied channel=$id " +
                         "recent=${recentCatchupCount(afterCache.snapshot.nowNext[id])}"

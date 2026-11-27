@@ -407,6 +407,8 @@ internal fun localizedCategoryTitle(category: Category): String = when (category
     "top10_movies_today"       -> stringResource(R.string.home_top10_movies_today)
     "top10_shows_today"        -> stringResource(R.string.home_top10_shows_today)
     "favorite_tv"              -> stringResource(R.string.home_favorite_tv)
+    HomeViewModel.IPTV_VOD_MOVIES_ROW_ID -> stringResource(R.string.home_iptv_new_movies)
+    HomeViewModel.IPTV_VOD_SERIES_ROW_ID -> stringResource(R.string.home_iptv_new_series)
     "sports"                   -> stringResource(R.string.home_sports)
     "popular_live_tv"          -> stringResource(R.string.home_popular_live_sports)
     "just_added"               -> stringResource(R.string.home_just_added)
@@ -917,8 +919,11 @@ fun HomeScreen(
     val allSportsHomeRows by viewModel.sportsHomeRows.collectAsStateWithLifecycle()
     // Live sports carry no age rating; a kids profile does not get them.
     val sportsHomeRows = if (kidsFilterState.isActive) emptyList() else allSportsHomeRows
-    val rawDisplayCategories = remember(rawDisplayCategoriesBase, sportsHomeRows) {
-        viewModel.withSportsHomeRows(rawDisplayCategoriesBase, sportsHomeRows)
+    val allIptvVodHomeRows by viewModel.iptvVodHomeRows.collectAsStateWithLifecycle()
+    // Provider VOD carries no reliable age rating either; a kids profile does not get it.
+    val iptvVodHomeRows = if (kidsFilterState.isActive) emptyList() else allIptvVodHomeRows
+    val rawDisplayCategories = remember(rawDisplayCategoriesBase, sportsHomeRows, iptvVodHomeRows) {
+        iptvVodHomeRows + viewModel.withSportsHomeRows(rawDisplayCategoriesBase, sportsHomeRows)
     }
     val displayCategories = remember(rawDisplayCategories, homeWatchlistItems, upcomingItems, kidsFilterState) {
         val rows = withHomeWatchlistRow(deduplicateHomeCategories(rawDisplayCategories), homeWatchlistItems, enabled = true)

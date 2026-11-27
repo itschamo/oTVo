@@ -1131,6 +1131,8 @@
     <string name="home_top10_movies_today">Top 10 Movies Today</string>
     <string name="home_top10_shows_today">Top 10 Shows Today</string>
     <string name="home_favorite_tv">Favorite TV</string>
+    <string name="home_iptv_new_movies">New movies</string>
+    <string name="home_iptv_new_series">New series</string>
     <string name="home_sports">Sports</string>
     <string name="home_popular_live_sports">Popular Live Sports</string>
     <string name="home_just_added">Just Added</string>
