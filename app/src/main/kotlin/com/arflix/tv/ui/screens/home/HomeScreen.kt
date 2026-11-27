@@ -923,7 +923,10 @@ fun HomeScreen(
     // Provider VOD carries no reliable age rating either; a kids profile does not get it.
     val iptvVodHomeRows = if (kidsFilterState.isActive) emptyList() else allIptvVodHomeRows
     val rawDisplayCategories = remember(rawDisplayCategoriesBase, sportsHomeRows, iptvVodHomeRows) {
-        iptvVodHomeRows + viewModel.withSportsHomeRows(rawDisplayCategoriesBase, sportsHomeRows)
+        viewModel.withIptvVodHomeRows(
+            viewModel.withSportsHomeRows(rawDisplayCategoriesBase, sportsHomeRows),
+            iptvVodHomeRows
+        )
     }
     val displayCategories = remember(rawDisplayCategories, homeWatchlistItems, upcomingItems, kidsFilterState) {
         val rows = withHomeWatchlistRow(deduplicateHomeCategories(rawDisplayCategories), homeWatchlistItems, enabled = true)

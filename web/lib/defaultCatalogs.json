@@ -1,5 +1,33 @@
 [
   {
+    "id": "iptv_vod_movies",
+    "title": "New Movies",
+    "sourceType": "preinstalled",
+    "isPreinstalled": true,
+    "kind": "STANDARD",
+    "collectionTileShape": "LANDSCAPE",
+    "collectionHideTitle": false,
+    "collectionSources": [],
+    "requiredAddonUrls": [],
+    "name": "New Movies",
+    "enabled": true,
+    "mediaType": "movie"
+  },
+  {
+    "id": "iptv_vod_series",
+    "title": "New Series",
+    "sourceType": "preinstalled",
+    "isPreinstalled": true,
+    "kind": "STANDARD",
+    "collectionTileShape": "LANDSCAPE",
+    "collectionHideTitle": false,
+    "collectionSources": [],
+    "requiredAddonUrls": [],
+    "name": "New Series",
+    "enabled": true,
+    "mediaType": "tv"
+  },
+  {
     "id": "trending_movies",
     "title": "Trending in Movies",
     "sourceType": "mdblist",

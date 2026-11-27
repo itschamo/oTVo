@@ -4,6 +4,7 @@ import com.arflix.tv.ui.components.LocalBottomBarInset
 import com.arflix.tv.ui.components.LocalBottomBarHeight
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import android.content.res.Configuration
 import android.os.SystemClock
@@ -147,6 +148,7 @@ private fun localizedDiscoverRowTitle(category: Category): String = when (catego
     "Top Rated" -> stringResource(R.string.search_row_top_rated)
     "New Releases" -> stringResource(R.string.search_row_new_releases)
     "Hidden Gems" -> stringResource(R.string.search_row_hidden_gems)
+    IPTV_NEW_ROW_TITLE -> stringResource(R.string.search_row_iptv_new)
     else -> category.title
 }
 
@@ -156,6 +158,10 @@ fun SearchScreen(
     viewModel: SearchViewModel = hiltViewModel(),
     currentProfile: com.arflix.tv.data.model.Profile? = null,
     onNavigateToDetails: (MediaType, Int) -> Unit = { _, _ -> },
+    /** Plays an IPTV search result: the channel live, or the programme from its archive. */
+    onPlayIptv: (IptvLaunchTarget) -> Unit = {},
+    /** Plays a provider film/series TMDB does not know, straight from its provider stream. */
+    onPlayProviderVod: (MediaItem, String) -> Unit = { _, _ -> },
     onNavigateToHome: () -> Unit = {},
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToTv: () -> Unit = {},
@@ -178,11 +184,17 @@ fun SearchScreen(
     val searchBarWidth = if (isTouchDevice) configuration.screenWidthDp.dp - 32.dp
         else (configuration.screenWidthDp.dp * 0.48f).coerceIn(460.dp, 680.dp)
 
-    val hasSearchResults = uiState.movieResults.isNotEmpty() || uiState.tvResults.isNotEmpty() || uiState.personResults.isNotEmpty()
+    // Global search: four rows (channels, replay, films, series), each capped and hidden when empty.
+    val filmResults = remember(uiState.vodMovieResults, uiState.movieResults) {
+        (uiState.vodMovieResults + uiState.movieResults).distinctBy { it.id }.take(SEARCH_RESULT_ROW_LIMIT)
+    }
+    val seriesResults = remember(uiState.vodSeriesResults, uiState.tvResults) {
+        (uiState.vodSeriesResults + uiState.tvResults).distinctBy { it.id }.take(SEARCH_RESULT_ROW_LIMIT)
+    }
+    val hasSearchResults = uiState.channelResults.isNotEmpty() || uiState.replayResults.isNotEmpty() ||
+        filmResults.isNotEmpty() || seriesResults.isNotEmpty()
     val hasAiResults = uiState.isAiSearch && uiState.aiResults.isNotEmpty()
-    val searchTopResults = uiState.results
-    // The on-demand YouTube row goes first on TV; it also shows when nothing else was found.
-    // On phones and tablets the real results come first and YouTube follows them.
+    // The on-demand YouTube row follows the four result rows; it also shows when nothing else was found.
     val youTubeRow = youTubeSearchCategory(
         state = uiState,
         available = viewModel.youTubeSearchAvailable,
@@ -194,17 +206,17 @@ fun SearchScreen(
     val activeCategories: List<Category> = when {
         hasSearchResults || youTubeRow != null -> {
             val list = mutableListOf<Category>()
-            if (!isTouchDevice) youTubeRow?.let(list::add)
-            val topResultsTitle = if (isTouchDevice) stringResource(R.string.search_top_results)
-                else "${stringResource(R.string.search)} (${searchTopResults.size})"
-            if (searchTopResults.isNotEmpty()) list.add(Category("s_all", topResultsTitle, searchTopResults))
-            if (uiState.movieResults.isNotEmpty()) list.add(Category("s_m", "${stringResource(R.string.movies)} (${uiState.movieResults.size})", uiState.movieResults))
-            if (uiState.tvResults.isNotEmpty()) list.add(Category("s_t", "${stringResource(R.string.tv_shows)} (${uiState.tvResults.size})", uiState.tvResults))
-            list.addAll(uiState.personResults)
-            if (isTouchDevice) youTubeRow?.let(list::add)
+            if (uiState.channelResults.isNotEmpty()) list.add(Category(SEARCH_LIVE_ROW_ID, stringResource(R.string.search_row_channels), uiState.channelResults))
+            if (uiState.replayResults.isNotEmpty()) list.add(Category(SEARCH_REPLAY_ROW_ID, stringResource(R.string.search_row_replay), uiState.replayResults))
+            if (filmResults.isNotEmpty()) list.add(Category("s_m", stringResource(R.string.movies), filmResults))
+            if (seriesResults.isNotEmpty()) list.add(Category("s_t", stringResource(R.string.tv_shows), seriesResults))
+            // The on-demand YouTube button is an action, not a result: it stays after the four rows.
+            youTubeRow?.let(list::add)
             list
         }
-        uiState.query.isEmpty() -> uiState.discoverCategories.filter { it.items.isNotEmpty() }
+        // The IPTV "Nouveautés" row leads every tab, then New Releases and the other rows.
+        uiState.query.isEmpty() -> (listOfNotNull(uiState.iptvNewRow) + uiState.discoverCategories)
+            .filter { it.items.isNotEmpty() }
         else -> emptyList()
     }
     val gridItems = uiState.discoverGridItems
@@ -213,7 +225,15 @@ fun SearchScreen(
         else -> uiState.discoverLogoUrls
     }
 
-    var focusZone by rememberSaveable { mutableStateOf(FocusZone.SEARCH_INPUT) }
+    // TV: tabs + Search/Filters icons in a compact bar, a hero for the focused title and poster
+    // rows. Phones and tablets keep the search bar and chip row layout.
+    val tvBrowse = !isTouchDevice
+    var focusZone by rememberSaveable { mutableStateOf(if (tvBrowse) FocusZone.BROWSE_BAR else FocusZone.SEARCH_INPUT) }
+    // Saveable like the row/item indexes, so a details page or the drawer hands the focus back.
+    var browseBarIndex by rememberSaveable { mutableIntStateOf(0) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
+    val browseBarFocusRequester = remember { FocusRequester() }
     val hasProfile = currentProfile != null
     val maxSidebarIndex = topBarMaxIndex(hasProfile)
     var sidebarFocusIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.SEARCH, hasProfile).coerceAtLeast(0)) }
@@ -296,6 +316,7 @@ fun SearchScreen(
         )
     }
     val quickFilters = discoverChips(state = uiState, certifications = certifications, actions = filterActions)
+        .let { chips -> if (tvBrowse) chips.filterNot { it.id == DiscoverFilterId.TYPE } else chips }
     val openPanelSpec = openPanel?.let { filterPanelSpec(it, uiState, certifications, filterActions) }
     // The exact-year section appears with the decade and vanishes with it, so the remembered
     // position has to be checked against the panel as it is now.
@@ -371,7 +392,11 @@ fun SearchScreen(
         // the screen is composed then immediately navigated away). Swallow that
         // specific case so it doesn't surface to the user as a crash — TalkBack
         // focus will re-claim on next frame.
-        if (!isTouchDevice && focusZone != FocusZone.RESULTS) try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
+        if (!isTouchDevice && focusZone != FocusZone.RESULTS) try {
+            val searchBarShown = searchOpen || uiState.query.isNotEmpty()
+            val onSearchBar = focusZone == FocusZone.SEARCH_INPUT || focusZone == FocusZone.RECENT
+            (if (searchBarShown && onSearchBar) searchFocusRequester else browseBarFocusRequester).requestFocus()
+        } catch (_: Exception) {}
         suppressSelectUntilMs = SystemClock.elapsedRealtime() + SEARCH_SELECT_SUPPRESS_MS
     }
     LaunchedEffect(isSearchEditing, searchEditRequestNonce) {
@@ -424,12 +449,30 @@ fun SearchScreen(
     }
 
     val showFilters = uiState.query.isEmpty()
-    val showRecent = showFilters && recentSearches.isNotEmpty()
+    // On TV the search bar and the filter "drawer" open from the compact bar's icons.
+    val showSearchBar = !tvBrowse || searchOpen || uiState.query.isNotEmpty()
+    val filtersVisible = showFilters && (!tvBrowse || filtersOpen) && quickFilters.isNotEmpty()
+    val showRecent = showFilters && showSearchBar && recentSearches.isNotEmpty()
+    fun focusBrowseBar(index: Int = browseBarIndex) {
+        focusZone = FocusZone.BROWSE_BAR
+        browseBarIndex = index.coerceIn(0, BROWSE_BAR_FILTERS)
+        try { browseBarFocusRequester.requestFocus() } catch (_: Exception) {}
+    }
+    fun focusSearchInput() {
+        focusZone = FocusZone.SEARCH_INPUT
+        try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
+    }
     // Opening a title from the results keeps the query among the recent searches.
     val openSearchResult: (MediaItem) -> Unit = { item ->
         viewModel.rememberSearch()
-        if (item.isYouTubeSearchAction()) viewModel.searchYouTube()
-        else onNavigateToDetails(item.mediaType, item.id)
+        val iptvTarget = uiState.iptvTargets[item.id]
+        val vodTarget = uiState.vodTargets[item.id]
+        when {
+            item.isYouTubeSearchAction() -> viewModel.searchYouTube()
+            iptvTarget != null -> onPlayIptv(iptvTarget)
+            vodTarget != null -> viewModel.playProviderVod(vodTarget) { url -> onPlayProviderVod(item, url) }
+            else -> onNavigateToDetails(item.mediaType, item.id)
+        }
     }
     fun focusRecent() {
         focusZone = FocusZone.RECENT
@@ -475,7 +518,7 @@ fun SearchScreen(
     // The row goes away under the focus when it is cleared: hand the focus on to the filters.
     LaunchedEffect(showRecent) {
         if (!showRecent && focusZone == FocusZone.RECENT) {
-            if (showFilters && quickFilters.isNotEmpty()) focusFilters()
+            if (filtersVisible) focusFilters()
             else {
                 focusZone = FocusZone.SEARCH_INPUT
                 try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
@@ -513,6 +556,45 @@ fun SearchScreen(
         if (gridFocusIndex >= gridItems.size - gridColumns * 2) viewModel.loadMoreDiscoverGrid()
     }
 
+    // One BACK ladder for the D-pad handler and the system BACK: results -> drawer or bar,
+    // drawer/search -> their icon in the compact bar, bar -> sidebar, sidebar -> leave.
+    fun backFromZone() {
+        when (focusZone) {
+            // PANEL: the open panel is handled before this runs.
+            FocusZone.PANEL -> Unit
+            FocusZone.RESULTS -> {
+                if (filtersVisible) {
+                    focusZone = FocusZone.FILTERS
+                    val selectedIdx = quickFilters.indexOfFirst { it.isSet }.coerceAtLeast(0)
+                    focusedFilterIndex = if (focusedFilterIndex in quickFilters.indices) focusedFilterIndex else selectedIdx
+                    try { filtersFocusRequester.requestFocus() } catch (_: Exception) {}
+                } else if (tvBrowse && !showSearchBar) {
+                    focusBrowseBar()
+                } else {
+                    focusSearchInput()
+                }
+            }
+            FocusZone.FILTERS -> {
+                if (tvBrowse) {
+                    filtersOpen = false
+                    focusBrowseBar(BROWSE_BAR_FILTERS)
+                } else focusSearchInput()
+            }
+            FocusZone.RECENT -> focusSearchInput()
+            FocusZone.SEARCH_INPUT -> {
+                // Always progress toward the sidebar so repeated Back presses can exit Search.
+                isSearchEditing = false
+                keyboardController?.hide()
+                if (tvBrowse) {
+                    if (uiState.query.isEmpty()) searchOpen = false
+                    focusBrowseBar(BROWSE_BAR_SEARCH)
+                } else focusZone = FocusZone.SIDEBAR
+            }
+            FocusZone.BROWSE_BAR -> focusZone = FocusZone.SIDEBAR
+            FocusZone.SIDEBAR -> onBack()
+        }
+    }
+
     BackHandler {
         if (voiceSearch.cancelIfListening()) {
             Unit
@@ -528,31 +610,7 @@ fun SearchScreen(
             openPanel = null
             focusZone = FocusZone.FILTERS
         } else {
-            when (focusZone) {
-                // PANEL: the open panel is handled before this runs.
-                FocusZone.PANEL -> Unit
-                FocusZone.RESULTS -> {
-                    if (showFilters && quickFilters.isNotEmpty()) {
-                        focusZone = FocusZone.FILTERS
-                        val selectedIdx = quickFilters.indexOfFirst { it.isSet }.coerceAtLeast(0)
-                        focusedFilterIndex = if (focusedFilterIndex in quickFilters.indices) focusedFilterIndex else selectedIdx
-                        try { filtersFocusRequester.requestFocus() } catch (_: Exception) {}
-                    } else {
-                        focusZone = FocusZone.SEARCH_INPUT
-                        try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
-                    }
-                }
-                FocusZone.FILTERS, FocusZone.RECENT -> {
-                    focusZone = FocusZone.SEARCH_INPUT
-                    try { searchFocusRequester.requestFocus() } catch (_: Exception) {}
-                }
-                FocusZone.SEARCH_INPUT -> {
-                    focusZone = FocusZone.SIDEBAR
-                }
-                FocusZone.SIDEBAR -> {
-                    onBack()
-                }
-            }
+            backFromZone()
         }
     }
 
@@ -650,40 +708,24 @@ fun SearchScreen(
                 Key.Back, Key.Escape -> when (focusZone) {
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
-                    FocusZone.RESULTS -> {
-                        if (showFilters && quickFilters.isNotEmpty()) {
-                            focusZone = FocusZone.FILTERS
-                            val selectedIdx = quickFilters.indexOfFirst { it.isSet }.coerceAtLeast(0)
-                            focusedFilterIndex = if (focusedFilterIndex in quickFilters.indices) focusedFilterIndex else selectedIdx
-                            try { filtersFocusRequester.requestFocus() } catch (_: Exception) {}
-                        }
-                        else { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus() }
-                        true
-                    }
-                    FocusZone.FILTERS, FocusZone.RECENT -> { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus(); true }
-                    FocusZone.SEARCH_INPUT -> {
-                        // Always progress toward sidebar so repeated Back presses can exit Search.
-                        isSearchEditing = false
-                        keyboardController?.hide()
-                        focusZone = FocusZone.SIDEBAR
-                        true
-                    }
-                    FocusZone.SIDEBAR -> { onBack(); true }
+                    else -> { backFromZone(); true }
                 }
                 Key.DirectionUp -> when (focusZone) {
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
                     FocusZone.SIDEBAR -> true
+                    FocusZone.BROWSE_BAR -> { focusZone = FocusZone.SIDEBAR; true }
                     FocusZone.SEARCH_INPUT -> {
                         isSearchEditing = false
                         keyboardController?.hide()
-                        focusZone = FocusZone.SIDEBAR
+                        if (tvBrowse) focusBrowseBar(BROWSE_BAR_SEARCH) else focusZone = FocusZone.SIDEBAR
                         true
                     }
                     FocusZone.RECENT -> { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus(); true }
                     FocusZone.FILTERS -> {
                         if (showRecent) focusRecent()
-                        else { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus() }
+                        else if (showSearchBar) focusSearchInput()
+                        else focusBrowseBar(BROWSE_BAR_FILTERS)
                         true
                     }
                     FocusZone.RESULTS -> {
@@ -696,25 +738,39 @@ fun SearchScreen(
                             moveResultRow(-1)
                             true
                         }
-                        else if (showFilters && quickFilters.isNotEmpty()) {
+                        else if (filtersVisible) {
                             focusZone = FocusZone.FILTERS
                             val selectedIdx = quickFilters.indexOfFirst { it.isSet }.coerceAtLeast(0)
                             focusedFilterIndex = if (focusedFilterIndex in quickFilters.indices) focusedFilterIndex else selectedIdx
                             try { filtersFocusRequester.requestFocus() } catch (_: Exception) {}
                             true
                         }
+                        else if (tvBrowse && !showSearchBar) { focusBrowseBar(); true }
                         else { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus(); true }
                     }
                 }
                 Key.DirectionDown -> when (focusZone) {
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
-                    FocusZone.SIDEBAR -> { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus(); true }
+                    FocusZone.SIDEBAR -> {
+                        if (tvBrowse) focusBrowseBar()
+                        else { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus() }
+                        true
+                    }
+                    FocusZone.BROWSE_BAR -> {
+                        if (showSearchBar) focusSearchInput()
+                        else if (filtersVisible) focusFilters()
+                        else if (canEnterResults) {
+                            resultsLastNavEventTime = SystemClock.elapsedRealtime()
+                            focusZone = FocusZone.RESULTS
+                        }
+                        true
+                    }
                     FocusZone.SEARCH_INPUT -> {
                         isSearchEditing = false
                         keyboardController?.hide()
                         if (showRecent) focusRecent()
-                        else if (showFilters && quickFilters.isNotEmpty()) focusFilters()
+                        else if (filtersVisible) focusFilters()
                         else if (canEnterResults) {
                             resultsLastNavEventTime = SystemClock.elapsedRealtime()
                             focusZone = FocusZone.RESULTS
@@ -724,7 +780,7 @@ fun SearchScreen(
                         true
                     }
                     FocusZone.RECENT -> {
-                        if (showFilters && quickFilters.isNotEmpty()) focusFilters()
+                        if (filtersVisible) focusFilters()
                         else if (canEnterResults) {
                             resultsLastNavEventTime = SystemClock.elapsedRealtime()
                             focusZone = FocusZone.RESULTS
@@ -755,6 +811,7 @@ fun SearchScreen(
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
                     FocusZone.SIDEBAR -> { if (sidebarFocusIndex > 0) sidebarFocusIndex--; true }
+                    FocusZone.BROWSE_BAR -> { if (browseBarIndex > 0) browseBarIndex--; true }
                     FocusZone.RESULTS -> {
                         if (hasAiResults) false
                         else if (hasGridResults) {
@@ -788,6 +845,7 @@ fun SearchScreen(
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
                     FocusZone.SIDEBAR -> { if (sidebarFocusIndex < maxSidebarIndex) sidebarFocusIndex++; true }
+                    FocusZone.BROWSE_BAR -> { if (browseBarIndex < BROWSE_BAR_FILTERS) browseBarIndex++; true }
                     FocusZone.RESULTS -> {
                         if (hasAiResults) false // AI grid: let native focus handle navigation
                         else if (hasGridResults) {
@@ -824,6 +882,20 @@ fun SearchScreen(
                         FocusZone.SIDEBAR -> {
                             if (hasProfile && sidebarFocusIndex == 0) onSwitchProfile()
                             else when (topBarFocusedItem(sidebarFocusIndex, hasProfile)) { SidebarItem.SEARCH -> Unit; SidebarItem.HOME -> onNavigateToHome(); SidebarItem.WATCHLIST -> onNavigateToWatchlist(); SidebarItem.TV -> onNavigateToTv(); SidebarItem.NEWS -> com.arflix.tv.ui.components.NewsNavigation.open(); SidebarItem.SETTINGS -> onNavigateToSettings(); null -> Unit }
+                            true
+                        }
+                        FocusZone.BROWSE_BAR -> {
+                            when (browseBarIndex) {
+                                in BROWSE_TABS.indices -> viewModel.selectType(BROWSE_TABS[browseBarIndex])
+                                BROWSE_BAR_SEARCH -> {
+                                    searchOpen = true
+                                    startSearchEditing(event.nativeKeyEvent.repeatCount)
+                                }
+                                BROWSE_BAR_FILTERS -> {
+                                    filtersOpen = !filtersOpen
+                                    if (filtersOpen && showFilters && quickFilters.isNotEmpty()) focusFilters()
+                                }
+                            }
                             true
                         }
                         FocusZone.SEARCH_INPUT -> {
@@ -885,7 +957,28 @@ fun SearchScreen(
         }
     } else Modifier
 
+    // ── TV hero: follows the focused card once the focus rests (HERO_DEBOUNCE_MS) ──
+    val heroDetails by viewModel.heroDetails.collectAsStateWithLifecycle()
+    var heroItem by remember { mutableStateOf<MediaItem?>(null) }
+    val focusedRowItem = activeCategories.getOrNull(currentRowIndex)?.items?.getOrNull(currentItemIndex)
+    if (tvBrowse) {
+        LaunchedEffect(focusedRowItem?.mediaType, focusedRowItem?.id) {
+            val item = focusedRowItem ?: return@LaunchedEffect
+            // Rapid D-pad moves cancel this before any image or metadata is requested.
+            if (heroItem != null) delay(HERO_DEBOUNCE_MS)
+            heroItem = item
+            viewModel.loadHeroDetails(item)
+        }
+        // The drawer opens from its icon; give it the real focus once it is composed.
+        LaunchedEffect(focusZone, filtersVisible) {
+            if (focusZone == FocusZone.FILTERS && filtersVisible) try { filtersFocusRequester.requestFocus() } catch (_: Exception) {}
+        }
+    }
+    val showRowsContent = activeCategories.isNotEmpty() && !hasAiResults && !showGrid &&
+        !(uiState.isLoading && !hasSearchResults)
+
     Box(modifier = Modifier.fillMaxSize().background(appBackgroundDark()).then(dpadModifier).testTag("search-screen")) {
+        if (tvBrowse && showRowsContent) BrowseHeroBackdrop(heroItem)
         if (!isTouchDevice) AppTopBar(selectedItem = SidebarItem.SEARCH, isFocused = focusZone == FocusZone.SIDEBAR, focusedIndex = sidebarFocusIndex, profile = currentProfile)
 
         Column(
@@ -897,8 +990,21 @@ fun SearchScreen(
                 )
                 .padding(horizontal = if (isTouchDevice) 0.dp else if (isCompactHeight) 20.dp else 28.dp)
         ) {
+            // ── Compact bar (TV): tabs on the left, Search and Filters icons on the right ──
+            if (tvBrowse) {
+                BrowseBar(
+                    selectedType = uiState.selectedType,
+                    focusedIndex = browseBarIndex,
+                    isFocused = focusZone == FocusZone.BROWSE_BAR,
+                    searchActive = showSearchBar,
+                    filtersActive = filtersVisible,
+                    filtersSet = uiState.hasDiscoverFilters,
+                    modifier = Modifier.focusRequester(browseBarFocusRequester).focusable()
+                )
+            }
+
             // ── Search Bar ──
-            Row(
+            if (showSearchBar) Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
@@ -941,14 +1047,14 @@ fun SearchScreen(
                     onMoveUp = {
                         isSearchEditing = false
                         keyboardController?.hide()
-                        focusZone = FocusZone.SIDEBAR
+                        if (tvBrowse) focusBrowseBar(BROWSE_BAR_SEARCH) else focusZone = FocusZone.SIDEBAR
                     },
                     onMoveDown = {
                         isSearchEditing = false
                         keyboardController?.hide()
                         if (showRecent) {
                             focusRecent()
-                        } else if (showFilters && quickFilters.isNotEmpty()) {
+                        } else if (filtersVisible) {
                             focusFilters()
                         } else if (canEnterResults) {
                             resultsLastNavEventTime = SystemClock.elapsedRealtime()
@@ -977,7 +1083,8 @@ fun SearchScreen(
             }
 
             // ── Filter row (discover mode) — one painted focus, no native focus target ──
-            if (showFilters) {
+            // On TV it is the drawer opened by the Filters icon.
+            if (showFilters && (!tvBrowse || filtersOpen)) {
                 DiscoverFilterRow(
                     chips = quickFilters,
                     focusedIndex = focusedFilterIndex,
@@ -1021,7 +1128,7 @@ fun SearchScreen(
                     ContentGrid(items = uiState.aiResults, usePosterCards = aiUsePosterCards, isLoading = false, isTouchDevice = isTouchDevice, onItemClick = openSearchResult, onLoadMore = {})
                 }
 
-                uiState.query.isNotEmpty() && !uiState.isAiSearch && !hasSearchResults && youTubeRow == null -> {
+                uiState.query.trim().length >= MIN_SEARCH_QUERY_LENGTH && !uiState.isAiSearch && !hasSearchResults && youTubeRow == null -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(if (uiState.error != null) stringResource(R.string.error_loading)
                             else "${stringResource(R.string.no_results_for)} \"${uiState.query}\"",
@@ -1063,8 +1170,17 @@ fun SearchScreen(
                 uiState.isDiscoverLoading && activeCategories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(color = Pink, size = 48.dp) }
 
                 activeCategories.isNotEmpty() -> {
+                    if (tvBrowse) {
+                        BrowseHeroInfo(
+                            item = heroItem,
+                            details = heroDetails?.takeIf { d -> heroItem?.let { it.id == d.id && it.mediaType == d.mediaType } == true },
+                            modifier = Modifier.fillMaxWidth()
+                                .height(configuration.screenHeightDp.dp * if (showSearchBar || filtersVisible) 0.26f else 0.38f)
+                        )
+                    }
                     // Row-based content (discover rows or search results) - HomeScreen pattern
                     key(uiState.query) { RowsLayer(
+                        heroMode = tvBrowse,
                         categories = activeCategories,
                         cardLogoUrls = activeLogoUrls,
                         currentRowIndex = currentRowIndex,
@@ -1330,6 +1446,8 @@ private fun RowsLayer(
     isFocused: Boolean,
     isTouchDevice: Boolean,
     modifier: Modifier = Modifier,
+    /** TV browse: poster cards without a caption (the hero shows it), rating badge, "i / n" counter. */
+    heroMode: Boolean = false,
     onItemClick: (MediaItem) -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -1382,13 +1500,20 @@ private fun RowsLayer(
                 val rowKey = remember(category.id) { "search:${category.id}" }
                 val rowUsePosterCards = rememberCatalogueRowLayoutMode(rowKey) == CardLayoutMode.POSTER
                 // YouTube artwork is 16:9; a poster crop would cut most of it away.
-                val isPortrait = category.id != YOUTUBE_SEARCH_ROW_ID && category.isPortrait(rowUsePosterCards)
+                // Channel logos, programme stills and YouTube artwork are not posters.
+                val isLandscapeRow = category.id == YOUTUBE_SEARCH_ROW_ID ||
+                    category.id == SEARCH_LIVE_ROW_ID || category.id == SEARCH_REPLAY_ROW_ID
+                val isPortrait = !isLandscapeRow && (heroMode || category.isPortrait(rowUsePosterCards))
+                val showCaption = !heroMode || isLandscapeRow
                 val itemWidth = if (isTouchDevice) {
                     if (isPortrait) 112.dp else 168.dp
                 } else {
                     if (isPortrait) 105.dp else 210.dp
                 }
-                val baseRowHeight = if (isPortrait) {
+                val baseRowHeight = if (heroMode && !showCaption) {
+                    // Poster only (105 dp wide, 2:3) plus the row title.
+                    if (screenHeight <= 640) 206.dp else 216.dp
+                } else if (isPortrait) {
                     // Poster cards (2:3) need extra vertical room for title + date below the image
                     if (screenHeight <= 640) 271.dp else 309.dp
                 } else {
@@ -1428,6 +1553,14 @@ private fun RowsLayer(
                                 },
                                 color = if (isTouchDevice) Color.White else Color.White.copy(alpha = if (isCurrentRow) 0.9f else 0.5f)
                             )
+                            // shortcut: counts the loaded titles (20-30), not the catalogue total; page the rows to show more.
+                            if (heroMode && isCurrentRow && category.items.isNotEmpty()) {
+                                Text(
+                                    "${currentItemIndex.coerceIn(0, category.items.lastIndex) + 1} / ${category.items.size}",
+                                    style = ArvioSkin.typography.sectionTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
+                                    color = Color.White.copy(alpha = 0.55f)
+                                )
+                            }
                         }
 
                         // The keyed lazy item saves this state across disposal and navigation.
@@ -1473,6 +1606,7 @@ private fun RowsLayer(
                         ) {
                             itemsIndexed(category.items, key = { _, item -> "${item.mediaType}_${item.id}" }, contentType = { _, _ -> "SearchScreen.category" }) { itemIdx, item ->
                                 val itemIsFocused = !isTouchDevice && isCurrentRow && itemIdx == currentItemIndex
+                                Box {
                                 MediaCard(
                                     item = item.copy(
                                         title = buildCardTitle(item),
@@ -1485,8 +1619,10 @@ private fun RowsLayer(
                                     logoImageUrl = cardLogoUrls["${item.mediaType}_${item.id}"],
                                     showProgress = false,
                                     // One line for YouTube, so the channel and length below it stay in view.
-                                    titleMaxLines = if (category.id == YOUTUBE_SEARCH_ROW_ID) 1 else 2,
+                                    titleMaxLines = if (isLandscapeRow) 1 else 2,
                                     subtitleMaxLines = 1,
+                                    showTitle = showCaption,
+                                    showSubtitle = showCaption,
                                     isFocusedOverride = itemIsFocused,
                                     enableSystemFocus = false,
                                     artworkPainter = youTubeSearchCardPainter(item),
@@ -1496,6 +1632,10 @@ private fun RowsLayer(
                                         .semantics { selected = itemIsFocused }
                                         .then(if (isTouchDevice) Modifier.clickable { onItemClick(item) } else Modifier)
                                 )
+                                if (heroMode && item.tmdbRating.isNotBlank()) {
+                                    PosterRatingBadge(item.tmdbRating, Modifier.align(Alignment.TopStart).padding(6.dp))
+                                }
+                                }
                             }
                         }
                     }
@@ -1660,6 +1800,8 @@ private fun buildCardTitle(item: MediaItem): String {
 private fun buildCardSubtitle(item: MediaItem): String {
     // YouTube cards show their channel and length; "Movie" would only be the storage type.
     if (item.isYouTubeVideo() || item.isYouTubeSearchAction()) return item.subtitle
+    // Channel and replay cards carry their programme / channel and time slot.
+    if (item.id < 0 && !item.isAddonNative && !item.isHomeServer && item.subtitle.isNotBlank()) return item.subtitle
     val mediaLabel = when (item.mediaType) {
         MediaType.TV -> stringResource(R.string.series)
         MediaType.MOVIE -> stringResource(R.string.movie)
@@ -1668,9 +1810,13 @@ private fun buildCardSubtitle(item: MediaItem): String {
     return if (year != null) "$mediaLabel · $year" else mediaLabel
 }
 
+internal const val SEARCH_LIVE_ROW_ID = "s_live"
+internal const val SEARCH_REPLAY_ROW_ID = "s_replay"
+private const val SEARCH_RESULT_ROW_LIMIT = 30
+
 /**
  * PANEL is the open list under a filter chip. It is its own zone because while it is open the
  * direction keys belong to it and to nothing else — the chip row underneath must not move at
  * the same time, which is the usual way a panel ends up reordering things behind itself.
  */
-private enum class FocusZone { SIDEBAR, SEARCH_INPUT, RECENT, FILTERS, RESULTS, PANEL }
+private enum class FocusZone { SIDEBAR, BROWSE_BAR, SEARCH_INPUT, RECENT, FILTERS, RESULTS, PANEL }

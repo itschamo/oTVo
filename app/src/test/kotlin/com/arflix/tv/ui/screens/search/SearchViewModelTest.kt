@@ -48,6 +48,18 @@ class SearchViewModelTest {
         }
     }
 
+    @Test fun iptvNewRowKeepsProviderOrderAndAnimeAsksTheAnimeCategoryOnly() = runBlocking {
+        val first = MediaItem(id = 9, title = "B", mediaType = MediaType.TV)
+        val second = MediaItem(id = 3, title = "A", mediaType = MediaType.TV)
+        coEvery { repository.loadIptvVodHomeRow(MediaType.TV, any(), "anim") } returns listOf(first, second)
+        model.selectType(DiscoverType.ANIME)
+        val row = withTimeout(5_000) { model.uiState.first { it.iptvNewRow != null } }.iptvNewRow!!
+        assertEquals(listOf(9, 3), row.items.map { it.id })
+        assertEquals(IPTV_NEW_ROW_TITLE, row.title)
+        coVerify { repository.loadIptvVodHomeRow(MediaType.TV, any(), "anim") }
+        coVerify(exactly = 0) { repository.loadIptvVodHomeRow(MediaType.TV, any(), null) }
+    }
+
     @Test fun resultsPublishBeforeSlowLogosAndDoNotWaitForPeopleRequests() = runBlocking {
         val logoRequested = CompletableDeferred<Unit>()
         val releaseLogo = CompletableDeferred<Unit>()
@@ -144,16 +156,18 @@ class SearchViewModelTest {
         assertEquals(listOf(loki), model.uiState.value.results)
     }
 
-    @Test fun typingDebouncesAndSupportsSingleCharacterTitles() = runBlocking {
-        coEvery { repository.searchWithPeople("X", any()) } returns MediaSearchResults(listOf(loki.copy(title = "X")), emptyList())
+    @Test fun typingDebouncesAndStartsFromTwoCharacters() = runBlocking {
+        coEvery { repository.searchWithPeople("lok", any()) } returns MediaSearchResults(listOf(loki), emptyList())
+        model.updateQuery("l")
+        // One letter is not searched and shows no spinner.
+        assertFalse(model.uiState.value.isLoading)
         model.updateQuery("lo")
         model.updateQuery("lok")
-        model.updateQuery("X")
         assertTrue(model.uiState.value.isLoading)
-        assertEquals("X", awaitResults("X").results.single().title)
+        assertEquals(listOf(loki), awaitResults("lok").results)
+        coVerify(exactly = 0) { repository.searchWithPeople("l", any()) }
         coVerify(exactly = 0) { repository.searchWithPeople("lo", any()) }
-        coVerify(exactly = 0) { repository.searchWithPeople("lok", any()) }
-        coVerify(exactly = 1) { repository.searchWithPeople("X", any()) }
+        coVerify(exactly = 1) { repository.searchWithPeople("lok", any()) }
     }
 
     @Test fun failedSearchCanRetryAndIsNotReportedAsSuccessfulEmptyResults() = runBlocking {

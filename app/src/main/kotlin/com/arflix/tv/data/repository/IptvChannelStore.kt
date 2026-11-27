@@ -71,6 +71,7 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
         )
         db.execSQL("CREATE INDEX idx_channels_group ON channels(source_key, group_title, ord)")
         db.execSQL("CREATE INDEX idx_channels_id ON channels(source_key, id)")
+        db.execSQL(CATCHUP_INDEX_SQL)
         db.execSQL(
             """
             CREATE TABLE channel_sources (
@@ -84,7 +85,7 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        if (oldVersion in 3..6) {
+        if (oldVersion in 3..7) {
             if (oldVersion < 4 && newVersion >= 4) {
                 db.execSQL("ALTER TABLE channel_sources ADD COLUMN group_summary_json TEXT")
             }
@@ -98,9 +99,12 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
             if (oldVersion < 7 && newVersion >= 7) {
                 db.execSQL("ALTER TABLE channels ADD COLUMN stalker_direct_stream INTEGER NOT NULL DEFAULT 0")
             }
+            if (oldVersion < 8 && newVersion >= 8) {
+                db.execSQL(CATCHUP_INDEX_SQL)
+            }
             return
         }
-        if (oldVersion !in 3..6) {
+        if (oldVersion !in 3..7) {
             db.execSQL("DROP TABLE IF EXISTS channels")
             db.execSQL("DROP TABLE IF EXISTS channel_sources")
             onCreate(db)
@@ -411,6 +415,35 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    /**
+     * Channels that can replay (catch-up days > 0), FHD first, then 4K, HD, unknown and SD, each
+     * in playlist order. Read through the partial catch-up index; [signal] aborts the query.
+     */
+    fun catchupChannels(sourceKey: String, limit: Int, signal: android.os.CancellationSignal? = null): List<IptvChannel> {
+        if (sourceKey.isBlank()) return emptyList()
+        val q = "COALESCE(quality_label, name)"
+        return readableDatabase.rawQuery(
+            """
+            SELECT * FROM channels
+            WHERE source_key = ? AND catchup_days > 0 AND COALESCE(catchup_type, '') != 'none'
+            ORDER BY CASE
+                WHEN $q LIKE '%FHD%' OR $q LIKE '%1080%' THEN 0
+                WHEN $q LIKE '%UHD%' OR $q LIKE '%4K%' OR $q LIKE '%2160%' THEN 1
+                WHEN $q LIKE '%HD%' OR $q LIKE '%720%' THEN 2
+                WHEN $q LIKE '% SD%' OR $q LIKE '%576%' THEN 4
+                ELSE 3 END, ord
+            LIMIT ?
+            """.trimIndent(),
+            arrayOf(sourceKey, limit.coerceAtLeast(1).toString()),
+            signal
+        ).use { cursor ->
+            val out = ArrayList<IptvChannel>()
+            val cols = ColumnIndices(cursor)
+            while (cursor.moveToNext()) out.add(readChannel(cursor, cols))
+            out
+        }
+    }
+
     fun findChannelVariants(sourceKey: String, targetId: String?, limit: Int = 200): List<IptvChannel> {
         if (sourceKey.isBlank() || targetId.isNullOrBlank()) return emptyList()
 
@@ -675,7 +708,11 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
         // v5 indexes channel ids so focus/EPG actions never scan a 50k-row table.
         // v6 keeps provider order in the group index for instant deep-category reads.
         // v7 preserves the portal's direct-live decision; old snapshots still resolve links.
-        const val DATABASE_VERSION = 7
+        const val DATABASE_VERSION = 8
+
+        // Partial: only catch-up channels are indexed, so it stays small on 50k-channel lists.
+        private const val CATCHUP_INDEX_SQL =
+            "CREATE INDEX IF NOT EXISTS idx_channels_catchup ON channels(source_key, ord) WHERE catchup_days > 0"
         const val MAX_SQL_ARGS = 900
         const val CHANNEL_BINDINGS_PER_ROW = 22
         const val MAX_CHANNEL_INSERT_ROWS = MAX_SQL_ARGS / CHANNEL_BINDINGS_PER_ROW

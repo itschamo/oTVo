@@ -128,6 +128,21 @@ class CatalogDeletionSyncTest {
         assertTrue(JSONObject(state.value[tsKey]!!).getLong("c:default:hiddenAddonByProfile") > 0)
     }
 
+    @Test fun firstSetupEnablesOnlyTheDefaultCatalogs() = runBlocking {
+        val defaults = MediaRepository.buildPreinstalledDefaults()
+        repository.ensurePreinstalledDefaults(defaults)
+        val expected = defaults.map { it.id }.filter { it in CatalogRepository.DEFAULT_ENABLED_IDS }
+        assertEquals(CatalogRepository.DEFAULT_ENABLED_IDS.size, expected.size)
+        assertEquals(expected, repository.getCatalogs().map { it.id })
+        assertFalse(repository.isBuiltInCollectionsEnabled())
+        // Not a user edit: the seeded hidden list must not outrank cloud choices.
+        assertEquals(0L, JSONObject(state.value[tsKey] ?: "{}").optLong("c:default:hiddenPreinstalledByProfile"))
+        // A later run keeps the user's choices instead of reseeding.
+        repository.removeCustomCatalog("trending_movies").getOrThrow()
+        repository.ensurePreinstalledDefaults(defaults)
+        assertFalse(repository.getCatalogs().any { it.id == "trending_movies" })
+    }
+
     @Test fun staleCloudCannotUnhidePreinstalledCatalog() = runBlocking {
         val defaults = MediaRepository.buildPreinstalledDefaults()
         repository.ensurePreinstalledDefaults(defaults)

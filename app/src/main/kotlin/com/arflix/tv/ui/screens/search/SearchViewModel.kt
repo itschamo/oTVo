@@ -8,6 +8,10 @@ import com.arflix.tv.data.api.YouTubeSearchApi
 import com.arflix.tv.data.model.MediaItem
 import com.arflix.tv.data.model.MediaType
 import com.arflix.tv.data.model.Category
+import com.arflix.tv.data.model.IptvProgram
+import com.arflix.tv.data.repository.IptvRepository
+import com.arflix.tv.data.repository.IptvVodResult
+import com.arflix.tv.ui.screens.tv.live.isAdultGroup
 import com.arflix.tv.data.repository.KidsContentFilter
 import com.arflix.tv.data.repository.MediaRepository
 import com.arflix.tv.data.repository.MediaSearchResults
@@ -38,6 +42,22 @@ import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
 data class Genre(val id: Int, val name: String)
+
+/** Title of the IPTV row; English like the other row titles (the screen localizes it). */
+internal const val IPTV_NEW_ROW_TITLE = "IPTV New"
+private const val IPTV_NEW_ROW_LIMIT = 30
+
+/** What the TV browse hero shows beyond the card's own fields. */
+data class BrowseHeroDetails(
+    val mediaType: MediaType,
+    val id: Int,
+    val duration: String,
+    val seasonCount: Int?,
+    val genreIds: List<Int>,
+    val overview: String,
+    val actors: List<String>,
+    val director: String?
+)
 
 val MOVIE_GENRES = listOf(
     Genre(28, "Action"), Genre(12, "Adventure"), Genre(16, "Animation"),
@@ -149,7 +169,18 @@ data class SearchUiState(
     val aiResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     val isAiSearch: Boolean = false,
     /** The YouTube row of the current query; it only searches when its button is pressed. */
-    val youTube: YouTubeSearch = YouTubeSearch()
+    val youTube: YouTubeSearch = YouTubeSearch(),
+    /** "Nouveautés" straight from the IPTV provider for [selectedType], in its own order; first row. */
+    val iptvNewRow: Category? = null,
+    // Global search, IPTV side: live channels, replays and the provider's own films/series.
+    val channelResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
+    val replayResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
+    val vodMovieResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
+    val vodSeriesResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
+    /** What a channel/replay card plays, by its card id. */
+    val iptvTargets: Map<Int, IptvLaunchTarget> = emptyMap(),
+    /** Provider films/series TMDB does not know: they play from the provider, by card id. */
+    val vodTargets: Map<Int, IptvVodResult> = emptyMap()
 ) {
     /**
      * The default view keeps its themed browse rows. A non-default sort opens the grid so the
@@ -161,6 +192,9 @@ data class SearchUiState(
 }
 
 enum class YouTubeSearchStatus { IDLE, LOADING, LOADED, FAILED }
+
+/** A search card that plays IPTV: the channel live, or [program] from its archive. */
+data class IptvLaunchTarget(val channelId: String, val program: IptvProgram?)
 
 /** The on-demand YouTube results of [query] (see [YouTubeSearchApi]). */
 data class YouTubeSearch(
@@ -175,7 +209,8 @@ class SearchViewModel @Inject constructor(
     private val traktRepository: TraktRepository,
     private val recentSearchRepository: RecentSearchRepository,
     private val kidsContentFilter: KidsContentFilter,
-    private val youTubeSearchApi: YouTubeSearchApi = YouTubeSearchApi()
+    private val youTubeSearchApi: YouTubeSearchApi = YouTubeSearchApi(),
+    private val iptvRepository: IptvRepository? = null
 ) : ViewModel() {
 
     /** False in Play builds: the YouTube button never shows there. */
@@ -232,7 +267,16 @@ class SearchViewModel @Inject constructor(
             personResults = kidsContentFilter.filterCategories(state.personResults, kids),
             discoverCategories = kidsContentFilter.filterCategories(state.discoverCategories, kids),
             discoverGridItems = kidsContentFilter.filter(state.discoverGridItems, kids),
-            aiResults = kidsContentFilter.filter(state.aiResults, kids)
+            aiResults = kidsContentFilter.filter(state.aiResults, kids),
+            // Provider VOD carries no reliable age rating; a kids profile does not get it (as on Home).
+            iptvNewRow = null,
+            // Live TV is closed to kids profiles, and provider VOD has no age rating either.
+            channelResults = EMPTY_MEDIA_ITEMS,
+            replayResults = EMPTY_MEDIA_ITEMS,
+            vodMovieResults = EMPTY_MEDIA_ITEMS,
+            vodSeriesResults = EMPTY_MEDIA_ITEMS,
+            iptvTargets = emptyMap(),
+            vodTargets = emptyMap()
         )
     }
 
@@ -273,7 +317,72 @@ class SearchViewModel @Inject constructor(
      */
     val contentLanguage: String get() = mediaRepository.contentLanguage
 
-    init { startDiscoverLoad() }
+    init {
+        startDiscoverLoad()
+        loadIptvNewRow(_uiState.value.selectedType)
+    }
+
+    // ── IPTV "Nouveautés" row (first row of each tab) ───────────────────
+
+    private var iptvNewRowJob: Job? = null
+
+    /** Loads apart from the TMDB rows: the provider's VOD list can be a large download. */
+    private fun loadIptvNewRow(type: DiscoverType) {
+        iptvNewRowJob?.cancel()
+        _uiState.update { it.copy(iptvNewRow = null) }
+        iptvNewRowJob = viewModelScope.launch(Dispatchers.IO) {
+            val items = when (type) {
+                DiscoverType.MOVIES -> mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, IPTV_NEW_ROW_LIMIT)
+                DiscoverType.TV_SHOWS -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT)
+                // The provider's own anime/animation series category, never the whole catalog.
+                DiscoverType.ANIME -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT, category = "anim")
+                DiscoverType.ALL -> emptyList()
+            }
+            items.forEach { mediaRepository.cacheItem(it) }
+            val row = items.takeIf { it.isNotEmpty() }
+                ?.let { Category(id = "${type}_$IPTV_NEW_ROW_TITLE", title = IPTV_NEW_ROW_TITLE, items = it) }
+            _uiState.update { if (it.selectedType == type) it.copy(iptvNewRow = row) else it }
+        }
+    }
+
+    // ── Hero details of the focused title (TV browse hero) ──────────────
+
+    private val _heroDetails = MutableStateFlow<BrowseHeroDetails?>(null)
+    val heroDetails: StateFlow<BrowseHeroDetails?> = _heroDetails.asStateFlow()
+    private var heroDetailsJob: Job? = null
+
+    /** Called by the screen once the focus has rested on [item]; the screen does the debounce. */
+    fun loadHeroDetails(item: MediaItem) {
+        if (_heroDetails.value?.let { it.mediaType == item.mediaType && it.id == item.id } == true) return
+        heroDetailsJob?.cancel()
+        _heroDetails.value = null
+        if (item.id <= 0) return
+        heroDetailsJob = viewModelScope.launch(Dispatchers.IO) {
+            val details = async {
+                try {
+                    if (item.mediaType == MediaType.MOVIE) mediaRepository.getMovieDetails(item.id)
+                    else mediaRepository.getTvDetails(item.id)
+                } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            }
+            val cast = async {
+                try { mediaRepository.getCast(item.mediaType, item.id) }
+                catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+            }
+            val full = details.await()
+            val people = cast.await()
+            _heroDetails.value = BrowseHeroDetails(
+                mediaType = item.mediaType,
+                id = item.id,
+                duration = full?.duration.orEmpty(),
+                // TMDB details put the season count of a series in totalEpisodes.
+                seasonCount = if (item.mediaType == MediaType.TV) full?.totalEpisodes else null,
+                genreIds = full?.genreIds?.takeIf { it.isNotEmpty() } ?: item.genreIds,
+                overview = full?.overview?.ifBlank { null } ?: item.overview,
+                actors = people.filter { it.character != "Director" }.take(3).map { it.name },
+                director = people.firstOrNull { it.character == "Director" }?.name
+            )
+        }
+    }
 
     // ── Discover Rows (5 dynamic rows based on filters) ─────────────────
 
@@ -322,7 +431,8 @@ class SearchViewModel @Inject constructor(
                         val row4 = async { buildRow("New Releases", row("popularity.desc", 10, from = threeMonthsAgo)) }
                         // Row 5: Hidden Gems - good ratings but less mainstream
                         val row5 = async { buildRow("Hidden Gems", row("vote_average.desc", 200, page = 2)) }
-                        listOfNotNull(row1.await(), row2.await(), row3.await(), row4.await(), row5.await())
+                        // New Releases leads, right under the IPTV "Nouveautés" row.
+                        listOfNotNull(row4.await(), row1.await(), row2.await(), row3.await(), row5.await())
                     }
                 }
                 categories.forEach { cat -> cat.items.forEach { mediaRepository.cacheItem(it) } }
@@ -763,6 +873,7 @@ class SearchViewModel @Inject constructor(
             certification = if (supportsCertification(type)) state.certification else null
         )
         applyDiscoverSelection()
+        loadIptvNewRow(type)
     }
 
     /** Adds or removes one genre — tapping a set genre again is how it is cleared. */
@@ -883,21 +994,25 @@ class SearchViewModel @Inject constructor(
         filterDebounceJob?.cancel()
         discoverJob?.cancel()
         cancelGridLoad()
-        _uiState.update { it.copy(isLoading = true, isDiscoverLoading = false,
+        val searchable = newQuery.trim().length >= MIN_SEARCH_QUERY_LENGTH
+        _uiState.update { it.copy(isLoading = searchable, isDiscoverLoading = false,
             isGridLoading = false, isGridLoadingMore = false, error = null, results = EMPTY_MEDIA_ITEMS,
             movieResults = EMPTY_MEDIA_ITEMS, tvResults = EMPTY_MEDIA_ITEMS,
-            personResults = EMPTY_CATEGORIES, cardLogoUrls = EMPTY_LOGO_URLS) }
-        debounceSearch()
+            personResults = EMPTY_CATEGORIES, cardLogoUrls = EMPTY_LOGO_URLS).withoutIptvResults() }
+        // A single letter only narrows the keyboard, it is not searched yet.
+        if (searchable) debounceSearch()
     }
 
     fun search() {
-        val query = _uiState.value.query.trim(); if (query.isEmpty()) return
+        val query = _uiState.value.query.trim(); if (query.length < MIN_SEARCH_QUERY_LENGTH) return
         if (searchJob?.isActive == true && activeSearchQuery == query && _uiState.value.error == null) return
         val aiQuery = parseSmartQuery(query); if (aiQuery != null) { executeSmartSearch(aiQuery); return }
         searchJob?.cancel()
         activeSearchQuery = query
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = it.results.isEmpty(), error = null, isAiSearch = false) }
+            // Channels, replays and provider VOD come in beside the TMDB results, row by row.
+            launch(Dispatchers.IO) { searchIptv(query) }
             try {
                 val nativeResults = if (cachedSuggestionQuery != query || cachedPeopleQuery != query) {
                     async(Dispatchers.IO) { mediaRepository.searchNativeAddonItems(query) }
@@ -1051,7 +1166,9 @@ class SearchViewModel @Inject constructor(
         // A changed query clears the results (updateQuery), so any on screen are this query's.
         val state = _uiState.value
         val hasResults = if (state.isAiSearch) state.aiResults.isNotEmpty()
-            else state.results.isNotEmpty() || state.personResults.isNotEmpty()
+            else state.results.isNotEmpty() || state.personResults.isNotEmpty() ||
+                state.channelResults.isNotEmpty() || state.replayResults.isNotEmpty() ||
+                state.vodMovieResults.isNotEmpty() || state.vodSeriesResults.isNotEmpty()
         if (hasResults) savePendingRecentSearch(query)
     }
 
@@ -1074,7 +1191,112 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch { recentSearchRepository.add(query) }
     }
 
-    private fun debounceSearch() { searchJob?.cancel(); searchJob = viewModelScope.launch { delay(260); search() } }
+    private fun debounceSearch() {
+        searchJob?.cancel()
+        // Off the main thread: the wait (and what it cancels) never competes with remote input.
+        searchJob = viewModelScope.launch(Dispatchers.Default) { delay(SEARCH_DEBOUNCE_MS); search() }
+    }
+
+    // ── Global search, IPTV side ────────────────────────────────────────
+
+    private suspend fun searchIptv(query: String) = coroutineScope {
+        val repo = iptvRepository
+        fun publish(change: (SearchUiState) -> SearchUiState) =
+            _uiState.update { if (it.query.trim() == query) change(it) else it }
+        if (repo != null) {
+            launch {
+                val live = guarded { repo.searchLiveChannels(query, SEARCH_ROW_LIMIT) }
+                    .filterNot { isAdultGroup(it.channel.group, it.channel.name) }
+                val targets = live.associate { liveCardId(it.channel.id) to IptvLaunchTarget(it.channel.id, null) }
+                val cards = live.map { hit ->
+                    MediaItem(
+                        id = liveCardId(hit.channel.id),
+                        title = hit.channel.name,
+                        subtitle = hit.now?.let { "${it.title} · ${slotLabel(it)}" }.orEmpty(),
+                        overview = hit.now?.description.orEmpty(),
+                        image = hit.channel.logo.orEmpty(),
+                        backdrop = hit.now?.artworkUrl
+                    )
+                }
+                publish { it.copy(channelResults = cards, iptvTargets = it.iptvTargets + targets) }
+            }
+            launch {
+                val replays = guarded { repo.searchReplays(query, SEARCH_ROW_LIMIT) }
+                    .filterNot { isAdultGroup(it.channel.group, it.channel.name) }
+                val targets = replays.associate { replayCardId(it) to IptvLaunchTarget(it.channel.id, it.program) }
+                val cards = replays.map { hit ->
+                    MediaItem(
+                        id = replayCardId(hit),
+                        title = hit.program.title,
+                        subtitle = "${hit.channel.name} · ${slotLabel(hit.program)}",
+                        overview = hit.program.description.orEmpty(),
+                        image = hit.program.artworkUrl ?: hit.channel.logo.orEmpty(),
+                        backdrop = hit.program.artworkUrl
+                    )
+                }
+                publish { it.copy(replayResults = cards, iptvTargets = it.iptvTargets + targets) }
+            }
+        }
+        launch {
+            val movies = guarded { mediaRepository.searchIptvVod(MediaType.MOVIE, query, SEARCH_ROW_LIMIT) }
+            movies.forEach { cacheVodResult(it) }
+            publish { it.copy(vodMovieResults = movies.map { r -> r.item },
+                vodTargets = it.vodTargets + movies.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
+        }
+        launch {
+            val series = guarded { mediaRepository.searchIptvVod(MediaType.TV, query, SEARCH_ROW_LIMIT) }
+            series.forEach { cacheVodResult(it) }
+            publish { it.copy(vodSeriesResults = series.map { r -> r.item },
+                vodTargets = it.vodTargets + series.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
+        }
+    }
+
+    private fun cacheVodResult(result: IptvVodResult) {
+        mediaRepository.cacheItem(result.item)
+        // The player opens provider-only titles as a movie id: give it their title and artwork there too.
+        if (result.isProviderOnly && result.item.mediaType != MediaType.MOVIE) {
+            mediaRepository.cacheItem(result.item.copy(mediaType = MediaType.MOVIE))
+        }
+    }
+
+    private var providerPlaybackJob: Job? = null
+
+    /**
+     * Resolves what a provider-only film/series card plays (a series asks the provider for its
+     * first episode) and hands the stream to [onReady] on the main thread.
+     */
+    fun playProviderVod(target: IptvVodResult, onReady: (String) -> Unit) {
+        providerPlaybackJob?.cancel()
+        providerPlaybackJob = viewModelScope.launch {
+            val url = target.playUrl ?: target.providerSeriesId?.let { seriesId ->
+                try { iptvRepository?.resolveProviderSeriesPlayUrl(seriesId) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { null }
+            }
+            if (url != null) onReady(url)
+            else _uiState.update { it.copy(error = "No playable stream from the provider") }
+        }
+    }
+
+    /** One failing source leaves its row empty; it never breaks the other rows. */
+    private suspend fun <T> guarded(block: suspend () -> List<T>): List<T> = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        android.util.Log.w("SearchViewModel", "IPTV search source failed: ${e.message}")
+        emptyList()
+    }
+
+    private fun slotLabel(program: IptvProgram): String =
+        java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault())
+            .format(java.util.Date(program.startUtcMillis))
+
+    private fun SearchUiState.withoutIptvResults() = copy(
+        channelResults = EMPTY_MEDIA_ITEMS, replayResults = EMPTY_MEDIA_ITEMS,
+        vodMovieResults = EMPTY_MEDIA_ITEMS, vodSeriesResults = EMPTY_MEDIA_ITEMS, iptvTargets = emptyMap(),
+        vodTargets = emptyMap()
+    )
 
     fun clearSearch() {
         cancelGridLoad()
@@ -1086,6 +1308,7 @@ class SearchViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(query = "", isLoading = false, isGridLoading = false, isGridLoadingMore = false, results = EMPTY_MEDIA_ITEMS,
             movieResults = EMPTY_MEDIA_ITEMS, tvResults = EMPTY_MEDIA_ITEMS, personResults = EMPTY_CATEGORIES,
             cardLogoUrls = EMPTY_LOGO_URLS, error = null, isAiSearch = false, aiInterpretation = null, aiResults = EMPTY_MEDIA_ITEMS)
+            .withoutIptvResults()
         val state = _uiState.value
         if (state.hasDiscoverFilters) {
             if (state.discoverGridItems.isEmpty()) loadDiscoverGrid()
@@ -1099,6 +1322,16 @@ class SearchViewModel @Inject constructor(
 
 /** A single letter is a search still being typed, not one worth offering again. */
 private const val MIN_RECENT_SEARCH_LENGTH = 2
+/** Typing searches from this many characters on, once the remote has paused for the debounce. */
+internal const val MIN_SEARCH_QUERY_LENGTH = 2
+internal const val SEARCH_DEBOUNCE_MS = 350L
+/** Each global search row stops here: enough to browse, small enough for low-RAM TV boxes. */
+private const val SEARCH_ROW_LIMIT = 30
+
+/** Stable negative card ids, apart from TMDB's positive ones (the hero skips id <= 0). */
+internal fun liveCardId(channelId: String): Int = -1 - (("live|$channelId").hashCode() and 0x3FFFFFFF)
+internal fun replayCardId(hit: com.arflix.tv.data.repository.IptvReplayHit): Int =
+    -1 - (("replay|${hit.channel.id}|${hit.program.startUtcMillis}").hashCode() and 0x3FFFFFFF)
 
 private object SearchRegexes {
     val LIKE_MATCH_REGEX = Regex("(?:movies?|shows?|series|films?)\\s+like\\s+(.+)", RegexOption.IGNORE_CASE)

@@ -12,7 +12,8 @@ import kotlinx.coroutines.coroutineScope
 internal fun isWeTrakrRecommendationRow(id: String): Boolean = WeTrakrLists.recommendationType(id) != null
 
 // Optional account rows appear only after a non-empty result, never as startup skeletons.
-internal fun homeCatalogHasSkeleton(catalog: CatalogConfig): Boolean = !isWeTrakrRecommendationRow(catalog.id)
+internal fun homeCatalogHasSkeleton(catalog: CatalogConfig): Boolean = !isWeTrakrRecommendationRow(catalog.id) &&
+    catalog.id != HomeViewModel.IPTV_VOD_MOVIES_ROW_ID && catalog.id != HomeViewModel.IPTV_VOD_SERIES_ROW_ID
 
 internal suspend fun loadWeTrakrRecommendationRows(
     catalogs: List<CatalogConfig>,

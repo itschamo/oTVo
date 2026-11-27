@@ -809,6 +809,9 @@ class MediaRepository @Inject constructor(
          */
         internal fun buildPreinstalledDefaults(): List<CatalogConfig> {
             val topLevelCatalogs = listOf(
+                // IPTV provider VOD rows; filled by HomeViewModel, empty (so not shown) without IPTV.
+                CatalogConfig("iptv_vod_movies", "New Movies", CatalogSourceType.PREINSTALLED, isPreinstalled = true),
+                CatalogConfig("iptv_vod_series", "New Series", CatalogSourceType.PREINSTALLED, isPreinstalled = true),
                 CatalogConfig("trending_movies", "Trending in Movies", CatalogSourceType.MDBLIST, isPreinstalled = true, sourceUrl = "https://mdblist.com/lists/snoak/trending-movies", sourceRef = "mdblist:https://mdblist.com/lists/snoak/trending-movies"),
                 CatalogConfig("trending_tv", "Trending in Shows", CatalogSourceType.MDBLIST, isPreinstalled = true, sourceUrl = "https://mdblist.com/lists/snoak/trakt-s-trending-shows", sourceRef = "mdblist:https://mdblist.com/lists/snoak/trakt-s-trending-shows"),
                 CatalogConfig("trending_anime", "Trending in Anime", CatalogSourceType.MDBLIST, isPreinstalled = true, sourceUrl = "https://mdblist.com/lists/snoak/trending-anime-shows", sourceRef = "mdblist:https://mdblist.com/lists/snoak/trending-anime-shows"),
@@ -853,8 +856,8 @@ class MediaRepository @Inject constructor(
                 )
             }
 
-            val pinnedLeadCatalogs = topLevelCatalogs.take(3)
-            val trailingCatalogs = topLevelCatalogs.drop(3)
+            val pinnedLeadCatalogs = topLevelCatalogs.take(5)
+            val trailingCatalogs = topLevelCatalogs.drop(5)
             return pinnedLeadCatalogs + collectionRails + templateCollections + trailingCatalogs
         }
     }
@@ -2174,16 +2177,19 @@ class MediaRepository @Inject constructor(
      * First [limit] IPTV provider VOD titles of [mediaType], in the provider's order, resolved to
      * openable TMDB items. Empty when the provider has none; never throws.
      */
-    suspend fun loadIptvVodHomeRow(mediaType: MediaType, limit: Int): List<MediaItem> = coroutineScope {
-        // Real new releases only (last year and this one), not old titles re-uploaded in 4K.
-        val thisYear = java.time.LocalDate.now().year
+    suspend fun loadIptvVodHomeRow(
+        mediaType: MediaType,
+        limit: Int,
+        // Only this provider category (name contains it, e.g. "anim"); no whole-catalog fallback.
+        category: String? = null
+    ): List<MediaItem> = coroutineScope {
+        // No re-sort and no year filter: the provider's own order is the row's order.
         suspend fun seedsFrom(category: String?): List<IptvRepository.VodCatalogSeed> = try {
             iptvRepository?.getDelegatedVodCatalogSeeds(
                 mediaType = mediaType,
                 categoryFilter = category,
                 keepProviderOrder = true,
-                limit = limit,
-                years = (thisYear - 1)..thisYear
+                limit = limit
             ).orEmpty()
         } catch (e: CancellationException) {
             throw e
@@ -2191,7 +2197,59 @@ class MediaRepository @Inject constructor(
             emptyList()
         }
         // Prefer the provider's own "Nouveauté(s)" category, else the whole catalog.
-        val seeds = seedsFrom("nouveaut").ifEmpty { seedsFrom(null) }.take(limit)
+        val seeds = (if (category != null) seedsFrom(category)
+            else seedsFrom("nouveaut").ifEmpty { seedsFrom(null) }).take(limit)
+        resolveVodSeeds(seeds)
+    }
+
+    /**
+     * Global search: provider VOD titles of [mediaType] containing [query], in the provider's
+     * order. A title TMDB knows opens its details page; one it does not know is kept with the
+     * provider's own title, year and artwork, and plays straight from the provider.
+     */
+    suspend fun searchIptvVod(mediaType: MediaType, query: String, limit: Int): List<IptvVodResult> = coroutineScope {
+        val seeds = try {
+            iptvRepository?.getDelegatedVodCatalogSeeds(
+                mediaType = mediaType, keepProviderOrder = true, limit = limit, titleQuery = query
+            ).orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val permits = Semaphore(6)
+        seeds.take(limit).map { seed ->
+            async {
+                val matched = permits.withPermit {
+                    try {
+                        resolveVodSeedToItem(seed)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                when {
+                    matched != null -> IptvVodResult(matched)
+                    seed.playUrl != null || seed.providerSeriesId != null -> IptvVodResult(
+                        item = MediaItem(
+                            id = -1 - ("vod|${seed.mediaType}|${seed.title}|${seed.year}".hashCode() and 0x3FFFFFFF),
+                            title = seed.title,
+                            year = seed.year?.toString().orEmpty(),
+                            mediaType = seed.mediaType,
+                            image = seed.posterUrl.orEmpty(),
+                            backdrop = seed.posterUrl
+                        ),
+                        playUrl = seed.playUrl,
+                        providerSeriesId = seed.providerSeriesId
+                    )
+                    else -> null
+                }
+            }
+        }.awaitAll().filterNotNull().distinctBy { it.item.id }
+    }
+
+    private suspend fun resolveVodSeeds(seeds: List<IptvRepository.VodCatalogSeed>): List<MediaItem> = coroutineScope {
         if (seeds.isEmpty()) return@coroutineScope emptyList()
         val permits = Semaphore(6)
         seeds.map { seed ->
@@ -4209,4 +4267,16 @@ private object MediaRegexes {
     val TYPED_ID_REGEX = Regex("""^(movie|series|tv|show|shows):(\d+)$""", RegexOption.IGNORE_CASE)
     val IMDB_ID_REGEX = Regex("""tt\d{5,}""", RegexOption.IGNORE_CASE)
     val TRAKT_URL_REGEX = Regex("""https?://(?:www\.)?trakt\.tv/users/[^"'\s<]+/lists/[^"'\s<]+""", RegexOption.IGNORE_CASE)
+}
+
+/**
+ * A provider film or series found by global search. [playUrl] / [providerSeriesId] are set
+ * only when TMDB has no match: the card then plays from the provider instead of opening details.
+ */
+data class IptvVodResult(
+    val item: MediaItem,
+    val playUrl: String? = null,
+    val providerSeriesId: Int? = null
+) {
+    val isProviderOnly: Boolean get() = playUrl != null || providerSeriesId != null
 }

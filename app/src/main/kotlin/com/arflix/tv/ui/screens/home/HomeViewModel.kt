@@ -554,7 +554,25 @@ class HomeViewModel @Inject constructor(
     // Kept apart from [HomeUiState.categories] like the sports rows, so the many catalog
     // reloads never drop or reorder them.
     private val _iptvVodHomeRows = MutableStateFlow<List<Category>>(emptyList())
-    val iptvVodHomeRows: StateFlow<List<Category>> = _iptvVodHomeRows.asStateFlow()
+    // Catalog position of each enabled catalog id, so the VOD rows follow Settings > Catalogues.
+    @Volatile private var catalogOrderIndex: Map<String, Int> = emptyMap()
+    val iptvVodHomeRows: StateFlow<List<Category>> = combine(
+        _iptvVodHomeRows,
+        catalogRepository.observeCatalogs().map { catalogs ->
+            catalogs.mapIndexed { index, cfg -> cfg.id to index }.toMap()
+        }.distinctUntilChanged()
+    ) { rows, order ->
+        catalogOrderIndex = order
+        rows.filter { it.id in order }
+    }.let { flow ->
+        val state = MutableStateFlow<List<Category>>(emptyList())
+        viewModelScope.launch { flow.collect { state.value = it } }
+        state.asStateFlow()
+    }
+
+    /** Slots the enabled IPTV VOD rows among [categories] at their catalog position. */
+    fun withIptvVodHomeRows(categories: List<Category>, vodRows: List<Category>): List<Category> =
+        insertByCatalogOrder(categories, vodRows, catalogOrderIndex)
 
     private fun observeIptvVodHomeRows() {
         viewModelScope.launch(Dispatchers.IO) {
@@ -581,6 +599,27 @@ class HomeViewModel @Inject constructor(
         const val FAVORITE_TV_CATEGORY_ID = "favorite_tv"
         const val IPTV_VOD_MOVIES_ROW_ID = "iptv_vod_movies"
         const val IPTV_VOD_SERIES_ROW_ID = "iptv_vod_series"
+
+        /**
+         * Inserts each [extra] row before the first row of [rows] with a higher catalog index.
+         * Rows without one (Continue Watching, …) never count as higher, so a catalog placed
+         * first lands right under them.
+         */
+        internal fun insertByCatalogOrder(
+            rows: List<Category>,
+            extra: List<Category>,
+            order: Map<String, Int>
+        ): List<Category> {
+            if (extra.isEmpty()) return rows
+            val result = rows.toMutableList()
+            extra.mapNotNull { row -> order[row.id]?.let { row to it } }
+                .sortedBy { it.second }
+                .forEach { (row, index) ->
+                    val at = result.indexOfFirst { (order[it.id] ?: -1) > index }
+                    result.add(if (at < 0) result.size else at, row)
+                }
+            return result
+        }
         /** Unfiltered titles a kids top-up may load for one grid before it gives up. */
         private const val MAX_KIDS_TOP_UP_ITEMS = 600
         /** Prefix used in MediaItem.status to identify IPTV items. */

@@ -37,4 +37,17 @@ class HomeCatalogRowsTest {
         )
         assertEquals(listOf("custom"), result.map { it.id })
     }
+
+    @Test fun `iptv vod rows follow catalog order under continue watching`() {
+        val base = listOf(row(1..1, "continue_watching"), row(1..1, "trending_movies"), row(1..1, "just_added"))
+        val vod = listOf(row(1..1, "iptv_vod_series"), row(1..1, "iptv_vod_movies"))
+        val order = mapOf("iptv_vod_movies" to 0, "iptv_vod_series" to 1, "trending_movies" to 2, "just_added" to 3)
+        assertEquals(listOf("continue_watching", "iptv_vod_movies", "iptv_vod_series", "trending_movies", "just_added"),
+            HomeViewModel.insertByCatalogOrder(base, vod, order).map { it.id })
+        val moved = mapOf("trending_movies" to 0, "iptv_vod_movies" to 1, "just_added" to 2, "iptv_vod_series" to 3)
+        assertEquals(listOf("continue_watching", "trending_movies", "iptv_vod_movies", "just_added", "iptv_vod_series"),
+            HomeViewModel.insertByCatalogOrder(base, vod, moved).map { it.id })
+        // A disabled catalog (no index) is left out.
+        assertEquals(base, HomeViewModel.insertByCatalogOrder(base, vod, emptyMap()))
+    }
 }

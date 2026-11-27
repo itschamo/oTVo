@@ -4209,6 +4209,83 @@ class IptvRepository @Inject constructor(
     fun pagedSearchChannels(query: String, limit: Int): List<IptvChannel> =
         runCatching { channelStore.search(currentEpgIndexKey, query, limit) }.getOrDefault(emptyList())
 
+    /**
+     * Global search, live row: channels whose name matches, then channels whose programme
+     * airing now matches; one entry per channel (its FHD variant first). Local stores only.
+     */
+    suspend fun searchLiveChannels(query: String, limit: Int): List<IptvLiveHit> = withContext(Dispatchers.IO) {
+        val key = currentEpgIndexKey
+        if (key.isBlank() || query.isBlank()) return@withContext emptyList()
+        val hidden = observeHiddenGroups().first().toSet()
+        val now = System.currentTimeMillis()
+        val byName = pagedSearchChannels(query, SEARCH_CANDIDATE_LIMIT)
+        val airing = cancellableSql { signal ->
+            epgIndex.searchPrograms(key, query, now, now + 1, SEARCH_CANDIDATE_LIMIT, signal)
+        } ?: emptyList()
+        val airingChannels = pagedChannelsByIds(airing.map { it.first }.distinct()).associateBy { it.id }
+        val candidates = (byName.map { IptvLiveHit(it, null) } +
+            airing.mapNotNull { (id, program) -> airingChannels[id]?.let { IptvLiveHit(it, program) } })
+            .filterNot { it.channel.group in hidden }
+        val best = IptvSearchRules.bestVariants(candidates, limit)
+        val missingNow = best.filter { it.now == null }.map { it.channel.id }.toSet()
+        val guide = if (missingNow.isEmpty()) emptyMap() else runCatching { epgIndex.loadNowNext(key, missingNow, now) }
+            .getOrDefault(emptyMap())
+        best.map { hit -> if (hit.now != null) hit else hit.copy(now = (cachedNowNext[hit.channel.id] ?: guide[hit.channel.id])?.now) }
+    }
+
+    /**
+     * Global search, replay row: past programmes in the local guide (last 7 days) that the
+     * channel can replay; one entry per programme and slot, on its FHD variant first.
+     * Only the indexed guide is read: no archive is downloaded for this.
+     */
+    suspend fun searchReplays(query: String, limit: Int): List<IptvReplayHit> = withContext(Dispatchers.IO) {
+        val key = currentEpgIndexKey
+        if (key.isBlank() || query.isBlank()) return@withContext emptyList()
+        val hidden = observeHiddenGroups().first().toSet()
+        val now = System.currentTimeMillis()
+        val hits = cancellableSql { signal ->
+            // Only channels with catch-up, FHD first (SQL order), are searched at all.
+            val channels = channelStore.catchupChannels(key, SEARCH_CATCHUP_CHANNEL_LIMIT, signal)
+                .filterNot { it.group in hidden }
+            if (channels.isEmpty()) return@cancellableSql emptyList()
+            val byId = channels.associateBy { it.id }
+            epgIndex.searchProgramsOnChannels(
+                key, channels.map { it.id }, query, now - IptvGuideHistory.MAX_WINDOW_MS, now, SEARCH_CANDIDATE_LIMIT, signal
+            ).mapNotNull { (id, program) ->
+                val channel = byId[id] ?: return@mapNotNull null
+                if (program.catchupAvailable == false) return@mapNotNull null
+                if (program.startUtcMillis < now - channel.catchupDays.toLong() * IptvGuideHistory.DAY_MS) return@mapNotNull null
+                if (getCatchupUrlCandidates(channel, program).isEmpty()) return@mapNotNull null
+                IptvReplayHit(channel, program)
+            }
+        } ?: emptyList()
+        IptvSearchRules.dedupReplays(hits, limit)
+    }
+
+    /**
+     * Runs a blocking SQLite read that is aborted the moment the calling coroutine is cancelled
+     * (a newer keystroke cancels the previous search): the watcher cancels the query's
+     * [android.os.CancellationSignal] from another thread. Null when the read failed.
+     */
+    private suspend fun <T> cancellableSql(block: (android.os.CancellationSignal) -> T): T? = coroutineScope {
+        val signal = android.os.CancellationSignal()
+        val watcher = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try { kotlinx.coroutines.awaitCancellation() } finally { signal.cancel() }
+        }
+        try {
+            block(signal)
+        } catch (e: android.os.OperationCanceledException) {
+            throw kotlinx.coroutines.CancellationException("search superseded")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            System.err.println("[IPTV-Search] query failed: ${e.javaClass.simpleName}")
+            null
+        } finally {
+            watcher.cancel()
+        }
+    }
+
     fun pagedChannelVariants(targetId: String?): List<IptvChannel> =
         channelStore.findChannelVariants(currentEpgIndexKey, targetId)
 
@@ -5562,7 +5639,13 @@ class IptvRepository @Inject constructor(
         val title: String,
         val year: Int?,
         val categoryId: String?,
-        val addedEpochSec: Long
+        val addedEpochSec: Long,
+        /** Provider artwork (stream_icon / cover): the card when TMDB knows no match. */
+        val posterUrl: String? = null,
+        /** Direct movie stream on the provider, playable without any TMDB match. */
+        val playUrl: String? = null,
+        /** Provider series id, for playing an unmatched series ([resolveProviderSeriesPlayUrl]). */
+        val providerSeriesId: Int? = null
     )
 
     private data class XtreamVodStream(
@@ -5573,7 +5656,8 @@ class IptvRepository @Inject constructor(
         @SerializedName(value = "imdb", alternate = ["imdb_id", "imdbid"]) val imdb: String? = null,
         @SerializedName(value = "tmdb", alternate = ["tmdb_id", "tmdbid"]) val tmdb: String? = null,
         @SerializedName("category_id") val categoryId: String? = null,
-        @SerializedName("added") val added: String? = null
+        @SerializedName("added") val added: String? = null,
+        @SerializedName(value = "stream_icon", alternate = ["cover"]) val streamIcon: String? = null
     )
 
     private data class XtreamSeriesItem(
@@ -5583,7 +5667,8 @@ class IptvRepository @Inject constructor(
         @SerializedName(value = "imdb", alternate = ["imdb_id", "imdbid"]) val imdb: String? = null,
         @SerializedName(value = "tmdb", alternate = ["tmdb_id", "tmdbid"]) val tmdb: String? = null,
         @SerializedName("category_id") val categoryId: String? = null,
-        @SerializedName("last_modified") val lastModified: String? = null
+        @SerializedName("last_modified") val lastModified: String? = null,
+        @SerializedName(value = "cover", alternate = ["stream_icon"]) val cover: String? = null
     )
 
     private data class XtreamSeriesEpisode(
@@ -12804,10 +12889,13 @@ class IptvRepository @Inject constructor(
         keepProviderOrder: Boolean = false,
         limit: Int = Int.MAX_VALUE,
         // Release years to keep; titles with no known year are dropped when set.
-        years: IntRange? = null
+        years: IntRange? = null,
+        // Global search: keep titles containing this text (normalized like VOD matching).
+        titleQuery: String? = null
     ): List<VodCatalogSeed> = withContext(Dispatchers.IO) {
         val config = observeConfig().first()
         val filterNorm = categoryFilter?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
+        val titleNorm = titleQuery?.let(::normalizeLookupText)?.takeIf { it.isNotBlank() }
         val results = mutableListOf<VodCatalogSeed>()
 
         if (mediaType != MediaType.TV) {
@@ -12832,6 +12920,7 @@ class IptvRepository @Inject constructor(
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
                     if (rawTitle.isBlank()) continue
+                    if (titleNorm != null && !normalizeLookupText(rawTitle).contains(titleNorm)) continue
                     // A blank provider year must not hide the "(2025)" in the title.
                     val year = item.year?.takeIf { it.isNotBlank() }?.let(::parseYear) ?: parseYear(rawTitle)
                     if (years != null && (year == null || year !in years)) continue
@@ -12845,7 +12934,12 @@ class IptvRepository @Inject constructor(
                         title = rawTitle,
                         year = year,
                         categoryId = catId,
-                        addedEpochSec = added
+                        addedEpochSec = added,
+                        posterUrl = item.streamIcon?.trim()?.takeIf { it.startsWith("http") },
+                        playUrl = item.streamId?.let { id ->
+                            val ext = item.containerExtension?.trim()?.takeIf { it.isNotBlank() } ?: "mp4"
+                            "${creds.baseUrl}/movie/${creds.username}/${creds.password}/$id.$ext"
+                        }
                     )
                 }
             }
@@ -12873,6 +12967,7 @@ class IptvRepository @Inject constructor(
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
                     if (rawTitle.isBlank()) continue
+                    if (titleNorm != null && !normalizeLookupText(rawTitle).contains(titleNorm)) continue
                     // A blank provider year must not hide the "(2025)" in the title.
                     val year = item.year?.takeIf { it.isNotBlank() }?.let(::parseYear) ?: parseYear(rawTitle)
                     if (years != null && (year == null || year !in years)) continue
@@ -12886,7 +12981,9 @@ class IptvRepository @Inject constructor(
                         title = rawTitle,
                         year = year,
                         categoryId = catId,
-                        addedEpochSec = added
+                        addedEpochSec = added,
+                        posterUrl = item.cover?.trim()?.takeIf { it.startsWith("http") },
+                        providerSeriesId = item.seriesId
                     )
                 }
             }
@@ -12900,6 +12997,24 @@ class IptvRepository @Inject constructor(
                     else -> "${seed.mediaType.name}:title:${normalizeLookupText(seed.title)}"
                 }
             }
+    }
+
+    /**
+     * Stream of the first episode (lowest season, then episode) of provider series [seriesId],
+     * for a series TMDB does not know. One episode-list request, only when the user opens it.
+     */
+    // shortcut: plays the first episode only (no episode picker); add one if unmatched series get common.
+    suspend fun resolveProviderSeriesPlayUrl(seriesId: Int): String? = withContext(Dispatchers.IO) {
+        val config = observeConfig().first()
+        for (creds in xtreamCredentialsForSeriesImport(config)) {
+            val first = runCatching { getXtreamSeriesEpisodes(creds, seriesId, allowNetwork = true, fast = true) }
+                .getOrDefault(emptyList())
+                .minWithOrNull(compareBy({ if (it.season > 0) it.season else Int.MAX_VALUE }, { it.episode }))
+                ?: continue
+            val ext = first.containerExtension?.trim()?.takeIf { it.isNotBlank() } ?: "mp4"
+            return@withContext "${creds.baseUrl}/series/${creds.username}/${creds.password}/${first.id}.$ext"
+        }
+        null
     }
 
     /**
@@ -13281,6 +13396,10 @@ class IptvRepository @Inject constructor(
     // ════════════════════════════════════════════════════════════════════════
 
     private companion object {
+        /** Rows a global search reads from the local stores before deduplication. */
+        private const val SEARCH_CANDIDATE_LIMIT = 200
+        /** Catch-up channels a replay search reads, best quality first. */
+        private const val SEARCH_CATCHUP_CHANNEL_LIMIT = 3_000
         private val DURATION_SCALE_REGEX = Regex("""\$\{duration:(\d+)\}|\{duration:(\d+)\}""")
         private val URL_QUERY_SECRETS_REGEX = Regex("""(?i)([?&](?:username|user|uname|password|pass|pwd)=)[^&]+""")
         private val URL_PATH_SECRETS_REGEX = Regex("""(?i)(/(?:live|movie|series|timeshift)/)([^/]+)/([^/]+)(/)""")

@@ -734,6 +734,8 @@
     <string name="details_cd_select_season">Choisir la saison %1$d</string>
     <string name="details_cd_season_options">Afficher les options de saison</string>
     <string name="home_top10_movies_today">Top 10 des films du jour</string>
+    <string name="home_iptv_new_movies">Nouveautés Films</string>
+    <string name="home_iptv_new_series">Nouveautés Séries</string>
     <string name="home_top10_shows_today">Top 10 des séries du jour</string>
     <string name="home_please_check_connection">Vérifiez votre connexion</string>
     <string name="home_cd_primary_provider">Fournisseur de streaming principal</string>
@@ -1198,4 +1200,14 @@
     <string name="tv_text_size_medium">Moyen</string>
     <string name="tv_text_size_large">Grand</string>
     <string name="tv_text_size_xlarge">Très grand</string>
+    <string name="search_row_iptv_new">Nouveautés</string>
+    <string name="search_row_channels">Chaînes TV</string>
+    <string name="search_row_replay">Replay</string>
+    <string name="search_browse_filters">Filtres</string>
+    <string name="search_hero_with">Avec %1$s</string>
+    <string name="search_hero_director">Réalisation : %1$s</string>
+    <plurals name="search_hero_seasons">
+        <item quantity="one">%1$d saison</item>
+        <item quantity="other">%1$d saisons</item>
+    </plurals>
 </resources>

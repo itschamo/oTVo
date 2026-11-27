@@ -523,7 +523,12 @@ class CatalogRepository @Inject constructor(
         invalidationBus.markDirty(CloudSyncScope.CATALOGS, safeProfileId, "set hidden home server catalogs")
     }
 
-    private suspend fun saveCatalogs(catalogs: List<CatalogConfig>, expected: Preferences? = null, targetProfileId: String? = null): Boolean {
+    private suspend fun saveCatalogs(
+        catalogs: List<CatalogConfig>,
+        expected: Preferences? = null,
+        targetProfileId: String? = null,
+        seedHidden: List<String>? = null
+    ): Boolean {
         if (expected == null && managedDelivery()?.permissions?.editCatalogs == false) return false
         val profileId = targetProfileId ?: activeProfileId()
         val sanitized = catalogs.filterNot { PartnerCatalogs.isManaged(it.id) }
@@ -539,6 +544,10 @@ class CatalogRepository @Inject constructor(
             // Initial automatic setup is not a user edit and must not outrank cloud choices.
             val stampChange = expected == null || CatalogCloudFields.hasBaseline(prefs, profileId, "catalogsByProfile")
             writeCatalogField(prefs, profileId, "catalogsByProfile", gson.toJson(sanitized), stampChange)
+            // Default-off catalogs from first setup: unstamped, so cloud choices still win.
+            if (seedHidden != null && prefs[hiddenPreinstalledKey(profileId)] == null) {
+                writeCatalogField(prefs, profileId, "hiddenPreinstalledByProfile", gson.toJson(seedHidden), stampChange = false)
+            }
             saved = true
         }
         if (saved) invalidationBus.markDirty(CloudSyncScope.CATALOGS, profileId, "save catalogs")
@@ -572,7 +581,14 @@ class CatalogRepository @Inject constructor(
     suspend fun ensurePreinstalledDefaults(defaultPreinstalled: List<CatalogConfig>): List<CatalogConfig> {
         val profileId = activeProfileId()
         val prefs = context.settingsDataStore.data.first()
-        val hidden = decodeHiddenPreinstalled(profileId, prefs)
+        // First setup of this profile: only DEFAULT_ENABLED_IDS start on, the rest start hidden.
+        // (legacyDefaultKey is the "default" profile's own key, so a new profile still counts as fresh.)
+        val firstSetup = prefs[catalogsKey(profileId)] == null && prefs[hiddenPreinstalledKey(profileId)] == null &&
+            prefs[legacyGlobalKey] == null
+        val seedHidden = if (firstSetup) {
+            defaultPreinstalled.map { it.id }.filterNot { it in DEFAULT_ENABLED_IDS } + ArvioCollections.DISABLED_MARKER
+        } else null
+        val hidden = seedHidden?.toSet() ?: decodeHiddenPreinstalled(profileId, prefs)
         val effectiveDefaults = if (hidden.isEmpty()) {
             defaultPreinstalled
         } else {
@@ -653,7 +669,7 @@ class CatalogRepository @Inject constructor(
         }
 
         if (existing != merged) {
-            if (!saveCatalogs(merged, prefs, profileId)) return getCatalogsForProfile(profileId)
+            if (!saveCatalogs(merged, prefs, profileId, seedHidden)) return getCatalogsForProfile(profileId)
         }
         return merged
     }
@@ -1978,8 +1994,15 @@ class CatalogRepository @Inject constructor(
         return (value as? String)?.trim().takeUnless { it.isNullOrBlank() }
     }
 
-    private companion object {
+    internal companion object {
         private const val ADDON_SOURCE_REF_PREFIX = "addon_catalog|"
+
+        /** Built-in catalogs a fresh profile starts with; every other built-in starts off. */
+        val DEFAULT_ENABLED_IDS = setOf(
+            "iptv_vod_movies", "iptv_vod_series",
+            "trending_movies", "trending_tv", "just_added",
+            "top10_shows_today", "top10_movies_today", "favorite_tv"
+        )
 
     }
 }

@@ -112,12 +112,22 @@ sealed class Screen(val route: String) {
             return "home_category/${android.net.Uri.encode(categoryId)}"
         }
     }
-    data object Tv : Screen("tv?channelId={channelId}&streamUrl={streamUrl}") {
+    data object Tv : Screen("tv?channelId={channelId}&streamUrl={streamUrl}&catchupStart={catchupStart}&catchupEnd={catchupEnd}&catchupTitle={catchupTitle}&fullscreen={fullscreen}") {
         fun createRoute(channelId: String? = null, streamUrl: String? = null): String {
             if (channelId == null) return "tv"
             val enc = android.net.Uri.encode(channelId)
             val streamEnc = streamUrl?.let { android.net.Uri.encode(it) }
             return if (streamEnc != null) "tv?channelId=$enc&streamUrl=$streamEnc" else "tv?channelId=$enc"
+        }
+
+        /** Opens Live TV straight into fullscreen: [channelId] live, or [program] from its archive. */
+        fun createPlayRoute(channelId: String, program: com.arflix.tv.data.model.IptvProgram?): String = buildString {
+            append("tv?channelId=").append(android.net.Uri.encode(channelId)).append("&fullscreen=true")
+            if (program != null) {
+                append("&catchupStart=").append(program.startUtcMillis)
+                append("&catchupEnd=").append(program.endUtcMillis)
+                append("&catchupTitle=").append(android.net.Uri.encode(program.title))
+            }
         }
     }
     data object Settings : Screen("settings") {
@@ -397,6 +407,16 @@ fun AppNavigation(
                     onNavigateToDetails = { mediaType, mediaId ->
                         navController.navigate(Screen.Details.createRoute(mediaType, mediaId))
                     },
+                    // Pushed, not a top-level switch: BACK from the player returns to the results.
+                    onPlayIptv = { target ->
+                        navController.navigate(Screen.Tv.createPlayRoute(target.channelId, target.program))
+                    },
+                    // Provider-only titles have no TMDB page: play the provider stream directly.
+                    onPlayProviderVod = { item, url ->
+                        navController.navigate(
+                            Screen.Player.createRoute(mediaType = MediaType.MOVIE, mediaId = item.id, streamUrl = url)
+                        )
+                    },
                     onNavigateToHome = { navigateHome() },
                     onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
                     onNavigateToTv = { navigateTopLevel(Screen.Tv.createRoute()) },
@@ -476,7 +496,11 @@ fun AppNavigation(
             route = Screen.Tv.route,
             arguments = listOf(
                 navArgument("channelId") { type = NavType.StringType; nullable = true; defaultValue = null },
-                navArgument("streamUrl") { type = NavType.StringType; nullable = true; defaultValue = null }
+                navArgument("streamUrl") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("catchupStart") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("catchupEnd") { type = NavType.LongType; defaultValue = -1L },
+                navArgument("catchupTitle") { type = NavType.StringType; nullable = true; defaultValue = null },
+                navArgument("fullscreen") { type = NavType.BoolType; defaultValue = false }
             )
         ) { backStackEntry ->
             var tvHasSubScreen by remember { mutableStateOf(false) }
@@ -484,6 +508,16 @@ fun AppNavigation(
             NavigationRailScreen(navigationRailInset, showRail = !tvHasSubScreen && !tvFullscreen, bottomInset = navigationRailBottomInset) {
                 val initialChannelId = backStackEntry.arguments?.getString("channelId")
                 val initialStreamUrl = backStackEntry.arguments?.getString("streamUrl")
+                val initialCatchupProgram = remember(backStackEntry) {
+                    val args = backStackEntry.arguments
+                    val start = args?.getLong("catchupStart", -1L) ?: -1L
+                    val end = args?.getLong("catchupEnd", -1L) ?: -1L
+                    val title = args?.getString("catchupTitle")
+                    if (start > 0L && end > start && !title.isNullOrBlank()) {
+                        com.arflix.tv.data.model.IptvProgram(title = title, startUtcMillis = start, endUtcMillis = end, catchupAvailable = true)
+                    } else null
+                }
+                val initialFullscreen = backStackEntry.arguments?.getBoolean("fullscreen") == true
                 if (isKidsProfile) {
                     LaunchedEffect(Unit) { navigateHome() }
                     return@NavigationRailScreen
@@ -492,6 +526,8 @@ fun AppNavigation(
                     currentProfile = currentProfile,
                     initialChannelId = initialChannelId,
                     initialStreamUrl = initialStreamUrl,
+                    initialCatchupProgram = initialCatchupProgram,
+                    initialFullscreen = initialFullscreen,
                     onFullscreenChanged = { tvFullscreen = it; onTvFullscreenChanged(it) },
                     onSubScreenChanged = { tvHasSubScreen = it; onTvSubScreenChanged(it) },
                     onNavigateToHome = { navigateHome() },

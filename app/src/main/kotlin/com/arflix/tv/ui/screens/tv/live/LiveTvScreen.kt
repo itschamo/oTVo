@@ -566,6 +566,10 @@ fun LiveTvScreen(
     currentProfile: Profile? = null,
     initialChannelId: String? = null,
     initialStreamUrl: String? = null,
+    /** Opened from global search: play this programme of [initialChannelId] from its archive. */
+    initialCatchupProgram: IptvProgram? = null,
+    /** Opened from global search: go straight to fullscreen playback of [initialChannelId]. */
+    initialFullscreen: Boolean = false,
     onFullscreenChanged: (Boolean) -> Unit = {},
     onNavigateToHome: () -> Unit = {},
     onNavigateToSearch: () -> Unit = {},
@@ -3259,6 +3263,22 @@ fun LiveTvScreen(
         hudPokeSignal++
     }
 
+    // Opened from global search: once the startup channel is tuned, play it (or the asked
+    // replay) fullscreen, exactly once — not again after rotation or coming back to the screen.
+    var initialPlaybackConsumed by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startupChannelApplied, visibleEnrichedState.value.index) {
+        if (initialPlaybackConsumed || !startupChannelApplied || initialChannelId == null) return@LaunchedEffect
+        if (!initialFullscreen && initialCatchupProgram == null) return@LaunchedEffect
+        val byId = visibleEnrichedState.value.index.byId
+        val channel = byId[initialChannelId] ?: playingChannelId?.let { byId[it] } ?: return@LaunchedEffect
+        initialPlaybackConsumed = true
+        if (initialCatchupProgram != null) playProgramInFullscreen(initialCatchupProgram, channel)
+        else playLiveFullscreen(channel)
+    }
+    // Playback asked by the caller (global search) leaves the screen on the first BACK, straight
+    // back to the result card, instead of stepping out through the guide first.
+    val openedForPlayback = initialPlaybackConsumed && (initialFullscreen || initialCatchupProgram != null)
+
     // ExoPlayer lifecycle — mirrors the legacy screen's setup verbatim so live
     // IPTV behaviour (buffer, retries, chunkless HLS) stays identical.
     var channelNumberBuffer by remember { mutableStateOf("") }
@@ -4369,7 +4389,9 @@ fun LiveTvScreen(
         fullscreenGuideOpen = false
     }
     BackHandler(enabled = !searchOpen && isFullScreen && !fullscreenGuideOpen) {
-        if (hudEngaged) {
+        if (openedForPlayback) {
+            onBack()
+        } else if (hudEngaged) {
             hudEngaged = false
             hudHideSignal++
         } else if (playingCatchupProgram != null) {
@@ -5105,7 +5127,9 @@ fun LiveTvScreen(
                         fullscreenGuideOpen = false
                         hudPokeSignal++
                     } else if (!quickZapOpen) {
-                        if (hudEngaged) {
+                        if (openedForPlayback) {
+                            onBack()
+                        } else if (hudEngaged) {
                             hudEngaged = false
                             hudHideSignal++
                         } else if (playingCatchupProgram != null) {
@@ -5235,7 +5259,10 @@ fun LiveTvScreen(
                             when (ev.key) {
                                 Key.Back, Key.Escape -> {
                                     if (firstPress) {
-                                        if (hudEngaged) {
+                                        if (openedForPlayback) {
+                                            // Opened from search: one BACK returns to the result card.
+                                            onBack()
+                                        } else if (hudEngaged) {
                                             // Put the controls away and keep watching.
                                             hudEngaged = false
                                             hudHideSignal++

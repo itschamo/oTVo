@@ -312,6 +312,128 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
         }
     }
 
+    /**
+     * Programmes whose title contains [query] and that overlap [startBound, endBound), newest
+     * first, as (playlist channel id, programme). Guide ids are expanded to the playlist channels
+     * that share them (epg_channel_aliases). Local index only; [signal] aborts the query.
+     * Used for "airing now"; replay search goes through [searchProgramsOnChannels].
+     */
+    fun searchPrograms(
+        sourceKey: String,
+        query: String,
+        startBound: Long,
+        endBound: Long,
+        limit: Int,
+        signal: android.os.CancellationSignal? = null
+    ): List<Pair<String, IptvProgram>> {
+        val needle = searchNeedle(query)
+        if (sourceKey.isBlank() || needle.isEmpty() || startBound >= endBound) return emptyList()
+        val rows = ArrayList<Pair<String, IptvProgram>>()
+        readableDatabase.rawQuery(
+            """
+            SELECT $SEARCH_COLUMNS FROM epg_programs
+            WHERE source_key = ? AND end_ms > ? AND start_ms < ? AND title LIKE ?
+            ORDER BY start_ms DESC LIMIT ?
+            """.trimIndent(),
+            arrayOf(sourceKey, startBound.toString(), endBound.toString(), "%$needle%", limit.coerceAtLeast(1).toString()),
+            signal
+        ).use { c -> while (c.moveToNext()) readSearchRow(c)?.let(rows::add) }
+        if (rows.isEmpty()) return rows
+        // A guide id shared by several playlist channels (aliases) belongs to each of them.
+        val aliases = HashMap<String, MutableList<String>>()
+        rows.map { it.first }.distinct().chunked(MAX_SQL_ARGS - 1).forEach { ids ->
+            val placeholders = ids.joinToString(",") { "?" }
+            readableDatabase.rawQuery(
+                "SELECT guide_id, channel_id FROM epg_channel_aliases WHERE source_key = ? AND guide_id IN ($placeholders)",
+                (listOf(sourceKey) + ids).toTypedArray(), signal
+            ).use { c -> while (c.moveToNext()) aliases.getOrPut(c.getString(0)) { ArrayList() }.add(c.getString(1)) }
+        }
+        return rows.flatMap { (id, program) ->
+            val targets = aliases[id]
+            when {
+                targets.isNullOrEmpty() -> listOf(id to program)
+                id.startsWith("@xml:") -> targets.map { it to program }
+                else -> (listOf(id) + targets).distinct().map { it to program }
+            }
+        }
+    }
+
+    /**
+     * Replay search: past programmes (start in [startBound, endBound), already ended) whose
+     * title contains [query], read only on [channelIds] (the catch-up channels, best quality
+     * first) and their guide aliases. Each chunk is an index range on the primary key
+     * (source_key, channel_id, start_ms), so channels without replay are never scanned; it
+     * stops as soon as [limit] rows are found. [signal] aborts the running query.
+     */
+    fun searchProgramsOnChannels(
+        sourceKey: String,
+        channelIds: List<String>,
+        query: String,
+        startBound: Long,
+        endBound: Long,
+        limit: Int,
+        signal: android.os.CancellationSignal? = null
+    ): List<Pair<String, IptvProgram>> {
+        val needle = searchNeedle(query)
+        if (sourceKey.isBlank() || needle.isEmpty() || startBound >= endBound || channelIds.isEmpty()) return emptyList()
+        val out = ArrayList<Pair<String, IptvProgram>>()
+        val seen = HashSet<String>()
+        for (chunk in channelIds.filter { it.isNotBlank() }.distinct().chunked(SEARCH_CHANNEL_CHUNK)) {
+            if (out.size >= limit) break
+            signal?.throwIfCanceled()
+            val guideToChannels = HashMap<String, MutableList<String>>()
+            readableDatabase.rawQuery(
+                "SELECT channel_id, guide_id FROM epg_channel_aliases WHERE source_key = ? AND channel_id IN (${chunk.joinToString(",") { "?" }})",
+                (listOf(sourceKey) + chunk).toTypedArray(), signal
+            ).use { c -> while (c.moveToNext()) guideToChannels.getOrPut(c.getString(1)) { ArrayList() }.add(c.getString(0)) }
+            val own = chunk.toHashSet()
+            // Guide ids beyond the argument budget are dropped for this chunk (rare: many ids per channel).
+            val ids = (chunk + guideToChannels.keys.filterNot { it in own }).take(MAX_SQL_ARGS - 5)
+            readableDatabase.rawQuery(
+                """
+                SELECT $SEARCH_COLUMNS FROM epg_programs
+                WHERE source_key = ? AND channel_id IN (${ids.joinToString(",") { "?" }})
+                  AND start_ms >= ? AND start_ms < ? AND end_ms <= ? AND title LIKE ?
+                ORDER BY start_ms DESC LIMIT ?
+                """.trimIndent(),
+                (listOf(sourceKey) + ids + listOf(startBound.toString(), endBound.toString(), endBound.toString(),
+                    "%$needle%", (limit - out.size).toString())).toTypedArray(),
+                signal
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val (id, program) = readSearchRow(c) ?: continue
+                    val targets = buildList {
+                        if (id in own) add(id)
+                        guideToChannels[id]?.let(::addAll)
+                    }
+                    for (target in targets) {
+                        if (seen.add("$target|${program.startUtcMillis}")) out += target to program
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun searchNeedle(query: String) = query.trim().replace("%", "").replace("_", "")
+
+    private fun readSearchRow(c: android.database.Cursor): Pair<String, IptvProgram>? {
+        val channelId = c.getString(0).orEmpty()
+        val title = c.getString(3).orEmpty()
+        val start = c.getLong(1)
+        val end = c.getLong(2)
+        if (channelId.isBlank() || title.isBlank() || end <= start) return null
+        return channelId to IptvProgram(
+            title = title,
+            description = if (c.isNull(4)) null else c.getString(4)?.takeIf { it.isNotBlank() },
+            startUtcMillis = start,
+            endUtcMillis = end,
+            catchupAvailable = if (c.isNull(5)) null else c.getInt(5) != 0,
+            artworkUrl = c.getString(6),
+            category = c.getString(7),
+        )
+    }
+
     fun countChannelsWithPrograms(sourceKey: String): Int {
         if (sourceKey.isBlank()) return 0
         return sourceStat(sourceKey, "channel_count")
@@ -696,6 +818,10 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
         // v7 retains provider archive availability without deleting existing guide data.
         const val DATABASE_VERSION = 8
         const val MAX_SQL_ARGS = 900
+        private const val SEARCH_COLUMNS =
+            "channel_id, start_ms, end_ms, title, description, catchup_available, artwork_url, category"
+        /** Catch-up channels per replay-search query; leaves room for their guide aliases. */
+        private const val SEARCH_CHANNEL_CHUNK = 300
         const val INSERT_BINDINGS_PER_ROW = 9
         const val MAX_INSERT_ROWS = MAX_SQL_ARGS / INSERT_BINDINGS_PER_ROW
         const val MAX_DESCRIPTION_CHARS = 200
