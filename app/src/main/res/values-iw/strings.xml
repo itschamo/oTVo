@@ -8,7 +8,7 @@
     <string name="live_sports_external_source">נפתח בדפדפן</string>
     <string name="library_sort_release_newest">תאריך יציאה: מהחדש לישן</string>
     <string name="library_sort_release_oldest">תאריך יציאה: מהישן לחדש</string>
-    <string name="app_name">ARVIO</string>
+    <string name="app_name">ArvioTV</string>
     <string name="about_credits">אודות והוקרות</string>
     <string name="about_credits_description">ייחוס מטא-דאטה ומידע על זכויות יוצרים</string>
     <string name="tmdb_attribution" translatable="false">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>

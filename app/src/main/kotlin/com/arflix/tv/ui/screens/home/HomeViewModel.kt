@@ -562,10 +562,10 @@ class HomeViewModel @Inject constructor(
                 // Let the regular Home rows load first; the VOD list can be a large download.
                 delay(3_000L)
                 val limit = if (isLowRamDevice) 20 else 30
-                val movies = runCatching { mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, limit) }
-                    .getOrDefault(emptyList())
-                val series = runCatching { mediaRepository.loadIptvVodHomeRow(MediaType.TV, limit) }
-                    .getOrDefault(emptyList())
+                // loadIptvVodHomeRow never throws except on cancellation, which must propagate:
+                // a superseded load must not publish empty rows over the next one.
+                val movies = mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, limit)
+                val series = mediaRepository.loadIptvVodHomeRow(MediaType.TV, limit)
                 _iptvVodHomeRows.value = listOfNotNull(
                     Category(IPTV_VOD_MOVIES_ROW_ID, "New movies", movies).takeIf { movies.isNotEmpty() },
                     Category(IPTV_VOD_SERIES_ROW_ID, "New series", series).takeIf { series.isNotEmpty() },

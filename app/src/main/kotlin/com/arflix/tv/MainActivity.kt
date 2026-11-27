@@ -787,7 +787,8 @@ fun ArflixApp(
     // previous fixed 1350ms minimum splash delay added over a second to every
     // fast cold start; the loading screen still shows while data is loading.
     if (!startupReady) {
-        ArvioLoadingScreen()
+        // No animated ARVIO intro: a plain black frame for the few ms auth/profile take to resolve.
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         return
     }
 

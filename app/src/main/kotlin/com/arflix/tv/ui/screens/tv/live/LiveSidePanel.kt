@@ -132,7 +132,9 @@ internal fun LiveSidePanel(
 
     // Guide of the selected channel, only needed once the EPG column is open.
     val epgChannel = if (level == SidePanelLevel.Epg) selectedChannel else null
-    val guide = epgChannel?.let(guideFor)
+    // guideFor merges and sorts the whole week of programmes: run it only when the channel, the
+    // clock or the guide data (a new guideFor from the parent) changes, not on every D-pad move.
+    val guide = remember(epgChannel?.id, nowMillis, guideFor) { epgChannel?.let(guideFor) }
     val allPrograms = remember(guide) { sidePanelAllPrograms(guide) }
     val maxDaysBack = remember(allPrograms, nowMillis) { sidePanelDaysBack(allPrograms, nowMillis) }
     val dayPrograms = remember(allPrograms, daysBack, nowMillis) {

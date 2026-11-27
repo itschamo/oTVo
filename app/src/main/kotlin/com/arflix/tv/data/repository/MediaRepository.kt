@@ -2177,15 +2177,19 @@ class MediaRepository @Inject constructor(
     suspend fun loadIptvVodHomeRow(mediaType: MediaType, limit: Int): List<MediaItem> = coroutineScope {
         // Real new releases only (last year and this one), not old titles re-uploaded in 4K.
         val thisYear = java.time.LocalDate.now().year
-        suspend fun seedsFrom(category: String?) = runCatching {
+        suspend fun seedsFrom(category: String?): List<IptvRepository.VodCatalogSeed> = try {
             iptvRepository?.getDelegatedVodCatalogSeeds(
                 mediaType = mediaType,
                 categoryFilter = category,
                 keepProviderOrder = true,
                 limit = limit,
                 years = (thisYear - 1)..thisYear
-            )
-        }.getOrNull().orEmpty()
+            ).orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
         // Prefer the provider's own "Nouveauté(s)" category, else the whole catalog.
         val seeds = seedsFrom("nouveaut").ifEmpty { seedsFrom(null) }.take(limit)
         if (seeds.isEmpty()) return@coroutineScope emptyList()
