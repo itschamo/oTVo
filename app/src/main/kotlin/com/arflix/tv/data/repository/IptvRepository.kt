@@ -12802,7 +12802,9 @@ class IptvRepository @Inject constructor(
         allowNetwork: Boolean = true,
         // Home rows: keep the provider's own order and stop early instead of mapping the whole catalog.
         keepProviderOrder: Boolean = false,
-        limit: Int = Int.MAX_VALUE
+        limit: Int = Int.MAX_VALUE,
+        // Release years to keep; titles with no known year are dropped when set.
+        years: IntRange? = null
     ): List<VodCatalogSeed> = withContext(Dispatchers.IO) {
         val config = observeConfig().first()
         val filterNorm = categoryFilter?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
@@ -12830,6 +12832,9 @@ class IptvRepository @Inject constructor(
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
                     if (rawTitle.isBlank()) continue
+                    // A blank provider year must not hide the "(2025)" in the title.
+                    val year = item.year?.takeIf { it.isNotBlank() }?.let(::parseYear) ?: parseYear(rawTitle)
+                    if (years != null && (year == null || year !in years)) continue
                     val tmdb = normalizeTmdbId(item.tmdb)?.toIntOrNull()?.takeIf { it > 0 }
                     val imdb = normalizeImdbId(item.imdb)?.takeIf { it != IptvIdSentinels.IMDB_NONE }
                     val added = item.added?.trim()?.toLongOrNull() ?: (item.streamId?.toLong() ?: 0L)
@@ -12838,7 +12843,7 @@ class IptvRepository @Inject constructor(
                         tmdbId = tmdb,
                         imdbId = imdb,
                         title = rawTitle,
-                        year = parseYear(item.year ?: rawTitle),
+                        year = year,
                         categoryId = catId,
                         addedEpochSec = added
                     )
@@ -12868,6 +12873,9 @@ class IptvRepository @Inject constructor(
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
                     if (rawTitle.isBlank()) continue
+                    // A blank provider year must not hide the "(2025)" in the title.
+                    val year = item.year?.takeIf { it.isNotBlank() }?.let(::parseYear) ?: parseYear(rawTitle)
+                    if (years != null && (year == null || year !in years)) continue
                     val tmdb = normalizeTmdbId(item.tmdb)?.toIntOrNull()?.takeIf { it > 0 }
                     val imdb = normalizeImdbId(item.imdb)?.takeIf { it != IptvIdSentinels.IMDB_NONE }
                     val added = item.lastModified?.trim()?.toLongOrNull() ?: (item.seriesId?.toLong() ?: 0L)
@@ -12876,7 +12884,7 @@ class IptvRepository @Inject constructor(
                         tmdbId = tmdb,
                         imdbId = imdb,
                         title = rawTitle,
-                        year = parseYear(item.year ?: rawTitle),
+                        year = year,
                         categoryId = catId,
                         addedEpochSec = added
                     )

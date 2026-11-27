@@ -2175,13 +2175,19 @@ class MediaRepository @Inject constructor(
      * openable TMDB items. Empty when the provider has none; never throws.
      */
     suspend fun loadIptvVodHomeRow(mediaType: MediaType, limit: Int): List<MediaItem> = coroutineScope {
-        val seeds = runCatching {
+        // Real new releases only (last year and this one), not old titles re-uploaded in 4K.
+        val thisYear = java.time.LocalDate.now().year
+        suspend fun seedsFrom(category: String?) = runCatching {
             iptvRepository?.getDelegatedVodCatalogSeeds(
                 mediaType = mediaType,
+                categoryFilter = category,
                 keepProviderOrder = true,
-                limit = limit
+                limit = limit,
+                years = (thisYear - 1)..thisYear
             )
-        }.getOrNull().orEmpty().take(limit)
+        }.getOrNull().orEmpty()
+        // Prefer the provider's own "Nouveauté(s)" category, else the whole catalog.
+        val seeds = seedsFrom("nouveaut").ifEmpty { seedsFrom(null) }.take(limit)
         if (seeds.isEmpty()) return@coroutineScope emptyList()
         val permits = Semaphore(6)
         seeds.map { seed ->
