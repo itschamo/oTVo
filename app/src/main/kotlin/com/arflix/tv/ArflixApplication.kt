@@ -262,7 +262,11 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(if (isTvDevice) 128L * 1024L * 1024L else 96L * 1024L * 1024L)
+                    // 8 GB Fire TV sticks: keep artwork well under 100 MB of internal storage.
+                    .maxSizeBytes(when {
+                        isLowRamDevice -> 64L * 1024L * 1024L
+                        else -> 80L * 1024L * 1024L
+                    })
                     .build()
             }
             .crossfade(false)

@@ -224,6 +224,18 @@ class IptvStoreRegressionTest {
     }
 
     @Test
+    fun sourcesUntouchedForTwoWeeksAreDropped() {
+        val channelId = "first:News:1"
+        epg.replaceAll("old-provider", mapOf(channelId to IptvNowNext(recent = history())), now)
+        val later = now + 15 * IptvGuideHistory.DAY_MS
+        val live = IptvProgram("Live", startUtcMillis = later, endUtcMillis = later + quarterHour)
+        epg.replaceAll(key, mapOf(channelId to IptvNowNext(now = live)), later)
+
+        assertEquals(0, epg.countPrograms("old-provider"))
+        assertEquals(1, epg.countPrograms(key))
+    }
+
+    @Test
     fun fullRefreshPrunesExpiredHistoryWithoutAffectingOtherProfiles() {
         val channelId = "first:News:1"
         val history = history()

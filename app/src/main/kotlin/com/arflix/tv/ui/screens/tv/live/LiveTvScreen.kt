@@ -1193,7 +1193,7 @@ fun LiveTvScreen(
                     next = sorted.firstOrNull { it.startUtcMillis > nowMs },
                 )
             }
-            liveNowSectionEvents(channels, { id -> fromIndex[id] ?: memoryGuide[id] }, nowMs)
+            liveNowSectionEvents(channels, { id -> fromIndex[id] ?: memoryGuide[id] }, nowMs, selectedCategoryId)
         }
     }
     val liveNowNowTitle = stringResource(R.string.now)

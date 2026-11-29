@@ -136,6 +136,7 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
                 (updatedAtMs + IptvGuideHistory.MAX_WINDOW_MS).toString(),
             ))
             abortIfRequested(shouldAbort)
+            pruneStaleSources(sourceKey, updatedAtMs)
             // Recompute during the background write, never on the startup read path.
             updateSourceCounts(sourceKey, updatedAtMs)
             abortIfRequested(shouldAbort)
@@ -190,8 +191,22 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
             ))
             delete("epg_channel_aliases", "source_key = ? AND NOT EXISTS (SELECT 1 FROM epg_programs p WHERE p.source_key = epg_channel_aliases.source_key AND p.channel_id = epg_channel_aliases.guide_id)",
                 arrayOf(sourceKey))
+            pruneStaleSources(sourceKey, updatedAtMs)
             updateSourceCounts(sourceKey, updatedAtMs)
         }
+    }
+
+    /**
+     * Each source prunes its own expired rows when it refreshes (another profile's archive
+     * stays intact until that profile refreshes). A source nobody refreshed for two weeks —
+     * removed provider, unused profile — never would, so it is dropped here as a whole.
+     */
+    private fun SQLiteDatabase.pruneStaleSources(currentSourceKey: String, nowMs: Long) {
+        val staleBefore = (nowMs - STALE_SOURCE_MS).toString()
+        val staleWhere = "source_key IN (SELECT source_key FROM epg_sources WHERE updated_ms < ? AND source_key != ?)"
+        delete("epg_programs", staleWhere, arrayOf(staleBefore, currentSourceKey))
+        delete("epg_channel_aliases", staleWhere, arrayOf(staleBefore, currentSourceKey))
+        delete("epg_sources", "updated_ms < ? AND source_key != ?", arrayOf(staleBefore, currentSourceKey))
     }
 
     private fun SQLiteDatabase.updateSourceCounts(sourceKey: String, updatedAtMs: Long) {
@@ -818,6 +833,8 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
         // v7 retains provider archive availability without deleting existing guide data.
         const val DATABASE_VERSION = 8
         const val MAX_SQL_ARGS = 900
+        /** A guide source untouched this long belongs to a removed provider or an unused profile. */
+        const val STALE_SOURCE_MS = 14L * 24L * 60L * 60_000L
         private const val SEARCH_COLUMNS =
             "channel_id, start_ms, end_ms, title, description, catchup_available, artwork_url, category"
         /** Catch-up channels per replay-search query; leaves room for their guide aliases. */

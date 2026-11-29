@@ -84,6 +84,8 @@ internal data class SportsGuideEvent(
     // verified match.
     val channelOnly: Boolean = false,
     val addonSources: List<com.arflix.tv.data.model.SportsAddonEvent> = emptyList(),
+    /** Smart section ("live:anime", …) a card came from; null for real sports events. Picks the artwork source. */
+    val lookupSection: String? = null,
 ) {
     /** Score feeds can be delayed briefly; do not drop a live event during a normal refresh gap. */
     private companion object {

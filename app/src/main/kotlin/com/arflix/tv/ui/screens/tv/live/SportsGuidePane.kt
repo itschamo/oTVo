@@ -581,7 +581,9 @@ internal fun SportsGuidePane(
                                         EventArtwork(event, Modifier.fillMaxSize(), knownSize = cardArtSize) { failedArtwork = failedArtwork + event.id }
                                     } else {
                                         // Keep the focused card in place when an image fails.
-                                        EventFallbackArt(event)
+                                        EventFallbackArt(event, with(LocalDensity.current) {
+                                            androidx.compose.ui.unit.IntSize(cardArtSize.width.roundToPx(), cardArtSize.height.roundToPx())
+                                        })
                                     }
                                     Row(Modifier.padding(6.dp).background(Color.Black.copy(alpha = .85f), RoundedCornerShape(8.dp))
                                         .padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -851,7 +853,7 @@ private fun EventArtwork(
     val boxModifier = modifier.background(LiveColors.Panel).testTag(if (loaded) "sports-artwork-loaded" else "sports-artwork-pending")
     val layers: @Composable (Int, Int) -> Unit = { artW, artH ->
         // Under the images, so it only shows while nothing real has loaded (or nothing exists).
-        if (!loaded && !(homeLoaded && awayLoaded)) EventFallbackArt(event)
+        if (!loaded && !(homeLoaded && awayLoaded)) EventFallbackArt(event, androidx.compose.ui.unit.IntSize(artW, artH))
         val bannerUrl = event.artwork
         val bannerRequest = remember(bannerUrl, artW, artH) {
             bannerUrl?.let { url ->
@@ -937,12 +939,25 @@ private fun EventArtwork(
  * Works for any future fixture since it reads only the event's own data.
  */
 @Composable
-private fun EventFallbackArt(event: SportsGuideEvent) {
+private fun EventFallbackArt(
+    event: SportsGuideEvent,
+    /** Card art size in pixels; the external thumbnail is decoded at exactly this size. */
+    sizePx: androidx.compose.ui.unit.IntSize? = null,
+) {
     val seed = event.competition?.takeIf { it.isNotBlank() } ?: event.sport.title
     val base = remember(seed) {
         Color.hsv(((seed.lowercase().hashCode() and 0x7fffffff) % 360).toFloat(), 0.55f, 0.42f)
     }
     val channel = remember(event.channels.firstOrNull()?.id) { event.channels.firstOrNull()?.enrich(0) }
+    val context = LocalContext.current
+    // Looked up only while this card is composed (on screen); the generated art stays underneath.
+    val needsLookup = event.artwork.isNullOrBlank() && event.teamArtwork == null
+    val externalUrl by produceState<String?>(null, event.title, event.lookupSection, needsLookup) {
+        if (!needsLookup) return@produceState
+        kotlinx.coroutines.delay(180L) // skip cards that only flash past during fast D-pad scrolling
+        value = CardArtworkLookup.find(context, CardArtworkLookup.kindFor(event), event.title)
+    }
+    var externalFailed by remember(externalUrl) { mutableStateOf(false) }
     Box(
         Modifier.fillMaxSize().background(
             androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, base.copy(alpha = 0.55f), LiveColors.Panel))
@@ -957,6 +972,21 @@ private fun EventFallbackArt(event: SportsGuideEvent) {
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (channel != null) ChannelLogo(channel, size = 26.dp, modifier = Modifier.align(Alignment.TopStart), showPlaceholder = false)
+    }
+    externalUrl?.takeUnless { externalFailed }?.let { url ->
+        AsyncImage(
+            model = remember(url, sizePx) {
+                ImageRequest.Builder(context).data(url)
+                    .apply { sizePx?.let { size(it.width, it.height) } }
+                    .precision(Precision.INEXACT).allowHardware(true).crossfade(false)
+                    .memoryCacheKey("card-art|$url|${sizePx?.width}x${sizePx?.height}")
+                    .build()
+            },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            onError = { externalFailed = true },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 

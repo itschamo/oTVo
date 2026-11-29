@@ -374,6 +374,7 @@ internal fun liveNowSectionEvents(
     channels: List<EnrichedChannel>,
     guide: (String) -> IptvNowNext?,
     now: Long,
+    sectionId: String? = null,
 ): List<SportsGuideEvent> = channels.flatMap { channel ->
     val slice = guide(channel.id) ?: return@flatMap emptyList()
     listOfNotNull(slice.now?.takeIf { it.isLive(now) }, slice.next?.takeIf { it.startUtcMillis > now })
@@ -387,6 +388,7 @@ internal fun liveNowSectionEvents(
                 channels = listOf(channel.source),
                 artwork = programme.artworkUrl?.takeIf { it.isNotBlank() },
                 competition = channel.name,
+                lookupSection = sectionId,
             )
         }
 }
