@@ -1429,6 +1429,12 @@
     <string name="live_label_all_channels">All Channels</string>
     <string name="live_label_search_channels">Search channels</string>
     <string name="live_cat_favorites">Favorites</string>
+    <string name="performance_mode">Performance mode</string>
+    <string name="performance_mode_desc">Very modest trims caches, smart sections, external artwork and animations. Cache sizes apply after a restart.</string>
+    <string name="performance_mode_auto">Automatic</string>
+    <string name="performance_mode_balanced">Entry / mid range</string>
+    <string name="performance_mode_full">High end</string>
+    <string name="performance_mode_lite">Very modest</string>
     <string name="live_refresh_epg">Refresh EPG</string>
     <string name="live_refresh_epg_running">Refreshing EPG…</string>
     <string name="live_refresh_epg_done">EPG up to date</string>

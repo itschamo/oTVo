@@ -363,8 +363,6 @@ internal fun liveNowCategories(
         else LiveCategory(id = section.id, label = section.label, count = count, iconToken = section.icon)
     }
 
-/** Cards per row in a smart section's card view; keeps composition and image decoding bounded. */
-internal const val LIVE_NOW_CARDS_PER_ROW = 40
 
 /**
  * A smart section's channels as card events for the Sports-style rows: the programme
@@ -393,13 +391,19 @@ internal fun liveNowSectionEvents(
         }
 }
 
-/** "Now" then "Next" rows, each capped at [LIVE_NOW_CARDS_PER_ROW]. */
-internal fun liveNowSectionRows(events: List<SportsGuideEvent>, now: Long, nowTitle: String, nextTitle: String): List<SportsGuideRow> {
+/** "Now" then "Next" rows: both at 40 cards (full), "Now" only at 20 (balanced), none (lite). */
+internal fun liveNowSectionRows(
+    events: List<SportsGuideEvent>, now: Long, nowTitle: String, nextTitle: String,
+    tier: com.arflix.tv.util.PerformanceTier = com.arflix.tv.util.PerformanceMode.tier,
+): List<SportsGuideRow> {
+    if (tier.liveNowRows == 0) return emptyList()
     val (live, later) = events.partition { it.programme.isLive(now) }
+    val nowRow = live.take(tier.liveNowCardsPerRow).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-now", nowTitle, it) }
+    if (tier.liveNowRows == 1) return listOfNotNull(nowRow)
     return listOfNotNull(
-        live.take(LIVE_NOW_CARDS_PER_ROW).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-now", nowTitle, it) },
+        nowRow,
         later.filter { it.programme.startUtcMillis > now }.sortedBy { it.programme.startUtcMillis }
-            .take(LIVE_NOW_CARDS_PER_ROW).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-next", nextTitle, it) },
+            .take(tier.liveNowCardsPerRow).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-next", nextTitle, it) },
     )
 }
 

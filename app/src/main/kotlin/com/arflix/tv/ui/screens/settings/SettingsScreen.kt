@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.settings
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.ui.text.font.FontWeight
@@ -369,7 +370,8 @@ internal fun tvGeneralRowsForSection(section: String): List<Int> {
         // News: the tab switch, then what the tab shows. Kids profiles never get the section.
         "news" -> if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(NEWS_TAB_ROW, 62, 63)
         "profiles" -> listOf(19)
-        "network" -> listOf(25, 26, 35)
+        // 64: performance mode (Automatic / Full / Lite).
+        "network" -> listOf(25, 26, 35, 64)
         else -> emptyList()
     }
 }
@@ -1533,6 +1535,7 @@ fun SettingsScreen(
                                                 25 -> openDnsProviderPicker()
                                                 26 -> viewModel.setShowLoadingStats(!uiState.showLoadingStats)
                                                 35 -> showCustomUserAgentDialog = true
+                                                64 -> com.arflix.tv.util.PerformanceMode.cycle(context)
                                                 27 -> viewModel.cycleVolumeBoost()
                                                 28 -> viewModel.setSubtitleAiEnabled(!uiState.subtitleAiEnabled)
                                                 29 -> showAiModelDialog = true
@@ -7322,6 +7325,27 @@ private fun TvGeneralSettingsRows(
                 34 -> SettingsRow(Icons.Default.Schedule, stringResource(R.string.trailer_delay), stringResource(R.string.trailer_delay_desc), "${trailerDelaySeconds}s", focusedIndex == localIndex, onTrailerDelayClick, Modifier.settingsFocusSlot(localIndex))
                 47 -> SettingsRow(Icons.Default.FormatSize, stringResource(R.string.tv_text_size), stringResource(R.string.tv_text_size_desc), stringResource(com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(tvTextSize).labelRes), focusedIndex == localIndex, onTvTextSizeClick, Modifier.settingsFocusSlot(localIndex))
                 35 -> SettingsRow(Icons.Default.Language, stringResource(R.string.custom_user_agent), stringResource(R.string.custom_user_agent_desc), formatUserAgentPreview(customUserAgent, 30), focusedIndex == localIndex, onCustomUserAgentClick, Modifier.settingsFocusSlot(localIndex))
+                64 -> {
+                    val perfContext = LocalContext.current
+                    val mode = com.arflix.tv.util.PerformanceMode.selected.value
+                    val effective = stringResource(
+                        when (com.arflix.tv.util.PerformanceMode.tier(perfContext)) {
+                            com.arflix.tv.util.PerformanceTier.LITE -> R.string.performance_mode_lite
+                            com.arflix.tv.util.PerformanceTier.BALANCED -> R.string.performance_mode_balanced
+                            com.arflix.tv.util.PerformanceTier.FULL -> R.string.performance_mode_full
+                        }
+                    )
+                    SettingsRow(
+                        icon = Icons.Default.Speed,
+                        title = stringResource(R.string.performance_mode),
+                        subtitle = stringResource(R.string.performance_mode_desc),
+                        value = stringResource(mode.labelRes) +
+                            if (mode == com.arflix.tv.util.PerformanceMode.AUTO) " · $effective" else "",
+                        isFocused = focusedIndex == localIndex,
+                        onClick = { com.arflix.tv.util.PerformanceMode.cycle(perfContext) },
+                        modifier = Modifier.settingsFocusSlot(localIndex),
+                    )
+                }
                 37 -> SettingsToggleRow(stringResource(R.string.trailer_in_cards), stringResource(R.string.trailer_in_cards_desc), trailerInCards, focusedIndex == localIndex, onTrailerInCardsToggle, Modifier.settingsFocusSlot(localIndex))
                 49 -> SettingsToggleRow(stringResource(R.string.netflix_home_style), stringResource(R.string.netflix_home_style_desc), netflixHomeStyle, focusedIndex == localIndex, onNetflixHomeStyleToggle, Modifier.settingsFocusSlot(localIndex))
                 50 -> SettingsToggleRow(stringResource(R.string.watchlist_on_home), stringResource(R.string.watchlist_on_home_desc), watchlistOnHome, focusedIndex == localIndex, onWatchlistOnHomeToggle, Modifier.settingsFocusSlot(localIndex))

@@ -534,7 +534,7 @@ internal fun SportsGuidePane(
                             // A small lift on the focused card. Read only inside graphicsLayer,
                             // so the animation redraws the card without recomposing or relayout.
                             val focusScale by androidx.compose.animation.core.animateFloatAsState(
-                                targetValue = if (focused && !touch) SPORTS_CARD_FOCUS_SCALE else 1f,
+                                targetValue = if (focused && !touch && com.arflix.tv.util.PerformanceMode.tier.focusZoom) SPORTS_CARD_FOCUS_SCALE else 1f,
                                 animationSpec = tween(140),
                                 label = "sportsCardFocusScale",
                             )
@@ -954,7 +954,8 @@ private fun EventFallbackArt(
     val needsLookup = event.artwork.isNullOrBlank() && event.teamArtwork == null
     val externalUrl by produceState<String?>(null, event.title, event.lookupSection, needsLookup) {
         if (!needsLookup) return@produceState
-        kotlinx.coroutines.delay(180L) // skip cards that only flash past during fast D-pad scrolling
+        // Skip cards that only flash past during fast D-pad scrolling (250 ms balanced, 180 ms full).
+        kotlinx.coroutines.delay(com.arflix.tv.util.PerformanceMode.tier.artworkDebounceMs)
         value = CardArtworkLookup.find(context, CardArtworkLookup.kindFor(event), event.title)
     }
     var externalFailed by remember(externalUrl) { mutableStateOf(false) }

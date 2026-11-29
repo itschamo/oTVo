@@ -70,6 +70,7 @@ fun Modifier.arvioFocusable(
     var isFocused by remember { mutableStateOf(false) }
     val visualFocused = isFocusedOverride || (useSystemFocusForVisuals && isFocused)
     val targetScale = when {
+        !com.arflix.tv.util.PerformanceMode.tier.focusZoom -> 1f
         isPressed -> pressedScale
         visualFocused -> focusedScale
         else -> 1f

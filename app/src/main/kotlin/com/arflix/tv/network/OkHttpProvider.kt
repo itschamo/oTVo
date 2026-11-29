@@ -545,7 +545,7 @@ object OkHttpProvider {
             .diskCache {
                 DiskCache.Builder()
                     .directory(context.cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(IMAGE_DISK_CACHE_SIZE)
+                    .maxSizeBytes(minOf(IMAGE_DISK_CACHE_SIZE, com.arflix.tv.util.PerformanceMode.tier(context).imageDiskBytes))
                     .build()
             }
             .crossfade(false)

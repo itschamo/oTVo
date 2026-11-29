@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.LruCache
 import com.arflix.tv.di.RepositoryAccessEntryPoint
 import com.arflix.tv.network.OkHttpProvider
+import com.arflix.tv.util.PerformanceMode
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
@@ -35,8 +36,8 @@ internal object CardArtworkLookup {
     private class Entry(val url: String?, val at: Long)
 
     private val memory by lazy { LruCache<String, Entry>(200) }
-    // A row of 5 visible cards must not open 5+ sockets at once on a TV box.
-    private val permits = Semaphore(3)
+    // A row of 5 visible cards must not open 5+ sockets at once: 2 (balanced) or 3 (full).
+    private val permits by lazy { Semaphore(PerformanceMode.tier.artworkConcurrency) }
     private val http by lazy {
         OkHttpProvider.client.newBuilder().callTimeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
     }
@@ -49,6 +50,8 @@ internal object CardArtworkLookup {
 
     /** Null when nothing was found (now or within the last 24 h). */
     suspend fun find(context: Context, kind: Kind, title: String): String? {
+        // Lite: provider/EPG images and the generated card only, no third-party requests.
+        if (!PerformanceMode.tier(context).externalArtwork) return null
         val query = cleanTitle(title)
         if (query.length < 2) return null
         val key = "${kind.name}|${query.lowercase(Locale.ROOT)}"

@@ -96,6 +96,7 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
         // Hilt's generated super.onCreate injection here: it would start another sync,
         // player repository and analytics stack alongside the native worker.
         if (currentProcessName()?.endsWith(":seek_preview") == true) return
+        com.arflix.tv.util.PerformanceMode.init(this)
         val crashProcess = currentProcessName()?.endsWith(":crash") == true
         if (!crashProcess) DiagnosticsManager.initialize(this)
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -235,9 +236,17 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
         }
     }
 
+    /** The tier's share of physical RAM; a ceiling on top of the fixed TV budgets below. */
+    private fun tierImageMemoryBytes(share: Float): Int {
+        val manager = getSystemService(android.content.Context.ACTIVITY_SERVICE) as? ActivityManager
+        val total = ActivityManager.MemoryInfo().also { manager?.getMemoryInfo(it) }.totalMem
+        return if (total <= 0L) Int.MAX_VALUE else (total * share).toLong().coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+
     override fun newImageLoader(): ImageLoader {
         val isTvDevice = detectDeviceType(this) == DeviceType.TV
         val isLowRamDevice = isLowRamDevice()
+        val tier = com.arflix.tv.util.PerformanceMode.tier(this)
         return ImageLoader.Builder(this)
             // Use the dedicated Coil HTTP client instead of the main API client.
             // Avoids logging interceptor overhead and connection pool contention.
@@ -255,7 +264,9 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
                             isTvDevice && isLowRamDevice -> 32 * 1024 * 1024
                             isTvDevice -> 48 * 1024 * 1024
                             else -> 64 * 1024 * 1024
-                        }
+                        },
+                        // Tier ceiling: 10 % / 15 % / 20 % of physical RAM.
+                        tierImageMemoryBytes(tier.imageMemoryShare),
                     ))
                     .build()
             }
@@ -263,10 +274,8 @@ class ArflixApplication : Application(), Configuration.Provider, ImageLoaderFact
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
                     // 8 GB Fire TV sticks: keep artwork well under 100 MB of internal storage.
-                    .maxSizeBytes(when {
-                        isLowRamDevice -> 64L * 1024L * 1024L
-                        else -> 80L * 1024L * 1024L
-                    })
+                    // 30 / 60 / 100 MB by tier: 8 GB Fire TV sticks keep their storage.
+                    .maxSizeBytes(tier.imageDiskBytes)
                     .build()
             }
             .crossfade(false)

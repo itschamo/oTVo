@@ -27,6 +27,12 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
         setWriteAheadLoggingEnabled(true)
     }
 
+    /** Past programmes kept for replay: 2 / 4 / 7 days by hardware tier (small-storage boxes keep less). */
+    private val pastRetentionMs = minOf(
+        IptvGuideHistory.MAX_WINDOW_MS,
+        com.arflix.tv.util.PerformanceMode.tier(context).epgPastRetentionDays * IptvGuideHistory.DAY_MS,
+    )
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             """
@@ -132,7 +138,7 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
             insertNowNextRows(sourceKey, nowNext, shouldAbort)
             delete("epg_programs", "source_key = ? AND (end_ms <= ? OR start_ms >= ?)", arrayOf(
                 sourceKey,
-                (updatedAtMs - IptvGuideHistory.MAX_WINDOW_MS).toString(),
+                (updatedAtMs - pastRetentionMs).toString(),
                 (updatedAtMs + IptvGuideHistory.MAX_WINDOW_MS).toString(),
             ))
             abortIfRequested(shouldAbort)
@@ -175,7 +181,7 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
                 .forEach { channelIds ->
                     val placeholders = channelIds.joinToString(",") { "?" }
                     val args = arrayOf(sourceKey) + channelIds.map { it.trim() }.toTypedArray() + arrayOf(
-                        (updatedAtMs - IptvGuideHistory.MAX_WINDOW_MS).toString(),
+                        (updatedAtMs - pastRetentionMs).toString(),
                         (updatedAtMs + IptvGuideHistory.MAX_WINDOW_MS).toString())
                     delete("epg_programs", "source_key = ? AND channel_id IN ($placeholders) AND (end_ms <= ? OR start_ms >= ?)", args)
                 }
@@ -186,7 +192,7 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
     fun finishStreamingRefresh(sourceKey: String, updatedAtMs: Long) {
         writableDatabase.runInTransaction {
             delete("epg_programs", "source_key = ? AND (end_ms <= ? OR start_ms >= ?)", arrayOf(
-                sourceKey, (updatedAtMs - IptvGuideHistory.MAX_WINDOW_MS).toString(),
+                sourceKey, (updatedAtMs - pastRetentionMs).toString(),
                 (updatedAtMs + IptvGuideHistory.MAX_WINDOW_MS).toString(),
             ))
             delete("epg_channel_aliases", "source_key = ? AND NOT EXISTS (SELECT 1 FROM epg_programs p WHERE p.source_key = epg_channel_aliases.source_key AND p.channel_id = epg_channel_aliases.guide_id)",

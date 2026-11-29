@@ -783,6 +783,12 @@
     <string name="live_sports_hide_sports">Masquer des sports</string>
     <string name="live_sports_shown">Affiché</string>
     <string name="live_sports_hidden">Masqué</string>
+    <string name="performance_mode">Mode performance</string>
+    <string name="performance_mode_desc">Très modeste réduit caches, sections intelligentes, vignettes externes et animations. Les tailles de cache s\'appliquent au prochain démarrage.</string>
+    <string name="performance_mode_auto">Automatique</string>
+    <string name="performance_mode_balanced">Entrée / Milieu de gamme</string>
+    <string name="performance_mode_full">Haut de gamme</string>
+    <string name="performance_mode_lite">Très modeste</string>
     <string name="live_refresh_epg">Actualiser EPG</string>
     <string name="live_refresh_epg_running">Actualisation EPG…</string>
     <string name="live_refresh_epg_done">EPG à jour</string>

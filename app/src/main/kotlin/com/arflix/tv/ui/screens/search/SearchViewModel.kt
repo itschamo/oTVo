@@ -1324,9 +1324,9 @@ class SearchViewModel @Inject constructor(
 private const val MIN_RECENT_SEARCH_LENGTH = 2
 /** Typing searches from this many characters on, once the remote has paused for the debounce. */
 internal const val MIN_SEARCH_QUERY_LENGTH = 2
-internal const val SEARCH_DEBOUNCE_MS = 350L
-/** Each global search row stops here: enough to browse, small enough for low-RAM TV boxes. */
-private const val SEARCH_ROW_LIMIT = 30
+internal val SEARCH_DEBOUNCE_MS: Long get() = com.arflix.tv.util.PerformanceMode.tier.searchDebounceMs
+/** Each global search row stops here: 15 / 25 / 30 by hardware tier. */
+private val SEARCH_ROW_LIMIT: Int get() = com.arflix.tv.util.PerformanceMode.tier.searchRowLimit
 
 /** Stable negative card ids, apart from TMDB's positive ones (the hero skips id <= 0). */
 internal fun liveCardId(channelId: String): Int = -1 - (("live|$channelId").hashCode() and 0x3FFFFFFF)

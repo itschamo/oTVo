@@ -650,8 +650,10 @@ fun LiveTvScreen(
     // Smart sections (Sport, Cinema, …) the user turned off; they are neither shown nor scanned.
     val hiddenLiveNowIds by remember(viewModel) { viewModel.iptvRepository.observeHiddenLiveNowSections() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
-    val hiddenLiveNowSections = remember(hiddenLiveNowIds) {
-        hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }.apply { add(LiveNowSection.Sport) }
+    val performanceTier = com.arflix.tv.util.PerformanceMode.tier
+    val hiddenLiveNowSections = remember(hiddenLiveNowIds, performanceTier) {
+        if (performanceTier.liveNowRows == 0) LiveNowSection.entries.toCollection(LinkedHashSet())
+        else hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }.apply { add(LiveNowSection.Sport) }
     }
     var liveNowRows by remember(viewModel) { mutableStateOf(viewModel.cachedLiveNowRows ?: LiveNowRows.Empty) }
     var unlockedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
