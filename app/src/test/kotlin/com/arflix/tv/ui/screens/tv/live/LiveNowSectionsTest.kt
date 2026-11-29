@@ -192,15 +192,31 @@ class LiveNowSectionsTest {
         val channel = com.arflix.tv.data.model.IptvChannel("1", "TF1 FHD", "http://x", "FR").enrich(1)
         val rows = mapOf(
             LiveNowSection.Sport.id to listOf(channel),
+            LiveNowSection.News.id to listOf(channel),
             LiveNowSection.Cinema.id to listOf(channel),
         )
         val categories = liveNowCategories(rows, hiddenSections = setOf(LiveNowSection.Cinema))
         val result = tree.withLiveNowSections(categories)
-        assertThat(result.top.map { it.id }).containsExactly("fav", "recent", "live:sport", "all").inOrder()
+        // Sport is never a sidebar row: the native Sports view covers it.
+        assertThat(result.top.map { it.id }).containsExactly("fav", "recent", "live:news", "all").inOrder()
 
         // A selected section stays visible while it is momentarily empty.
         val selected = liveNowCategories(emptyMap(), emptySet(), selectedId = "live:news")
         assertThat(selected.map { it.id }).containsExactly("live:news")
+    }
+
+    @Test
+    fun sectionCardsSplitNowAndNext() {
+        val channel = com.arflix.tv.data.model.IptvChannel("1", "TF1 FHD", "http://x", "FR").enrich(1)
+        val guide = com.arflix.tv.data.model.IptvNowNext(
+            now = programme("Film du soir", null, -10, 50),
+            next = programme("Journal", null, 50, 80),
+        )
+        val events = liveNowSectionEvents(listOf(channel), { id -> guide.takeIf { id == "1" } }, now)
+        val rows = liveNowSectionRows(events, now, "Now", "Next")
+        assertThat(rows.map { it.id }).containsExactly("live-now", "live-next").inOrder()
+        assertThat(rows.first().events.single().title).isEqualTo("Film du soir")
+        assertThat(rows.first().events.single().competition).isEqualTo("TF1 FHD")
     }
 
     private fun programme(title: String, category: String?, startMin: Long, endMin: Long) = IptvProgram(

@@ -780,6 +780,12 @@
     <string name="live_label_all_channels">Toutes les chaînes</string>
     <string name="live_label_search_channels">Rechercher des chaînes</string>
     <string name="live_cat_favorites">Favoris</string>
+    <string name="live_sports_hide_sports">Masquer des sports</string>
+    <string name="live_sports_shown">Affiché</string>
+    <string name="live_sports_hidden">Masqué</string>
+    <string name="live_refresh_epg">Actualiser EPG</string>
+    <string name="live_refresh_epg_running">Actualisation EPG…</string>
+    <string name="live_refresh_epg_done">EPG à jour</string>
     <string name="live_cat_recently_watched">Vus récemment</string>
     <string name="live_cat_adult">Adulte</string>
     <string name="live_cat_ungrouped">Non classé</string>

@@ -1179,9 +1179,15 @@ class TvViewModel @Inject constructor(
         }
     }
 
+    /** "Actualiser EPG" in the guide sidebar: full guide reload now, even while a channel plays. */
+    fun refreshEpgNow() {
+        startCompleteEpgBackfill(force = true, manual = true)
+    }
+
     private fun startCompleteEpgBackfill(
         force: Boolean = false,
-        priorityChannelIds: Collection<String> = emptyList()
+        priorityChannelIds: Collection<String> = emptyList(),
+        manual: Boolean = false,
     ) {
         val state = _uiState.value
         val channels = state.snapshot.channels
@@ -1216,7 +1222,7 @@ class TvViewModel @Inject constructor(
             setEpgBackfillInProgress(false)
             return
         }
-        if (liveTvPlaybackActive && !streamingXmlBackfill) {
+        if (liveTvPlaybackActive && !streamingXmlBackfill && !manual) {
             deferCompleteEpgBackfill(priorityChannelIds)
             return
         }
@@ -1303,7 +1309,7 @@ class TvViewModel @Inject constructor(
                 else -> 250L
             }
             delay(startupDelay)
-            if (liveTvPlaybackActive && !streamingXmlBackfill) {
+            if (liveTvPlaybackActive && !streamingXmlBackfill && !manual) {
                 deferCompleteEpgBackfill(priorityChannelIds)
                 return@launch
             }

@@ -651,7 +651,7 @@ fun LiveTvScreen(
     val hiddenLiveNowIds by remember(viewModel) { viewModel.iptvRepository.observeHiddenLiveNowSections() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val hiddenLiveNowSections = remember(hiddenLiveNowIds) {
-        hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }
+        hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }.apply { add(LiveNowSection.Sport) }
     }
     var liveNowRows by remember(viewModel) { mutableStateOf(viewModel.cachedLiveNowRows ?: LiveNowRows.Empty) }
     var unlockedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
@@ -1166,6 +1166,41 @@ fun LiveTvScreen(
     val selectedLiveNowRows = if (isLiveNowCategoryId(selectedCategoryId)) {
         liveNowRows.rows[selectedCategoryId].orEmpty()
     } else null
+    // Card events for the selected smart section, built off the main thread.
+    var liveNowCardEvents by remember { mutableStateOf(emptyList<SportsGuideEvent>()) }
+    LaunchedEffect(selectedLiveNowRows, state.snapshot.nowNext, guideClockMillis / 60_000L) {
+        val channels = selectedLiveNowRows
+        if (channels == null) {
+            liveNowCardEvents = emptyList()
+            return@LaunchedEffect
+        }
+        val memoryGuide = state.snapshot.nowNext
+        val nowMs = System.currentTimeMillis()
+        liveNowCardEvents = withContext(Dispatchers.IO) {
+            // Large playlists keep most of the guide in the on-disk index, not in memory.
+            val missing = channels.mapNotNullTo(HashSet()) { ch -> ch.id.takeIf { memoryGuide[it]?.now == null } }
+            val indexed = HashMap<String, MutableList<com.arflix.tv.data.model.IptvProgram>>()
+            if (missing.isNotEmpty()) runCatching {
+                viewModel.iptvRepository.visitCachedGuideWindow(missing, nowMs, nowMs + 4 * 60 * 60_000L) { id, programme ->
+                    indexed.getOrPut(id) { ArrayList(4) }.add(programme)
+                }
+            }
+            // Looked up per channel: copying the whole in-memory guide map would double it in RAM.
+            val fromIndex = indexed.mapValues { (_, programmes) ->
+                val sorted = programmes.sortedBy { it.startUtcMillis }
+                com.arflix.tv.data.model.IptvNowNext(
+                    now = sorted.firstOrNull { it.isLive(nowMs) },
+                    next = sorted.firstOrNull { it.startUtcMillis > nowMs },
+                )
+            }
+            liveNowSectionEvents(channels, { id -> fromIndex[id] ?: memoryGuide[id] }, nowMs)
+        }
+    }
+    val liveNowNowTitle = stringResource(R.string.now)
+    val liveNowNextTitle = stringResource(R.string.next)
+    val liveNowCardRowBuilder = remember(liveNowNowTitle, liveNowNextTitle) {
+        { events: List<SportsGuideEvent>, now: Long -> liveNowSectionRows(events, now, liveNowNowTitle, liveNowNextTitle) }
+    }
     LaunchedEffect(
         visibleEnrichedState.value.index,
         visibleEnrichedState.value.tree,
@@ -2169,7 +2204,7 @@ fun LiveTvScreen(
         allDisplayChannels.isEmpty(),
     ) {
         if (state.snapshot.loadedAt.toEpochMilli() <= 0L) return@LaunchedEffect
-        if (hiddenLiveNowSections.size == LiveNowSection.entries.size) {
+        if (hiddenLiveNowSections.containsAll(LiveNowSection.selectable)) {
             liveNowRows = LiveNowRows(liveNowScopeKey, emptyMap(), System.currentTimeMillis())
             return@LaunchedEffect
         }
@@ -2655,7 +2690,7 @@ fun LiveTvScreen(
         selectedCategoryId = LiveTvStartup.resumeCategoryId(
             lastGroupName = state.tvSession.lastGroupName,
             availableCategoryIds = getAvailableCategoryIds(tree).toSet() +
-                LiveNowSection.entries.filterNot { it in hiddenLiveNowSections }.map { it.id },
+                LiveNowSection.selectable.filterNot { it in hiddenLiveNowSections }.map { it.id },
         )
         startupCategoryApplied = true
     }
@@ -2946,7 +2981,11 @@ fun LiveTvScreen(
             ?: filteredChannels.firstOrNull()?.id
         delay(16L)
         focusGuideAfterDrawerClose = false
-        focusChannelList(target)
+        // Smart sections show the Sports-style cards, not the channel list.
+        if (isLiveNowCategoryId(selectedCategoryId)) {
+            focusZone = LiveTvFocusZone.SPORTS
+            sportsFocusSignal++
+        } else focusChannelList(target)
     }
 
     fun exitFullScreenPlayback() {
@@ -2972,7 +3011,7 @@ fun LiveTvScreen(
             val target = pendingFocusAfterFullscreenExit
             if (target != null) {
                 pendingFocusAfterFullscreenExit = null
-                if (sportsSelected) {
+                if (sportsSelected || isLiveNowCategoryId(selectedCategoryId)) {
                     focusZone = LiveTvFocusZone.SPORTS
                     sportsFocusSignal++
                 } else focusChannelList(target)
@@ -4960,6 +4999,8 @@ fun LiveTvScreen(
                     },
                     listState = sidebarListState,
                     focusRequester = sidebarFocus,
+                    onRefreshEpg = { viewModel.refreshEpgNow() },
+                    epgRefreshing = state.epgBackfillInProgress,
                     onSelect = { id ->
                         requestCategorySelection(id)
                     },
@@ -4998,7 +5039,7 @@ fun LiveTvScreen(
                     onMoveRight = {
                         categoryDrawerOpen = false
                         focusGuideAfterDrawerClose = false
-                        if (sportsSelected) {
+                        if (sportsSelected || isLiveNowCategoryId(selectedCategoryId)) {
                             focusZone = LiveTvFocusZone.SPORTS
                             sportsFocusSignal++
                         } else {
@@ -5058,6 +5099,18 @@ fun LiveTvScreen(
                         onPlayAddon = ::playAddonSource,
                         modifier = Modifier.weight(1f),
                         sidebarOpen = sidebarExpanded,
+                    ) else if (selectedLiveNowRows != null) SportsGuidePane(
+                        // Smart sections: the Sports card rows, without the highlight banner.
+                        events = liveNowCardEvents, now = guideClockMillis, loading = false, clockFormat = sportsClockFormat,
+                        focusSignal = sportsFocusSignal,
+                        onContentFocused = { focusZone = LiveTvFocusZone.SPORTS; categoryDrawerOpen = false },
+                        onOpenCategories = { openCategoryDrawer() },
+                        onPlay = { channel -> playLiveFullscreen(channel.enrich(0)) },
+                        modifier = Modifier.weight(1f),
+                        sidebarOpen = sidebarExpanded,
+                        showHeader = false,
+                        showPreview = false,
+                        rowBuilder = liveNowCardRowBuilder,
                     ) else EpgGrid(
                         sidebarOpen = sidebarExpanded,
                         channels = filteredChannels,

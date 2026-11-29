@@ -47,7 +47,7 @@ import com.arflix.tv.ui.skin.ArvioSkin
 import com.arflix.tv.ui.theme.Pink
 import com.arflix.tv.ui.theme.appBackgroundDark
 
-/** The compact bar's stops: the three tabs, then the Search and Filters icons. */
+/** The compact bar's stops: the three tabs, the Search pill, then the Filters icon. */
 internal val BROWSE_TABS = listOf(DiscoverType.MOVIES, DiscoverType.TV_SHOWS, DiscoverType.ANIME)
 internal const val BROWSE_BAR_SEARCH = 3
 internal const val BROWSE_BAR_FILTERS = 4
@@ -55,7 +55,7 @@ internal const val BROWSE_BAR_FILTERS = 4
 /** How long the focus must rest on a card before the hero loads its artwork and details. */
 internal const val HERO_DEBOUNCE_MS = 180L
 
-/** TV browse bar: Films / Séries TV / Anime on the left, Search and Filters icons on the right. */
+/** TV browse bar: Films / Séries TV / Anime / Search pills on the left, Filters icon on the right. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 internal fun BrowseBar(
@@ -104,10 +104,39 @@ internal fun BrowseBar(
                     .padding(horizontal = 16.dp, vertical = 6.dp)
             )
         }
+        // Search sits right after Anime, styled as one more tab pill.
+        val searchFocused = isFocused && focusedIndex == BROWSE_BAR_SEARCH
+        val searchColor = when {
+            searchFocused -> Color.Black
+            searchActive -> Color.White
+            else -> Color.White.copy(alpha = 0.6f)
+        }
+        Row(
+            modifier = Modifier
+                .padding(end = 8.dp)
+                .background(
+                    when {
+                        searchFocused -> Color.White
+                        searchActive -> Color.White.copy(alpha = 0.16f)
+                        else -> Color.Transparent
+                    },
+                    RoundedCornerShape(50)
+                )
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.Search, contentDescription = null, tint = searchColor, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.search),
+                style = ArvioSkin.typography.sectionTitle.copy(
+                    fontSize = 16.sp,
+                    fontWeight = if (searchActive) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = searchColor
+            )
+        }
         Spacer(Modifier.weight(1f))
-        BrowseBarIcon(Icons.Default.Search, stringResource(R.string.search),
-            focused = isFocused && focusedIndex == BROWSE_BAR_SEARCH, active = searchActive)
-        Spacer(Modifier.width(10.dp))
         BrowseBarIcon(Icons.Default.Tune, stringResource(R.string.search_browse_filters),
             focused = isFocused && focusedIndex == BROWSE_BAR_FILTERS, active = filtersActive || filtersSet)
     }
@@ -159,12 +188,12 @@ internal fun BrowseHeroInfo(item: MediaItem?, details: BrowseHeroDetails?, modif
     Box(modifier) {
         if (item == null) return@Box
         Column(
-            modifier = Modifier.fillMaxWidth(0.52f).padding(start = 22.dp, top = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            modifier = Modifier.fillMaxWidth(0.52f).padding(start = 22.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 item.title,
-                style = ArvioSkin.typography.heroTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold),
+                style = ArvioSkin.typography.heroTitle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
                 color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             val length = details?.seasonCount?.takeIf { it > 0 }

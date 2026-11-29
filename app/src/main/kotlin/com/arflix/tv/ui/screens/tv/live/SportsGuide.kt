@@ -140,14 +140,15 @@ internal enum class GuideSport(val title: String, val asset: String, val terms: 
     BASKETBALL("Basketball", "basketball", Regex("\\b(basketball|nba|wnba|euroleague)\\b")),
     F1("Formula 1", "motor_sports", Regex("\\b(f1|formula 1|formula one)\\b")),
     TENNIS("Tennis", "tennis", Regex("\\b(tennis|atp|wta|wimbledon)\\b")),
-    MMA("MMA", "fight", Regex("\\b(mma|ufc|bellator|pfl)\\b")),
+    MMA("UFC / MMA", "fight", Regex("\\b(mma|ufc|bellator|pfl|kickboxing|k-1|glory|one championship|muay thai|ksw|cage warriors)\\b")),
     BOXING("Boxing", "fight", Regex("\\b(boxing|boxen)\\b")),
     AMERICAN_FOOTBALL("American football", "american_football", Regex("\\b(american football|nfl|ncaa football)\\b")),
     CRICKET("Cricket", "cricket", Regex("\\b(cricket|t20|ipl)\\b")),
     BASEBALL("Baseball", "baseball", Regex("\\b(baseball|mlb)\\b")),
     HOCKEY("Ice hockey", "hockey", Regex("\\b(ice hockey|hockey|nhl)\\b")),
-    MOTORSPORT("Motorsport", "motor_sports", Regex("\\b(motorsport|motor sports|motogp|nascar|indycar|superbike|formula e|rally)\\b")),
-    RUGBY("Rugby", "rugby", Regex("\\b(rugby|six nations)\\b")),
+    MOTOGP("MotoGP", "motor_sports", Regex("\\b(moto ?gp|moto2|moto3)\\b")),
+    MOTORSPORT("Motorsport", "motor_sports", Regex("\\b(motorsport|motor sports|nascar|indycar|superbike|formula e|rally)\\b")),
+    RUGBY("Rugby", "rugby", Regex("\\b(rugby|six nations|top 14|pro d2|champions cup|super rugby|nrl)\\b")),
     GOLF("Golf", "golf", Regex("\\b(golf|pga|lpga|ryder cup|solheim cup)\\b")),
     SNOOKER("Snooker", "billiards", Regex("\\b(snooker|billiards)\\b")),
     DARTS("Darts", "darts", Regex("\\b(darts|pdc)\\b")),
@@ -159,7 +160,7 @@ internal enum class GuideSport(val title: String, val asset: String, val terms: 
     OTHER("Other sports", "other", Regex("$^"));
 
     companion object {
-        private val priority = listOf(AMERICAN_FOOTBALL, AUSTRALIAN_FOOTBALL, BASKETBALL, F1, MOTORSPORT, TENNIS, MMA, BOXING,
+        private val priority = listOf(AMERICAN_FOOTBALL, AUSTRALIAN_FOOTBALL, BASKETBALL, F1, MOTOGP, MOTORSPORT, TENNIS, MMA, BOXING,
             CRICKET, BASEBALL, HOCKEY, RUGBY, GOLF, SNOOKER, DARTS, CYCLING, ATHLETICS, VOLLEYBALL, HANDBALL, FOOTBALL)
         private val anySport by lazy { Regex(priority.joinToString("|") { it.terms.pattern }) }
         fun fromText(text: String): GuideSport? {
@@ -171,6 +172,23 @@ internal enum class GuideSport(val title: String, val asset: String, val terms: 
         }
     }
 }
+
+/** Order of the Sports highlight rows: Football, Rugby, F1, MotoGP, combat, Golf, NBA, NFL, NHL, then the rest. */
+internal val GuideSport.displayRank: Int get() = when (this) {
+    GuideSport.FOOTBALL -> 0
+    GuideSport.RUGBY -> 1
+    GuideSport.F1 -> 2
+    GuideSport.MOTOGP -> 3
+    GuideSport.MMA, GuideSport.BOXING -> 4
+    GuideSport.GOLF -> 5
+    GuideSport.BASKETBALL -> 6
+    GuideSport.AMERICAN_FOOTBALL -> 7
+    GuideSport.HOCKEY -> 8
+    else -> 9
+}
+
+/** The sports always offered in the Sports hide list, in display order. */
+internal val prioritySports: List<GuideSport> by lazy { GuideSport.entries.filter { it.displayRank < 9 }.sortedBy { it.displayRank } }
 
 internal val nonEvent = Regex("\\b(highlights?|hoogtepunten|samenvatting|resumen|replay|re-?run|classic|news|magazine|review|preview|cancelled|canceled|postponed|abandoned|sendepause|off air|no signal|best of|teleshopping|infomercial|documentary)\\b", RegexOption.IGNORE_CASE)
 private val eventMatchup = Regex("\\s+(?:vs?\\.?|versus|at|[-–—])\\s+", RegexOption.IGNORE_CASE)
@@ -340,8 +358,9 @@ internal fun <T> disambiguatedLazyKeys(items: List<T>, identity: (T) -> String):
     }
 }
 
-internal fun sportsPresentationRows(events: List<SportsGuideEvent>, now: Long, failedArtwork: Set<String>): List<SportsGuideRow> {
-    val (illustrated, schedule) = events.filter { it.hasChannels(now) }.partition { it.hasEventArtwork && it.id !in failedArtwork }
+internal fun sportsPresentationRows(events: List<SportsGuideEvent>, now: Long, failedArtwork: Set<String>,
+    hiddenSports: Set<GuideSport> = emptySet()): List<SportsGuideRow> {
+    val (illustrated, schedule) = events.filter { it.hasChannels(now) && it.sport !in hiddenSports }.partition { it.hasEventArtwork && it.id !in failedArtwork }
     return sportsGuideRows(illustrated, now) + sportsGuideRows(schedule, now)
         .filter { it.id !in setOf("featured", "upcoming", "more") }
         .map { it.copy(id = "${it.id}-schedule", title = "${it.title} schedule") }
@@ -368,14 +387,15 @@ internal fun sportsGuideRows(events: List<SportsGuideEvent>, now: Long,
     val verifiedLive = live.filterNot { it.channelOnly }
     val liveChannels = live.filter { it.channelOnly }
     val scheduledNow = events.filter { it.isScheduledNow(now) }.sortedWith(
-        compareByDescending<SportsGuideEvent> { it.prominence }.thenBy { it.programme.startUtcMillis })
+        compareBy<SportsGuideEvent> { it.sport.displayRank }.thenByDescending { it.prominence }.thenBy { it.programme.startUtcMillis })
     return buildList {
         // EPG has no viewer metrics. Never call this popularity or confirmed live sport.
         if (verifiedLive.isNotEmpty()) add(SportsGuideRow("featured", "Featured live", verifiedLive.take(8)))
         if (liveChannels.isNotEmpty()) add(SportsGuideRow("live-channels", "Live sports channels", liveChannels))
         val upcoming = events.filter { it.programme.startUtcMillis > now && !it.isOnAir(now) &&
             day.includes(it.programme.startUtcMillis, now, zone) }
-            .sortedWith(compareByDescending<SportsGuideEvent> { it.prominence }.thenBy { it.programme.startUtcMillis }.thenBy { it.id })
+            .sortedWith(compareBy<SportsGuideEvent> { it.sport.displayRank }.thenByDescending { it.prominence }
+                .thenBy { it.programme.startUtcMillis }.thenBy { it.id })
         if (upcoming.isNotEmpty()) add(SportsGuideRow("upcoming", "Upcoming highlights", upcoming.take(8)))
         if (scheduledNow.isNotEmpty()) add(SportsGuideRow("scheduled-now", "Scheduled now", scheduledNow))
         GuideSport.entries.forEach { sport ->

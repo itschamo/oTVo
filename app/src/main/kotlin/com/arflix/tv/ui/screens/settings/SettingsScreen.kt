@@ -813,7 +813,7 @@ fun SettingsScreen(
                 // Add-Playlist + M3U rows + Stalker rows + order + VOD search
                 // + EPG actions + favorites-on-home + refresh + clear + fallback logos
                 // + one toggle per smart live section
-                7 + com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries.size +
+                7 + com.arflix.tv.ui.screens.tv.live.LiveNowSection.selectable.size +
                     uiState.iptvPlaylists.size + uiState.iptvStalkerPortals.size
             }
             "stream_integrations" -> uiState.streamProviderItems.size
@@ -1724,8 +1724,8 @@ fun SettingsScreen(
                                                         viewModel.setFallbackChannelLogosEnabled(!uiState.fallbackChannelLogosEnabled)
                                                     }
                                                     contentFocusIndex - (m3uCount + stalkerCount + 1 + IPTV_LIVE_NOW_FIRST_OFFSET) in
-                                                        com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries.indices -> {
-                                                        val section = com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries[
+                                                        com.arflix.tv.ui.screens.tv.live.LiveNowSection.selectable.indices -> {
+                                                        val section = com.arflix.tv.ui.screens.tv.live.LiveNowSection.selectable[
                                                             contentFocusIndex - (m3uCount + stalkerCount + 1 + IPTV_LIVE_NOW_FIRST_OFFSET)
                                                         ]
                                                         viewModel.setLiveNowSectionVisible(
@@ -8943,7 +8943,7 @@ internal fun IptvSettings(
                     style = ArflixTypography.caption,
                     color = TextSecondary,
                 )
-                val sections = com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries
+                val sections = com.arflix.tv.ui.screens.tv.live.LiveNowSection.selectable
                 sections.forEachIndexed { index, section ->
                     val visible = section.id !in hiddenLiveNowSections
                     MobileSettingsRow(
@@ -9148,7 +9148,7 @@ internal fun IptvSettings(
             Text(stringResource(R.string.settings_live_now_sections), style = ArflixTypography.sectionTitle, color = TextPrimary)
             Spacer(modifier = Modifier.height(4.dp))
             Text(stringResource(R.string.settings_live_now_sections_desc), style = ArflixTypography.caption, color = TextSecondary)
-            com.arflix.tv.ui.screens.tv.live.LiveNowSection.entries.forEachIndexed { index, section ->
+            com.arflix.tv.ui.screens.tv.live.LiveNowSection.selectable.forEachIndexed { index, section ->
                 val slot = trailingBase + IPTV_LIVE_NOW_FIRST_OFFSET + index
                 Spacer(modifier = Modifier.height(if (index == 0) 10.dp else 8.dp))
                 SettingsToggleRow(

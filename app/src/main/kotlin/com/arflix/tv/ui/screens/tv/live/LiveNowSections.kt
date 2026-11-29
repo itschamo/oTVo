@@ -29,6 +29,11 @@ enum class LiveNowSection(val id: String, val label: String, val icon: CategoryI
 
     companion object {
         private val byId = entries.associateBy { it.id }
+        /**
+         * Sections offered in the sidebar and Settings. Sport stays a classifier (sport
+         * programmes must not land in Entertainment) but the native Sports view replaces its row.
+         */
+        val selectable: List<LiveNowSection> = entries.filterNot { it == Sport }
         fun fromId(id: String): LiveNowSection? = byId[id]
     }
 }
@@ -350,13 +355,51 @@ internal fun liveNowCategories(
     rows: Map<String, List<EnrichedChannel>>,
     hiddenSections: Set<LiveNowSection>,
     selectedId: String? = null,
-): List<LiveCategory> = LiveNowSection.entries
+): List<LiveCategory> = LiveNowSection.selectable
     .filterNot { it in hiddenSections }
     .mapNotNull { section ->
         val count = rows[section.id]?.size ?: 0
         if (count == 0 && section.id != selectedId) null
         else LiveCategory(id = section.id, label = section.label, count = count, iconToken = section.icon)
     }
+
+/** Cards per row in a smart section's card view; keeps composition and image decoding bounded. */
+internal const val LIVE_NOW_CARDS_PER_ROW = 40
+
+/**
+ * A smart section's channels as card events for the Sports-style rows: the programme
+ * on air now and the next one, with the channel name as the subtitle.
+ */
+internal fun liveNowSectionEvents(
+    channels: List<EnrichedChannel>,
+    guide: (String) -> IptvNowNext?,
+    now: Long,
+): List<SportsGuideEvent> = channels.flatMap { channel ->
+    val slice = guide(channel.id) ?: return@flatMap emptyList()
+    listOfNotNull(slice.now?.takeIf { it.isLive(now) }, slice.next?.takeIf { it.startUtcMillis > now })
+        .filter { it.title.isNotBlank() }
+        .map { programme ->
+            SportsGuideEvent(
+                id = "${channel.id}@${programme.startUtcMillis}",
+                title = programme.title,
+                sport = GuideSport.OTHER,
+                programme = programme,
+                channels = listOf(channel.source),
+                artwork = programme.artworkUrl?.takeIf { it.isNotBlank() },
+                competition = channel.name,
+            )
+        }
+}
+
+/** "Now" then "Next" rows, each capped at [LIVE_NOW_CARDS_PER_ROW]. */
+internal fun liveNowSectionRows(events: List<SportsGuideEvent>, now: Long, nowTitle: String, nextTitle: String): List<SportsGuideRow> {
+    val (live, later) = events.partition { it.programme.isLive(now) }
+    return listOfNotNull(
+        live.take(LIVE_NOW_CARDS_PER_ROW).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-now", nowTitle, it) },
+        later.filter { it.programme.startUtcMillis > now }.sortedBy { it.programme.startUtcMillis }
+            .take(LIVE_NOW_CARDS_PER_ROW).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-next", nextTitle, it) },
+    )
+}
 
 /** Inserts the live sections after Favorites/Recents and before All Channels. */
 internal fun LiveCategoryTree.withLiveNowSections(categories: List<LiveCategory>): LiveCategoryTree {

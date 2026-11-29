@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -65,6 +66,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,9 +145,29 @@ fun CategorySidebar(
     selectedProviderId: String = "all",
     onProviderSelect: (String) -> Unit = {},
     sidebarWidth: androidx.compose.ui.unit.Dp = LiveDims.SidebarExpanded,
+    /** When set, the "Recently Watched" row becomes an "Actualiser EPG" action. */
+    onRefreshEpg: (() -> Unit)? = null,
+    epgRefreshing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val playlistFocus = remember { FocusRequester() }
+    // 0 idle, 1 running, 2 done (shown briefly).
+    var epgRefreshPhase by remember { mutableStateOf(0) }
+    val epgBusy = rememberUpdatedState(epgRefreshing)
+    LaunchedEffect(epgRefreshPhase) {
+        when (epgRefreshPhase) {
+            1 -> {
+                // The backfill can return before ever flagging progress (fresh guide, no source).
+                kotlinx.coroutines.withTimeoutOrNull(1_500L) { snapshotFlow { epgBusy.value }.first { it } }
+                snapshotFlow { epgBusy.value }.first { !it }
+                epgRefreshPhase = 2
+            }
+            2 -> {
+                kotlinx.coroutines.delay(3_000L)
+                epgRefreshPhase = 0
+            }
+        }
+    }
     val targetWidth = if (expanded || fixedViewport) sidebarWidth else 0.dp
     val animatedWidth by animateDpAsState(
         targetValue = targetWidth,
@@ -631,7 +654,33 @@ fun CategorySidebar(
                         firstCategoryFocusRequester = firstCategoryFocusRequester,
                         categoryFocusRequesters = categoryFocusRequesters,
                     )
-                    SidebarRow(
+                    val isEpgRefreshRow = cat.id == "recent" && onRefreshEpg != null
+                    if (isEpgRefreshRow) {
+                        SidebarRow(
+                            label = stringResource(
+                                when (epgRefreshPhase) {
+                                    1 -> R.string.live_refresh_epg_running
+                                    2 -> R.string.live_refresh_epg_done
+                                    else -> R.string.live_refresh_epg
+                                }
+                            ),
+                            count = 0,
+                            icon = Icons.Filled.Refresh,
+                            active = false,
+                            expanded = contentVisible,
+                            focusRequester = requester,
+                            onFocused = {
+                                lastFocusedCategoryKey = itemKey
+                                onCategoryFocused()
+                            },
+                            onClick = {
+                                if (epgRefreshPhase != 1) {
+                                    epgRefreshPhase = 1
+                                    onRefreshEpg?.invoke()
+                                }
+                            },
+                        )
+                    } else SidebarRow(
                         label = liveCategoryDisplayLabel(cat),
                         count = cat.count,
                         icon = iconFor(cat),

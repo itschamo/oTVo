@@ -190,6 +190,39 @@ class MainActivity : ComponentActivity() {
     /** True until the first onResume after onCreate has been handled. */
     private var hasHandledFirstResume = false
 
+    /** Last automatic IPTV playlist + EPG refresh; resume and screen-on fire together on a TV wake. */
+    private var lastIptvAutoRefreshAt = 0L
+    private val screenOnReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+            if (hasHandledFirstResume) refreshIptvInBackground()
+        }
+    }
+
+    /** Reloads the IPTV playlist and EPG off the main thread, at most once per cooldown window. */
+    private fun refreshIptvInBackground() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastIptvAutoRefreshAt != 0L && now - lastIptvAutoRefreshAt < IptvAutoRefreshCooldownMs) return
+        lastIptvAutoRefreshAt = now
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val repo = iptvRepository.get()
+            try {
+                if (!repo.hasAnyConfiguredSource(repo.observeConfig().first())) return@launch
+                kotlinx.coroutines.withTimeoutOrNull(900_000L) {
+                    // No broad per-channel short-EPG sweep: large lists would hammer the provider.
+                    repo.loadSnapshot(
+                        forcePlaylistReload = true,
+                        forceEpgReload = true,
+                        allowNetworkEpgFetch = true,
+                        allowBroadShortEpg = false,
+                    )
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                AppLogger.recordException(e)
+            }
+        }
+    }
+
     @Inject
     lateinit var authRepository: Lazy<AuthRepository>
 
@@ -473,6 +506,8 @@ class MainActivity : ComponentActivity() {
         }
 
         runAfterFirstDraw {
+            // TVs often wake from standby without pausing the activity; screen-on is the only signal then.
+            registerReceiver(screenOnReceiver, android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_ON))
             lifecycleScope.launch {
                 authRepository.get().checkAuthState()
             }
@@ -485,7 +520,10 @@ class MainActivity : ComponentActivity() {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     AppLogger.recordException(e)
                 }
-                kotlinx.coroutines.delay(60_000L)
+                // Short delay so the first screen renders before the network refresh starts.
+                kotlinx.coroutines.delay(8_000L)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { refreshIptvInBackground() }
+                kotlinx.coroutines.delay(52_000L)
                 try {
                     repo.prefetchFreshStartupData()
                 } catch (e: Exception) {
@@ -546,6 +584,7 @@ class MainActivity : ComponentActivity() {
         // fetches.
         if (hasHandledFirstResume) {
             appForegroundSignals.notifyReturnedToForeground()
+            refreshIptvInBackground()
         } else {
             hasHandledFirstResume = true
         }
@@ -592,6 +631,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOnReceiver) }
         jankStats?.isTrackingEnabled = false
         jankStats = null
         super.onDestroy()
@@ -605,6 +645,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val IptvAutoRefreshCooldownMs = 2 * 60_000L
 private const val PARTNER_LINK_STATE_SAVED = "partner_link_state_saved"
 private const val PARTNER_LINK_URI = "partner_link_uri"
 private const val PARTNER_LINK_TICKET = "partner_link_ticket"

@@ -371,6 +371,9 @@
     <string name="live_sports_no_events_matched">No sports events matched to your channels</string>
     <string name="live_sports_round">Round %1$s</string>
     <string name="live_sports_show_score">Show score</string>
+    <string name="live_sports_hide_sports">Hide sports</string>
+    <string name="live_sports_shown">Shown</string>
+    <string name="live_sports_hidden">Hidden</string>
     <string name="live_sports_channels">Channels</string>
     <string name="live_sports_scheduled_channels">Scheduled channels</string>
     <string name="live_sports_possible_broadcast">Possible broadcast</string>
@@ -1426,6 +1429,9 @@
     <string name="live_label_all_channels">All Channels</string>
     <string name="live_label_search_channels">Search channels</string>
     <string name="live_cat_favorites">Favorites</string>
+    <string name="live_refresh_epg">Refresh EPG</string>
+    <string name="live_refresh_epg_running">Refreshing EPG…</string>
+    <string name="live_refresh_epg_done">EPG up to date</string>
     <string name="live_cat_recently_watched">Recently Watched</string>
     <string name="live_cat_adult">Adult</string>
     <string name="live_cat_ungrouped">Ungrouped</string>

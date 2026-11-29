@@ -17,7 +17,21 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SportsSoccer
+import androidx.compose.material.icons.filled.SportsBasketball
+import androidx.compose.material.icons.filled.SportsTennis
+import androidx.compose.material.icons.filled.SportsMma
+import androidx.compose.material.icons.filled.SportsFootball
+import androidx.compose.material.icons.filled.SportsCricket
+import androidx.compose.material.icons.filled.SportsBaseball
+import androidx.compose.material.icons.filled.SportsHockey
+import androidx.compose.material.icons.filled.SportsMotorsports
+import androidx.compose.material.icons.filled.SportsRugby
+import androidx.compose.material.icons.filled.SportsGolf
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Menu
@@ -83,25 +97,43 @@ internal const val SPORTS_GUIDE_CATEGORY = "sports-hub"
 internal object SportsPresentationCache {
     @Volatile private var key: List<String>? = null
     @Volatile private var rows: List<SportsGuideRow>? = null
+    @Volatile private var hidden: Set<GuideSport> = emptySet()
 
     internal fun keyOf(events: List<SportsGuideEvent>): List<String> =
         events.map { it.id + "@" + it.programme.startUtcMillis }
 
-    fun rowsFor(events: List<SportsGuideEvent>): List<SportsGuideRow>? {
+    fun rowsFor(events: List<SportsGuideEvent>, hiddenSports: Set<GuideSport> = emptySet()): List<SportsGuideRow>? {
         if (events.isEmpty()) return null
         val cached = rows ?: return null
-        return cached.takeIf { key == keyOf(events) }
+        return cached.takeIf { key == keyOf(events) && hidden == hiddenSports }
     }
 
-    fun store(events: List<SportsGuideEvent>, built: List<SportsGuideRow>) {
+    fun store(events: List<SportsGuideEvent>, built: List<SportsGuideRow>, hiddenSports: Set<GuideSport> = emptySet()) {
         if (events.isEmpty() || built.isEmpty()) return
         rows = built
         key = keyOf(events)
+        hidden = hiddenSports
     }
 
     internal fun clear() { key = null; rows = null }
 }
 internal const val SPORTS_CHANNEL_CATEGORY = "g-sports"
+
+/** Sports the viewer hid from the Sports screen, kept on this device. */
+internal object SportsHiddenPrefs {
+    private const val FILE = "arvio_sports_prefs"
+    private const val KEY = "hidden_sports"
+
+    fun load(context: android.content.Context): Set<GuideSport> =
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE)
+            .getStringSet(KEY, emptySet()).orEmpty()
+            .mapNotNull { name -> GuideSport.entries.firstOrNull { it.name == name } }.toSet()
+
+    fun save(context: android.content.Context, hidden: Set<GuideSport>) {
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit()
+            .putStringSet(KEY, hidden.mapTo(HashSet()) { it.name }).apply()
+    }
+}
 
 /** How much the focused Sports card grows (spacing between cards leaves room for it). */
 internal const val SPORTS_CARD_FOCUS_SCALE = 1.04f
@@ -170,6 +202,10 @@ internal fun SportsGuidePane(
     onOpenSearch: (() -> Unit)? = null,
     resolveAddon: suspend (com.arflix.tv.data.model.SportsAddonEvent) -> List<com.arflix.tv.data.repository.SportsAddonStream> = { emptyList() },
     onPlayAddon: (com.arflix.tv.data.model.SportsAddonEvent, com.arflix.tv.data.repository.SportsAddonStream) -> Unit = { _, _ -> },
+    /** False drops the large focused-event banner above the rows. */
+    showPreview: Boolean = true,
+    /** Builds the rows instead of the Sports grouping (smart sections); runs on Dispatchers.Default. */
+    rowBuilder: ((List<SportsGuideEvent>, Long) -> List<SportsGuideRow>)? = null,
 ) {
     // Only a schedule refresh consumes this order. Focus alone must not rebuild
     // every catalogue and invalidate all visible lazy rows.
@@ -178,17 +214,24 @@ internal fun SportsGuidePane(
     var failedArtwork by remember(artworkRetry) { mutableStateOf(emptySet<String>()) }
     // Reopening Sports shows the rows from the last visit straight away (when they
     // were built from the same events) instead of a spinner, then refreshes them.
-    val cachedPresentation = remember(events) { SportsPresentationCache.rowsFor(events) }
+    val prefsContext = LocalContext.current.applicationContext
+    var hiddenSports by remember { mutableStateOf(SportsHiddenPrefs.load(prefsContext)) }
+    var showSportsFilter by remember { mutableStateOf(false) }
+    // The process-wide cache holds only the Sports rows; smart sections rebuild cheaply instead.
+    val cachedPresentation = remember(events, hiddenSports) {
+        if (rowBuilder == null) SportsPresentationCache.rowsFor(events, hiddenSports) else null
+    }
     var presentationRows by remember { mutableStateOf(cachedPresentation.orEmpty()) }
     var presentationLoading by remember { mutableStateOf(cachedPresentation == null) }
-    LaunchedEffect(events, now) {
+    LaunchedEffect(events, now, hiddenSports) {
         if (presentationRows.isEmpty()) presentationLoading = true
         try {
+            val hidden = hiddenSports
             val built = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 // An image failure must not remove/reparent the focused lazy item.
-                sportsPresentationRows(events, now, emptySet())
+                rowBuilder?.invoke(events, now) ?: sportsPresentationRows(events, now, emptySet(), hidden)
             }
-            SportsPresentationCache.store(events, built)
+            if (rowBuilder == null) SportsPresentationCache.store(events, built, hidden)
             if (built != presentationRows) presentationRows = built
         } finally {
             presentationLoading = false
@@ -210,6 +253,7 @@ internal fun SportsGuidePane(
     var showScore by remember { mutableStateOf(false) }
     val firstFocus = remember { FocusRequester() }
     val categoriesFocus = remember { FocusRequester() }
+    val sportsFilterFocus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val rowStates = remember { mutableMapOf<String, LazyListState>() }
     val cardFocus = remember { mutableMapOf<Pair<String, String>, FocusRequester>() }
@@ -368,6 +412,25 @@ internal fun SportsGuidePane(
                                 .clickable(onClick = onOpenSearch),
                         )
                     }
+                    var filterFocused by remember { mutableStateOf(false) }
+                    Icon(
+                        imageVector = Icons.Default.Tune,
+                        contentDescription = stringResource(R.string.live_sports_hide_sports),
+                        tint = if (filterFocused) Color.Black else if (hiddenSports.isNotEmpty()) liveAccent() else TextPrimary,
+                        modifier = Modifier
+                            .padding(start = 16.dp)
+                            .focusRequester(sportsFilterFocus)
+                            .onFocusChanged { filterFocused = it.isFocused }
+                            .onPreviewKeyEvent { key ->
+                                if (key.key == Key.DirectionDown && key.type == KeyEventType.KeyDown) {
+                                    moveTo(0, 0); true
+                                } else false
+                            }
+                            .background(if (filterFocused) Color.White else Color.Transparent, RoundedCornerShape(50))
+                            .clickable { showSportsFilter = true }
+                            .padding(4.dp)
+                            .size(24.dp),
+                    )
                 }
             } else {
                 Row(
@@ -379,6 +442,20 @@ internal fun SportsGuidePane(
                 }
             }
         }
+        if (showSportsFilter) SportsHideDialog(
+            sports = remember(events, hiddenSports) {
+                (prioritySports + events.map { it.sport }.distinct().sortedBy { it.title } + hiddenSports).distinct()
+            },
+            hidden = hiddenSports,
+            onToggle = { sport ->
+                hiddenSports = if (sport in hiddenSports) hiddenSports - sport else hiddenSports + sport
+                SportsHiddenPrefs.save(prefsContext, hiddenSports)
+            },
+            onDismiss = {
+                showSportsFilter = false
+                scope.launch { withFrameNanos { }; runCatching { sportsFilterFocus.requestFocus() } }
+            },
+        )
         val isProcessing = loading || presentationLoading
         if (rows.isEmpty()) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
@@ -413,7 +490,7 @@ internal fun SportsGuidePane(
                 }
             }
         } else Column(Modifier.fillMaxSize()) {
-            if (!touch && !narrow) SportsFocusPreview(
+            if (showPreview && !touch && !narrow) SportsFocusPreview(
                 eventProvider = {
                     val current = previewEvent
                     current?.let { focusedEvent -> rows.firstNotNullOfOrNull { row -> row.events.firstOrNull { it.id == focusedEvent.id } } }
@@ -446,7 +523,6 @@ internal fun SportsGuidePane(
                     LazyRow(Modifier.padding(horizontal = 10.dp), state = rowState, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(row.events, key = { index, _ -> eventKeys[index] }, contentType = { _, _ -> "sports-card" }) { index, event ->
-                            val scheduleOnly = row.id.endsWith("-schedule")
                             val itemRequester = remember { FocusRequester() }
                             val requester = if (index == 0 && rowIndex == 0) firstFocus else itemRequester
                             DisposableEffect(row.id, eventKeys[index], requester) {
@@ -499,19 +575,13 @@ internal fun SportsGuidePane(
                                     returnFocus = requester; showScore = false; selected = event
                                 }
                                 .padding(2.dp)) {
-                                if (scheduleOnly) Row(Modifier.fillMaxWidth().heightIn(min = 36.dp)
-                                    .border(2.dp, if (focused) Color.White else LiveColors.DividerStrong, RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text(eventTime(event), color = LiveColors.Fg, fontSize = 11.sp)
-                                } else Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("sports-event-art").clip(RoundedCornerShape(8.dp))) {
+                                // Schedule rows get the same art card: the generated fallback replaces the old text-only tile.
+                                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("sports-event-art").clip(RoundedCornerShape(8.dp))) {
                                     if (event.id !in failedArtwork) {
                                         EventArtwork(event, Modifier.fillMaxSize(), knownSize = cardArtSize) { failedArtwork = failedArtwork + event.id }
                                     } else {
                                         // Keep the focused card in place when an image fails.
-                                        Box(Modifier.fillMaxSize().background(LiveColors.Panel), contentAlignment = Alignment.Center) {
-                                            Text(event.title, color = LiveColors.FgDim, maxLines = 3,
-                                                overflow = TextOverflow.Ellipsis, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
-                                        }
+                                        EventFallbackArt(event)
                                     }
                                     Row(Modifier.padding(6.dp).background(Color.Black.copy(alpha = .85f), RoundedCornerShape(8.dp))
                                         .padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -523,10 +593,10 @@ internal fun SportsGuidePane(
                                 Text(event.title, color = LiveColors.Fg, fontSize = if (touch) 14.sp else 11.sp, lineHeight = if (touch) 18.sp else 14.sp, fontWeight = FontWeight.Medium,
                                     minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 4.dp))
-                                if (touch) Text(listOfNotNull(event.sport.title, event.competition).joinToString(" · "),
+                                if (touch) Text(listOfNotNull(event.sport.title.takeIf { rowBuilder == null }, event.competition).joinToString(" · "),
                                     color = LiveColors.FgDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth().height(if (touch) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (!touch) Text(listOfNotNull(event.sport.title, event.competition).joinToString(" · "), color = LiveColors.FgDim, fontSize = 10.sp, lineHeight = 13.sp,
+                                    if (!touch) Text(listOfNotNull(event.sport.title.takeIf { rowBuilder == null }, event.competition).joinToString(" · "), color = LiveColors.FgDim, fontSize = 10.sp, lineHeight = 13.sp,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     val count = remember(event, now) {
                                         ((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels).distinctBy { it.id }.size + event.addonSources.size
@@ -653,6 +723,51 @@ internal fun SportsGuidePane(
     }
 }
 
+/** Checklist of sports; a toggled sport leaves or rejoins the rows at once. */
+@Composable
+private fun SportsHideDialog(
+    sports: List<GuideSport>,
+    hidden: Set<GuideSport>,
+    onToggle: (GuideSport) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val firstFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { withFrameNanos { }; runCatching { firstFocus.requestFocus() } }
+        Column(
+            Modifier.width(340.dp).heightIn(max = 420.dp).background(LiveColors.Panel, RoundedCornerShape(10.dp))
+                .border(1.dp, LiveColors.DividerStrong, RoundedCornerShape(10.dp)).padding(12.dp)
+        ) {
+            Text(stringResource(R.string.live_sports_hide_sports), color = LiveColors.Fg, fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 8.dp, bottom = 8.dp))
+            androidx.compose.foundation.lazy.LazyColumn {
+                itemsIndexed(sports, key = { _, sport -> sport.name }) { index, sport ->
+                    var focused by remember { mutableStateOf(false) }
+                    val visible = sport !in hidden
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                            .onFocusChanged { focused = it.isFocused }
+                            .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(6.dp))
+                            .clickable { onToggle(sport) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(sport.title, color = if (focused) Color.Black else LiveColors.Fg, fontSize = 14.sp,
+                            modifier = Modifier.weight(1f))
+                        Icon(
+                            if (visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            contentDescription = stringResource(if (visible) R.string.live_sports_shown else R.string.live_sports_hidden),
+                            tint = if (focused) Color.Black else if (visible) LiveColors.Fg else LiveColors.FgDim,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SportsAddonSourceRow(
     event: com.arflix.tv.data.model.SportsAddonEvent,
@@ -735,6 +850,8 @@ private fun EventArtwork(
     // every pass and retried failures on each recomposition.
     val boxModifier = modifier.background(LiveColors.Panel).testTag(if (loaded) "sports-artwork-loaded" else "sports-artwork-pending")
     val layers: @Composable (Int, Int) -> Unit = { artW, artH ->
+        // Under the images, so it only shows while nothing real has loaded (or nothing exists).
+        if (!loaded && !(homeLoaded && awayLoaded)) EventFallbackArt(event)
         val bannerUrl = event.artwork
         val bannerRequest = remember(bannerUrl, artW, artH) {
             bannerUrl?.let { url ->
@@ -812,6 +929,50 @@ private fun EventArtwork(
     } else BoxWithConstraints(boxModifier) {
         layers(with(density) { maxWidth.roundToPx() }.coerceAtLeast(1), with(density) { maxHeight.roundToPx() }.coerceAtLeast(1))
     }
+}
+
+/**
+ * Generated art for an event without a picture: a colour derived from the
+ * competition (or sport), the sport's icon, the event name and the channel logo.
+ * Works for any future fixture since it reads only the event's own data.
+ */
+@Composable
+private fun EventFallbackArt(event: SportsGuideEvent) {
+    val seed = event.competition?.takeIf { it.isNotBlank() } ?: event.sport.title
+    val base = remember(seed) {
+        Color.hsv(((seed.lowercase().hashCode() and 0x7fffffff) % 360).toFloat(), 0.55f, 0.42f)
+    }
+    val channel = remember(event.channels.firstOrNull()?.id) { event.channels.firstOrNull()?.enrich(0) }
+    Box(
+        Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, base.copy(alpha = 0.55f), LiveColors.Panel))
+        ).padding(8.dp)
+    ) {
+        Icon(sportIcon(event.sport), null, tint = Color.White.copy(alpha = 0.16f),
+            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(0.9f).aspectRatio(1f))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.85f)) {
+            Text((event.competition ?: event.sport.title).uppercase(), color = Color.White.copy(alpha = 0.8f),
+                fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(event.title, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (channel != null) ChannelLogo(channel, size = 26.dp, modifier = Modifier.align(Alignment.TopStart), showPlaceholder = false)
+    }
+}
+
+private fun sportIcon(sport: GuideSport): androidx.compose.ui.graphics.vector.ImageVector = when (sport.asset) {
+    "football" -> Icons.Default.SportsSoccer
+    "basketball" -> Icons.Default.SportsBasketball
+    "tennis" -> Icons.Default.SportsTennis
+    "fight" -> Icons.Default.SportsMma
+    "american_football" -> Icons.Default.SportsFootball
+    "cricket" -> Icons.Default.SportsCricket
+    "baseball" -> Icons.Default.SportsBaseball
+    "hockey" -> Icons.Default.SportsHockey
+    "motor_sports" -> Icons.Default.SportsMotorsports
+    "rugby" -> Icons.Default.SportsRugby
+    "golf" -> Icons.Default.SportsGolf
+    else -> Icons.Default.EmojiEvents
 }
 
 /**

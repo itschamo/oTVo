@@ -1175,7 +1175,8 @@ fun SearchScreen(
                             item = heroItem,
                             details = heroDetails?.takeIf { d -> heroItem?.let { it.id == d.id && it.mediaType == d.mediaType } == true },
                             modifier = Modifier.fillMaxWidth()
-                                .height(configuration.screenHeightDp.dp * if (showSearchBar || filtersVisible) 0.26f else 0.38f)
+                                // 0.30 leaves room for the full 2:3 poster row on a 540 dp-tall TV.
+                                .height(configuration.screenHeightDp.dp * if (showSearchBar || filtersVisible) 0.26f else 0.30f)
                         )
                     }
                     // Row-based content (discover rows or search results) - HomeScreen pattern
