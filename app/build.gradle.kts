@@ -739,5 +739,9 @@ androidComponents {
         if (!sideloadReleaseUsesReleaseKeystore) {
             variant.signingConfig.setConfig(android.signingConfigs.getByName("debug"))
         }
+        // The sideload APK is installed by hand; name it after the app.
+        variant.outputs.forEach { output ->
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("ArvioTV.apk")
+        }
     }
 }
