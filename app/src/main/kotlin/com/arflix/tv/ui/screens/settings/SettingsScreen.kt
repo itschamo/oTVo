@@ -110,7 +110,6 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Widgets
@@ -344,17 +343,13 @@ private val tvGeneralSectionIds = setOf(
     "ai_subtitles",
     "playback",
     "appearance",
-    "news",
     "profiles",
     "network"
 )
 
-/** Row id of the News tab switch; 56..58 are the other optional tabs, in OPTIONAL_NAVIGATION_SECTIONS order. */
-internal const val NEWS_TAB_ROW = 61
-
-/** The optional tab a navigation switch row controls. */
+/** The optional tab a navigation switch row (56..58) controls, in OPTIONAL_NAVIGATION_SECTIONS order. */
 internal fun navigationSectionForRow(rowId: Int): String =
-    if (rowId == NEWS_TAB_ROW) "news" else com.arflix.tv.util.OPTIONAL_NAVIGATION_SECTIONS[rowId - 56]
+    com.arflix.tv.util.OPTIONAL_NAVIGATION_SECTIONS[rowId - 56]
 
 internal fun tvGeneralRowsForSection(section: String): List<Int> {
     return when (section) {
@@ -365,13 +360,11 @@ internal fun tvGeneralRowsForSection(section: String): List<Int> {
             listOf(39, 9, 45)
         "ai_subtitles" -> listOf(28, 29, 30, 31, 32, 33) + LIVE_AI_SUBS_ROWS
         "playback" -> listOf(10, 11, 12, 43, 44, 55, 13, 14, 34, 37, 16, 15, 40, 27, 53, 54, 60)
-        "appearance" -> listOf(17, 49, 50, 18, 20, 21, 24, 23, 22, 41, 46, 36, 47, 56, 57) +
+        "appearance" -> listOf(17, 50, 18, 20, 21, 24, 23, 22, 41, 46, 36, 47, 56, 57) +
             (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(58)) + 59
-        // News: the tab switch, then what the tab shows. Kids profiles never get the section.
-        "news" -> if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(NEWS_TAB_ROW, 62, 63)
         "profiles" -> listOf(19)
         // 64: performance mode (Automatic / Full / Lite).
-        "network" -> listOf(25, 26, 35, 64)
+        "network" -> listOf(65, 25, 26, 35, 64)
         else -> emptyList()
     }
 }
@@ -586,6 +579,7 @@ fun SettingsScreen(
     onNavigateToTv: () -> Unit = {},
     onNavigateToWatchlist: () -> Unit = {},
     onNavigateToTelegramSettings: () -> Unit = {},
+    onNavigateToRemoteSetup: () -> Unit = {},
     onSwitchProfile: () -> Unit = {},
     onBack: () -> Unit = {},
     onSubPageChanged: (Boolean) -> Unit = {}
@@ -621,7 +615,6 @@ fun SettingsScreen(
                 add("plugins")
             }
             add("appearance")
-            if (!com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) add("news")
             add("network")
         }
     }
@@ -641,8 +634,7 @@ fun SettingsScreen(
         }
     }
 
-    val arrivesAtTopLevel = initialSection == null
-    var isSidebarFocused by remember { mutableStateOf(arrivesAtTopLevel) }
+    var isSidebarFocused by remember { mutableStateOf(false) }
     val hasProfile = currentProfile != null
     val maxSidebarIndex = topBarMaxIndex(hasProfile)
     var sidebarFocusIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.SETTINGS, hasProfile)) }
@@ -672,7 +664,7 @@ fun SettingsScreen(
     var pluginsMaxIndex by remember { mutableIntStateOf(0) }
     var pluginsEnterTrigger by remember { mutableIntStateOf(-1) }
     var pluginsModalOpen by remember { mutableStateOf(false) }
-    var activeZone by remember { mutableStateOf(if (arrivesAtTopLevel) Zone.SIDEBAR else Zone.CONTENT) }
+    var activeZone by remember { mutableStateOf(if (initialSection == null) Zone.SECTION else Zone.CONTENT) }
 
     // Sub-focus for stream integration rows: 0 = toggle, 1 = up, 2 = down, 3 = configure
     var integrationActionIndex by remember { mutableIntStateOf(0) }
@@ -755,10 +747,6 @@ fun SettingsScreen(
     var showUiModeWarningDialog by remember { mutableStateOf(false) }
     var nextUiMode by remember { mutableStateOf("") }
     var showQualityFiltersModal by remember { mutableStateOf(false) }
-    val newsSettingsViewModel: com.arflix.tv.ui.screens.news.NewsSettingsViewModel = hiltViewModel()
-    val newsSelection by newsSettingsViewModel.selection.collectAsStateWithLifecycle()
-    var newsDialog by remember { mutableStateOf<com.arflix.tv.ui.screens.news.NewsSettingsDialog?>(null) }
-    com.arflix.tv.ui.screens.news.NewsSettingsDialogHost(newsDialog, newsSettingsViewModel) { newsDialog = null }
     var showQualityFilterEditor by remember { mutableStateOf(false) }
     var editingQualityFilterId by remember { mutableStateOf<String?>(null) }
     var qualityFilterDeviceName by remember { mutableStateOf("") }
@@ -1069,7 +1057,6 @@ fun SettingsScreen(
         showContentLanguagePicker ||
         showUiModeWarningDialog ||
         showQualityFiltersModal ||
-        newsDialog != null ||
         showQualityFilterEditor ||
         showCredits || showPlaybackCompatibility ||
         addonConfigureTarget != null ||
@@ -1318,8 +1305,10 @@ fun SettingsScreen(
                                         catalogActionIndex = 0
                                     }
                                 }
+                                // The section list is the leftmost column: Left opens the side navigation.
                                 Zone.SECTION -> {
-                                    Unit
+                                    activeZone = Zone.SIDEBAR
+                                    isSidebarFocused = true
                                 }
                                 Zone.SIDEBAR -> {
                                     if (sidebarFocusIndex > 0) {
@@ -1412,10 +1401,8 @@ fun SettingsScreen(
                                         iptvHeldGroup = null
                                         catalogActionIndex = 0
                                         showIptvCategoriesSettings = false
-                                    } else {
-                                        activeZone = Zone.SIDEBAR
-                                        isSidebarFocused = true
                                     }
+                                    // Up stops at the first section; Left or Back opens the side navigation.
                                 }
                                 Zone.CONTENT -> {
                                     if (!moveHeldIptvGroup(true)) {
@@ -1484,13 +1471,17 @@ fun SettingsScreen(
                                     if (hasProfile && sidebarFocusIndex == 0) {
                                         onSwitchProfile()
                                     } else {
-                                        when (topBarFocusedItem(sidebarFocusIndex, hasProfile)) {
+                                        when (val navItem = topBarFocusedItem(sidebarFocusIndex, hasProfile)) {
                                             SidebarItem.SEARCH -> onNavigateToSearch()
                                             SidebarItem.HOME -> onNavigateToHome()
                                             SidebarItem.TV -> onNavigateToTv()
                                             SidebarItem.WATCHLIST -> onNavigateToWatchlist()
-                                            SidebarItem.NEWS -> com.arflix.tv.ui.components.NewsNavigation.open()
-                                            SidebarItem.SETTINGS -> { /* Already here */ }
+                                            // Already here: OK hands the focus to the section list and folds the navigation.
+                                            SidebarItem.SETTINGS -> {
+                                                activeZone = Zone.SECTION
+                                                isSidebarFocused = false
+                                            }
+                                            SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem)
                                             null -> Unit
                                         }
                                     }
@@ -1536,6 +1527,7 @@ fun SettingsScreen(
                                                 26 -> viewModel.setShowLoadingStats(!uiState.showLoadingStats)
                                                 35 -> showCustomUserAgentDialog = true
                                                 64 -> com.arflix.tv.util.PerformanceMode.cycle(context)
+                                                65 -> onNavigateToRemoteSetup()
                                                 27 -> viewModel.cycleVolumeBoost()
                                                 28 -> viewModel.setSubtitleAiEnabled(!uiState.subtitleAiEnabled)
                                                 29 -> showAiModelDialog = true
@@ -1551,16 +1543,13 @@ fun SettingsScreen(
                                                 34 -> viewModel.cycleTrailerDelay()
                                                 47 -> viewModel.cycleTvTextSize()
                                                 37 -> viewModel.setTrailerInCards(!uiState.trailerInCards)
-                                                49 -> viewModel.setNetflixHomeStyle(!uiState.netflixHomeStyle)
                                                 50 -> viewModel.setWatchlistOnHome(!uiState.watchlistOnHome)
                                                 59 -> viewModel.setComingUpOnHome(!uiState.comingUpOnHome)
                                                 53 -> viewModel.cyclePlaybackCacheSize()
                                                 54 -> viewModel.clearPlaybackCache()
                                                 60 -> showPlaybackCompatibility = true
                                                 55 -> viewModel.setShowAddonStreamDetails(!uiState.showAddonStreamDetails)
-                                                62 -> newsDialog = com.arflix.tv.ui.screens.news.NewsSettingsDialog.TOPICS
-                                                63 -> newsDialog = com.arflix.tv.ui.screens.news.NewsSettingsDialog.SOURCES
-                                                in 56..58, NEWS_TAB_ROW -> {
+                                                in 56..58 -> {
                                                     val section = navigationSectionForRow(
                                                         tvGeneralRowsForSection(currentSection)[contentFocusIndex])
                                                     viewModel.setNavigationSectionVisible(section, section in uiState.hiddenNavigationSections)
@@ -2031,13 +2020,6 @@ fun SettingsScreen(
                 onDisconnectTrakt = { showTraktDisconnectConfirm = true }
             )
         } else {
-            AppTopBar(
-                selectedItem = SidebarItem.SETTINGS,
-                isFocused = activeZone == Zone.SIDEBAR,
-                focusedIndex = sidebarFocusIndex,
-                profile = currentProfile
-            )
-
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2080,7 +2062,6 @@ fun SettingsScreen(
                                     "ai_subtitles" -> Icons.Default.AutoAwesome
                                     "playback" -> Icons.Default.PlayArrow
                                     "appearance" -> Icons.Default.Palette
-                                    "news" -> Icons.Default.Newspaper
                                     "profiles" -> Icons.Default.SwitchAccount
                                     "network" -> Icons.Default.Settings
                                     "stream_integrations" -> Icons.Default.Tune
@@ -2097,7 +2078,6 @@ fun SettingsScreen(
                                     "ai_subtitles" -> stringResource(R.string.ai_subtitles_section)
                                     "playback" -> stringResource(R.string.playback)
                                     "appearance" -> stringResource(R.string.interface_label)
-                                    "news" -> stringResource(R.string.nav_news)
                                     "profiles" -> stringResource(R.string.profiles)
                                     "network" -> stringResource(R.string.network)
                                     "stream_integrations" -> stringResource(R.string.settings_stream_integrations)
@@ -2200,8 +2180,6 @@ fun SettingsScreen(
                             onTrailerSoundEnabledToggle = { viewModel.setTrailerSoundEnabled(it) },
                             trailerInCards = uiState.trailerInCards,
                             onTrailerInCardsToggle = { viewModel.setTrailerInCards(it) },
-                            netflixHomeStyle = uiState.netflixHomeStyle,
-                            onNetflixHomeStyleToggle = { viewModel.setNetflixHomeStyle(it) },
                             watchlistOnHome = uiState.watchlistOnHome,
                             onWatchlistOnHomeToggle = viewModel::setWatchlistOnHome,
                             comingUpOnHome = uiState.comingUpOnHome,
@@ -2263,6 +2241,7 @@ fun SettingsScreen(
                             onSubtitleAiQrClick = { viewModel.startAiKeyServer() },
                             customUserAgent = uiState.customUserAgent,
                             onCustomUserAgentClick = { showCustomUserAgentDialog = true },
+                            onRemoteSetupClick = onNavigateToRemoteSetup,
                             playbackCacheLimitGb = uiState.playbackCacheLimitGb,
                             playbackCacheUsedBytes = uiState.playbackCacheUsedBytes,
                             playbackCacheMaxBytes = uiState.playbackCacheMaxBytes,
@@ -2272,11 +2251,7 @@ fun SettingsScreen(
                             showAddonStreamDetails = uiState.showAddonStreamDetails,
                             onShowAddonStreamDetailsToggle = { viewModel.setShowAddonStreamDetails(it) },
                             hiddenNavigationSections = uiState.hiddenNavigationSections,
-                            onNavigationSectionVisibleChange = viewModel::setNavigationSectionVisible,
-                            newsTopicsSummary = com.arflix.tv.ui.screens.news.newsTopicsSummary(newsSelection),
-                            newsSourcesSummary = com.arflix.tv.ui.screens.news.newsSourcesSummary(newsSelection),
-                            onNewsTopicsClick = { newsDialog = com.arflix.tv.ui.screens.news.NewsSettingsDialog.TOPICS },
-                            onNewsSourcesClick = { newsDialog = com.arflix.tv.ui.screens.news.NewsSettingsDialog.SOURCES }
+                            onNavigationSectionVisibleChange = viewModel::setNavigationSectionVisible
                         )
                         if (showAiModelDialog) {
                             AiModelDialog(
@@ -2644,6 +2619,14 @@ fun SettingsScreen(
                   }
                 }
             }
+
+            // Drawn after the content so the opened side navigation stays on top of the section list.
+            AppTopBar(
+                selectedItem = SidebarItem.SETTINGS,
+                isFocused = activeZone == Zone.SIDEBAR,
+                focusedIndex = sidebarFocusIndex,
+                profile = currentProfile
+            )
         }
 
         // Custom Addon Input Modal
@@ -5077,7 +5060,6 @@ private fun mobileCategoryTitle(page: String): String = when (page) {
     "Playback & Controls" -> stringResource(R.string.settings_cat_playback_controls)
     "Audio & Subtitles" -> stringResource(R.string.settings_cat_audio_subtitles)
     "Appearance" -> stringResource(R.string.interface_label)
-    "News" -> stringResource(R.string.nav_news)
     "Addons" -> stringResource(R.string.addons)
     "Plugins & Extensions" -> stringResource(R.string.settings_cat_plugins_extensions)
     "Catalogs" -> stringResource(R.string.catalogs)
@@ -5163,7 +5145,6 @@ private fun MobileSettingsMainPage(
                     add("Playback & Controls" to Icons.Default.PlayArrow)
                     add("Audio & Subtitles" to Icons.Default.Speaker)
                     add("Appearance" to Icons.Default.Palette)
-                    if (!uiState.isKidsProfile) add("News" to Icons.Default.Newspaper)
                     add("Addons" to Icons.Default.Extension)
                     if (BuildConfig.FEATURE_PLUGINS_ENABLED) {
                         add("Plugins & Extensions" to Icons.Default.Apps)
@@ -5777,44 +5758,6 @@ private fun MobileSettingsSubPage(
                     }
                 }
             }
-            "News" -> {
-                val newsSettings: com.arflix.tv.ui.screens.news.NewsSettingsViewModel = hiltViewModel()
-                val selection by newsSettings.selection.collectAsStateWithLifecycle()
-                var dialog by remember { mutableStateOf<com.arflix.tv.ui.screens.news.NewsSettingsDialog?>(null) }
-                com.arflix.tv.ui.screens.news.NewsSettingsDialogHost(dialog, newsSettings) { dialog = null }
-                val visible = "news" !in uiState.hiddenNavigationSections
-                MobileSettingsCategory(title = stringResource(R.string.nav_news)) {
-                    MobileSettingsRow(
-                        icon = Icons.Default.Newspaper,
-                        title = stringResource(R.string.navigation_show_news),
-                        subtitle = stringResource(R.string.settings_profile_scoped),
-                        value = stringResource(if (visible) R.string.on else R.string.off),
-                        toggleChecked = visible,
-                        onClick = { viewModel.setNavigationSectionVisible("news", !visible) }
-                    )
-                    MobileSettingsRow(
-                        icon = Icons.Default.Tune,
-                        title = stringResource(R.string.news_topics_section),
-                        subtitle = com.arflix.tv.ui.screens.news.newsTopicsSummary(selection),
-                        value = null,
-                        onClick = { dialog = com.arflix.tv.ui.screens.news.NewsSettingsDialog.TOPICS }
-                    )
-                    MobileSettingsRow(
-                        icon = Icons.Default.Newspaper,
-                        title = stringResource(R.string.news_sources_section),
-                        subtitle = com.arflix.tv.ui.screens.news.newsSourcesSummary(selection),
-                        value = null,
-                        showDivider = false,
-                        onClick = { dialog = com.arflix.tv.ui.screens.news.NewsSettingsDialog.SOURCES }
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.news_saved_on_device),
-                    style = ArflixTypography.caption,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                )
-            }
             "Appearance" -> {
                 MobileSettingsCategory(title = stringResource(R.string.settings_section_appearance)) {
                     com.arflix.tv.ui.components.MobileHomeHeroStyleSetting()
@@ -5929,15 +5872,12 @@ private fun MobileSettingsSubPage(
                 MobileSettingsCategory(title = stringResource(R.string.navigation_sections)) {
                     com.arflix.tv.util.OPTIONAL_NAVIGATION_SECTIONS
                         .filter { it !in com.arflix.tv.util.KIDS_HIDDEN_NAVIGATION_SECTIONS || !uiState.isKidsProfile }
-                        // The News switch lives on its own News page.
-                        .filter { it != "news" }
                         .forEach { section ->
                             val visible = section !in uiState.hiddenNavigationSections
                             MobileSettingsRow(
                                 icon = when (section) {
                                     "search" -> Icons.Default.Search
                                     "watchlist" -> Icons.Default.Bookmark
-                                    "news" -> Icons.Default.Newspaper
                                     "music" -> Icons.Default.LibraryMusic
                                     else -> Icons.Default.LiveTv
                                 },
@@ -6775,7 +6715,6 @@ private fun tvSettingsSectionTitle(section: String): String {
         "ai_subtitles" -> stringResource(R.string.ai_subtitles_section)
         "playback" -> stringResource(R.string.playback)
         "appearance" -> stringResource(R.string.interface_label)
-        "news" -> stringResource(R.string.nav_news)
         "profiles" -> stringResource(R.string.profiles)
         "network" -> stringResource(R.string.network)
         "stream_integrations" -> stringResource(R.string.settings_stream_integrations)
@@ -6796,7 +6735,6 @@ private fun tvSettingsSectionDescription(section: String): String {
         "ai_subtitles" -> stringResource(R.string.settings_desc_ai_subtitles)
         "playback" -> stringResource(R.string.settings_desc_playback)
         "appearance" -> stringResource(R.string.settings_desc_appearance)
-        "news" -> stringResource(R.string.news_saved_on_device)
         "profiles" -> stringResource(R.string.settings_desc_profiles)
         "network" -> stringResource(R.string.settings_desc_network)
         "stream_integrations" -> stringResource(R.string.settings_desc_stream_integrations)
@@ -6968,11 +6906,6 @@ private fun tvSettingsFocusedHelp(section: String, focusedIndex: Int): TvSetting
             else -> TvSettingsHelp(stringResource(R.string.playback), stringResource(R.string.settings_help_playback_desc))
         }
         "appearance" -> TvSettingsHelp(stringResource(R.string.interface_label), stringResource(R.string.settings_help_interface_desc))
-        "news" -> when (focusedIndex) {
-            1 -> TvSettingsHelp(stringResource(R.string.news_topics_section), stringResource(R.string.news_topics_desc))
-            2 -> TvSettingsHelp(stringResource(R.string.news_sources_section), stringResource(R.string.news_sources_desc))
-            else -> TvSettingsHelp(stringResource(R.string.nav_news), stringResource(R.string.settings_desc_news))
-        }
         "profiles" -> TvSettingsHelp(stringResource(R.string.profiles), stringResource(R.string.settings_help_profiles_desc))
         "network" -> TvSettingsHelp(stringResource(R.string.network), stringResource(R.string.settings_desc_network))
         "stream_integrations" -> when (focusedIndex) {
@@ -7041,7 +6974,6 @@ private fun formatCompactCount(value: Int): String {
 private fun navigationVisibilityTitle(section: String): String = stringResource(when (section) {
     "search" -> R.string.navigation_show_search
     "watchlist" -> R.string.navigation_show_library
-    "news" -> R.string.navigation_show_news
     "music" -> R.string.navigation_show_music
     else -> R.string.navigation_show_tv
 })
@@ -7120,8 +7052,6 @@ private fun TvGeneralSettingsRows(
     onTrailerSoundEnabledToggle: (Boolean) -> Unit = {},
     trailerInCards: Boolean = true,
     onTrailerInCardsToggle: (Boolean) -> Unit = {},
-    netflixHomeStyle: Boolean = true,
-    onNetflixHomeStyleToggle: (Boolean) -> Unit = {},
     watchlistOnHome: Boolean = false,
     comingUpOnHome: Boolean = false,
     onComingUpOnHomeToggle: (Boolean) -> Unit = {},
@@ -7154,6 +7084,7 @@ private fun TvGeneralSettingsRows(
     onSubtitleAiQrClick: () -> Unit = {},
     customUserAgent: String = "",
     onCustomUserAgentClick: () -> Unit = {},
+    onRemoteSetupClick: () -> Unit = {},
     playbackCacheLimitGb: Int = com.arflix.tv.player.cache.PlaybackCache.DEFAULT_LIMIT_GB,
     playbackCacheUsedBytes: Long = 0L,
     playbackCacheMaxBytes: Long = 0L,
@@ -7163,28 +7094,18 @@ private fun TvGeneralSettingsRows(
     showAddonStreamDetails: Boolean = false,
     onShowAddonStreamDetailsToggle: (Boolean) -> Unit = {},
     hiddenNavigationSections: Set<String> = emptySet(),
-    onNavigationSectionVisibleChange: (String, Boolean) -> Unit = { _, _ -> },
-    newsTopicsSummary: String = "",
-    newsSourcesSummary: String = "",
-    onNewsTopicsClick: () -> Unit = {},
-    onNewsSourcesClick: () -> Unit = {}
+    onNavigationSectionVisibleChange: (String, Boolean) -> Unit = { _, _ -> }
 ) {
     Column {
         tvGeneralRowsForSection(section).forEachIndexed { localIndex, rowId ->
             if (localIndex > 0) Spacer(modifier = Modifier.height(10.dp))
             when (rowId) {
-                in 56..58, NEWS_TAB_ROW -> {
+                in 56..58 -> {
                     val section = navigationSectionForRow(rowId)
                     SettingsToggleRow(navigationVisibilityTitle(section), stringResource(R.string.settings_profile_scoped),
                         section !in hiddenNavigationSections, focusedIndex == localIndex,
                         { onNavigationSectionVisibleChange(section, it) }, Modifier.settingsFocusSlot(localIndex))
                 }
-                62 -> SettingsRow(icon = Icons.Default.Tune, title = stringResource(R.string.news_topics_section),
-                    subtitle = stringResource(R.string.news_topics_desc), value = newsTopicsSummary,
-                    isFocused = focusedIndex == localIndex, onClick = onNewsTopicsClick, modifier = Modifier.settingsFocusSlot(localIndex))
-                63 -> SettingsRow(icon = Icons.Default.Newspaper, title = stringResource(R.string.news_sources_section),
-                    subtitle = stringResource(R.string.news_sources_desc), value = newsSourcesSummary,
-                    isFocused = focusedIndex == localIndex, onClick = onNewsSourcesClick, modifier = Modifier.settingsFocusSlot(localIndex))
                 55 -> SettingsToggleRow(stringResource(R.string.show_addon_stream_details),
                     stringResource(R.string.show_addon_stream_details_desc), showAddonStreamDetails,
                     focusedIndex == localIndex, onShowAddonStreamDetailsToggle, Modifier.settingsFocusSlot(localIndex))
@@ -7244,9 +7165,7 @@ private fun TvGeneralSettingsRows(
                 17 -> SettingsRow(
                     icon = Icons.Default.Widgets,
                     title = stringResource(R.string.card_layout),
-                    subtitle = stringResource(
-                        if (netflixHomeStyle) R.string.card_layout_netflix_exception_desc else R.string.card_layout_desc
-                    ),
+                    subtitle = stringResource(R.string.card_layout_desc),
                     value = cardLayoutMode,
                     isFocused = focusedIndex == localIndex,
                     onClick = onCardLayoutToggle,
@@ -7324,6 +7243,7 @@ private fun TvGeneralSettingsRows(
                 33 -> SettingsRow(Icons.Default.QrCode, stringResource(R.string.ai_scan_qr_title), stringResource(R.string.ai_scan_qr_desc), "", focusedIndex == localIndex, onSubtitleAiQrClick, Modifier.settingsFocusSlot(localIndex).alpha(if (subtitleAiEnabled) 1f else 0.4f))
                 34 -> SettingsRow(Icons.Default.Schedule, stringResource(R.string.trailer_delay), stringResource(R.string.trailer_delay_desc), "${trailerDelaySeconds}s", focusedIndex == localIndex, onTrailerDelayClick, Modifier.settingsFocusSlot(localIndex))
                 47 -> SettingsRow(Icons.Default.FormatSize, stringResource(R.string.tv_text_size), stringResource(R.string.tv_text_size_desc), stringResource(com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(tvTextSize).labelRes), focusedIndex == localIndex, onTvTextSizeClick, Modifier.settingsFocusSlot(localIndex))
+                65 -> SettingsRow(Icons.Default.QrCode, stringResource(R.string.remote_setup_title), stringResource(R.string.remote_setup_desc), "", focusedIndex == localIndex, onRemoteSetupClick, Modifier.settingsFocusSlot(localIndex))
                 35 -> SettingsRow(Icons.Default.Language, stringResource(R.string.custom_user_agent), stringResource(R.string.custom_user_agent_desc), formatUserAgentPreview(customUserAgent, 30), focusedIndex == localIndex, onCustomUserAgentClick, Modifier.settingsFocusSlot(localIndex))
                 64 -> {
                     val perfContext = LocalContext.current
@@ -7347,7 +7267,6 @@ private fun TvGeneralSettingsRows(
                     )
                 }
                 37 -> SettingsToggleRow(stringResource(R.string.trailer_in_cards), stringResource(R.string.trailer_in_cards_desc), trailerInCards, focusedIndex == localIndex, onTrailerInCardsToggle, Modifier.settingsFocusSlot(localIndex))
-                49 -> SettingsToggleRow(stringResource(R.string.netflix_home_style), stringResource(R.string.netflix_home_style_desc), netflixHomeStyle, focusedIndex == localIndex, onNetflixHomeStyleToggle, Modifier.settingsFocusSlot(localIndex))
                 50 -> SettingsToggleRow(stringResource(R.string.watchlist_on_home), stringResource(R.string.watchlist_on_home_desc), watchlistOnHome, focusedIndex == localIndex, onWatchlistOnHomeToggle, Modifier.settingsFocusSlot(localIndex))
                 59 -> SettingsToggleRow(stringResource(R.string.coming_up_on_home), stringResource(R.string.coming_up_on_home_desc), comingUpOnHome, focusedIndex == localIndex, onComingUpOnHomeToggle, Modifier.settingsFocusSlot(localIndex))
                 53 -> SettingsRow(
@@ -12095,7 +12014,7 @@ internal fun IptvPlaylistEntry.settingsEpgInput(): String {
         .joinToString("\n")
 }
 
-private fun splitSettingsEpgInput(raw: String): List<String> {
+internal fun splitSettingsEpgInput(raw: String): List<String> {
     return raw
         .split('\n', '\r', ',', ';', '|')
         .map { it.trim() }

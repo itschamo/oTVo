@@ -7803,9 +7803,21 @@ class PlayerViewModel @Inject constructor(
             }
         } ?: 0L
 
+        val storedPositionMs = maxOf(cloudPositionMs, localPositionMs)
+        val durationMs = 1000L * maxOf(
+            cloudEntry?.duration_seconds?.let { normalizeStoredSeconds(it) } ?: 0L,
+            localEntry?.durationSeconds ?: 0L
+        )
+        val storedPercent = maxOf(
+            ((cloudEntry?.progress ?: 0f) * 100f).toInt(),
+            localEntry?.progress ?: 0,
+            if (durationMs > 0L) ((storedPositionMs * 100L) / durationMs).toInt() else 0
+        )
         val finalPositionMs = when {
             navStart > 0L -> navStart
-            cloudPositionMs > 0L || localPositionMs > 0L -> maxOf(cloudPositionMs, localPositionMs)
+            // At or past the watched threshold a title starts over instead of resuming at the credits.
+            storedPercent >= Constants.WATCHED_THRESHOLD -> 0L
+            storedPositionMs > 0L -> storedPositionMs
             else -> 0L
         }
 

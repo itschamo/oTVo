@@ -37,6 +37,11 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import coil.size.Precision
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -267,7 +272,9 @@ private fun GuideProgrammeSummary(
         textScale > 1f -> 2
         else -> 3
     }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    if (channel != null && !programme?.title.isNullOrBlank()) ProgrammePoster(channel, programme!!)
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             if (channel != null) ChannelLogo(
@@ -300,11 +307,49 @@ private fun GuideProgrammeSummary(
         }
         // A wrapping channel fallback needs only its content height. A weighted
         // description here would expand the preview and consume the guide below.
-        val description = programme?.description.orEmpty()
-        if (!programme?.title.isNullOrBlank() || description.isNotBlank()) {
+        // Short summary of the programme on air; no summary, no text block (nothing is fetched for it).
+        val description = programme?.description.orEmpty().trim()
+        if (description.isNotBlank()) {
             Text(description, color = LiveColors.Fg, fontSize = 12.sp, lineHeight = 16.sp,
                 maxLines = descriptionLines, overflow = TextOverflow.Ellipsis,
                 modifier = if (programme?.title.isNullOrBlank()) Modifier else Modifier.weight(1f))
+        }
+    }
+    }
+}
+
+/**
+ * Poster of the programme on air: the EPG picture first, then a looked-up one (none in
+ * Lite, throttled in Balanced, see [CardArtworkLookup]), else the channel logo.
+ */
+@Composable
+private fun ProgrammePoster(channel: EnrichedChannel, programme: IptvProgram) {
+    val context = LocalContext.current
+    val epgArt = programme.artworkUrl?.takeIf { it.startsWith("http") }
+    val url by produceState(epgArt, programme.title, epgArt) {
+        value = epgArt // never keep the previous channel's poster
+        if (epgArt != null) return@produceState
+        // Debounced so D-pad scrolling through channels does not fire a lookup per channel.
+        kotlinx.coroutines.delay(com.arflix.tv.util.PerformanceMode.tier.artworkDebounceMs.coerceAtLeast(400L))
+        val kind = if (channel.genre == Genre.Sports) CardArtworkLookup.Kind.SPORT else CardArtworkLookup.Kind.SHOW
+        value = CardArtworkLookup.find(context, kind, programme.title)
+    }
+    Box(
+        Modifier.height(LiveDims.MiniPlayerHeight).aspectRatio(2f / 3f)
+            .clip(RoundedCornerShape(8.dp)).background(LiveColors.Panel),
+        contentAlignment = Alignment.Center,
+    ) {
+        ChannelLogo(channel = channel, size = 64.dp, showPlaceholder = true)
+        url?.let { art ->
+            AsyncImage(
+                model = remember(art) {
+                    ImageRequest.Builder(context).data(art).size(300, 450)
+                        .precision(Precision.INEXACT).allowHardware(true).crossfade(false).build()
+                },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

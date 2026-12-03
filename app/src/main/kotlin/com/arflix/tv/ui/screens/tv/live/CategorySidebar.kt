@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.History
@@ -136,6 +137,8 @@ fun CategorySidebar(
     onHideLiveNowSection: (String) -> Unit = {},
     onFocusEnter: () -> Unit = {},
     onMoveRight: () -> Unit = {},
+    /** Left from the categories, the guide's leftmost column: opens the side navigation. */
+    onMoveLeft: () -> Unit = {},
     onMoveUpFromSearch: () -> Unit = {},
     onTopBoundaryFocusChanged: (Boolean) -> Unit = {},
     focusSearchSignal: Int = 0,
@@ -148,6 +151,9 @@ fun CategorySidebar(
     /** When set, the "Recently Watched" row becomes an "Actualiser EPG" action. */
     onRefreshEpg: (() -> Unit)? = null,
     epgRefreshing: Boolean = false,
+    /** Null hides the "Tri automatique" row; otherwise its current state. */
+    autoSortEnabled: Boolean? = null,
+    onToggleAutoSort: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val playlistFocus = remember { FocusRequester() }
@@ -569,7 +575,10 @@ fun CategorySidebar(
                 } else if (ev.type != KeyEventType.KeyDown) {
                     false
                 } else when (logicalKey) {
-                    Key.DirectionLeft -> true
+                    Key.DirectionLeft -> {
+                        onMoveLeft()
+                        true
+                    }
                     Key.DirectionRight -> {
                         onMoveRight()
                         true
@@ -679,7 +688,9 @@ fun CategorySidebar(
                                     onRefreshEpg?.invoke()
                                 }
                             },
+                            outlined = true,
                         )
+                        SidebarTitle(stringResource(R.string.live_section_dynamic_epg), contentVisible)
                     } else SidebarRow(
                         label = liveCategoryDisplayLabel(cat),
                         count = cat.count,
@@ -769,6 +780,35 @@ fun CategorySidebar(
                         }
                     }
                 }
+                if (autoSortEnabled != null) {
+                    item(key = "auto-sort-toggle", contentType = "CategorySidebar.autoSort") {
+                        val toggleKey = "auto-sort-toggle"
+                        SidebarTitle(stringResource(R.string.live_section_auto_sort_title), contentVisible)
+                        SidebarRow(
+                            label = stringResource(
+                                if (autoSortEnabled) R.string.live_auto_sort_disable else R.string.live_auto_sort_enable
+                            ),
+                            count = 0,
+                            icon = Icons.AutoMirrored.Filled.Sort,
+                            active = autoSortEnabled,
+                            expanded = contentVisible,
+                            focusRequester = rememberCategoryRequester(
+                                key = toggleKey,
+                                id = null,
+                                selectedId = selectedId,
+                                isTopFirst = false,
+                                selectedCategoryFocusRequester = selectedCategoryFocusRequester,
+                                firstCategoryFocusRequester = firstCategoryFocusRequester,
+                                categoryFocusRequesters = categoryFocusRequesters,
+                            ),
+                            onFocused = {
+                                lastFocusedCategoryKey = toggleKey
+                                onCategoryFocused()
+                            },
+                            onClick = onToggleAutoSort,
+                        )
+                    }
+                }
                 if (playlistSections.isNotEmpty()) {
                     playlistSections.forEach { section ->
                         item(key = "playlist-section:${section.id}", contentType = "sidebar-playlist-section") {
@@ -843,7 +883,10 @@ fun CategorySidebar(
                         }
                     }
                 } else if (tree.global.categories.isNotEmpty()) {
-                    item(contentType = "CategorySidebar.item") { SectionHeader(liveSectionLabel(tree.global.label), contentVisible) }
+                    // The auto groups already sit under the "Tri automatique" title.
+                    if (tree.global.id != "auto") {
+                        item(contentType = "CategorySidebar.item") { SectionHeader(liveSectionLabel(tree.global.label), contentVisible) }
+                    }
                     itemsIndexed(distinctGlobalCategories, key = { _, cat -> "global:${cat.id}" }, contentType = { _, _ -> "CategorySidebar.tree" }) { _, cat ->
                         val catKey = "global:${cat.id}"
                         val catRequester = rememberCategoryRequester(
@@ -1084,6 +1127,23 @@ private fun SearchEntry(
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)
+/** Bold underlined zone title: plain text, never focusable, so D-pad moves skip it. */
+@Composable
+private fun SidebarTitle(label: String, expanded: Boolean) {
+    if (!expanded) return
+    Text(
+        text = label,
+        style = LiveType.CatLabel.copy(
+            color = LiveColors.Fg,
+            fontWeight = FontWeight.Bold,
+            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+        ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 4.dp),
+    )
+}
+
 @Composable
 private fun SectionHeader(label: String, expanded: Boolean) {
     if (!expanded) {
@@ -1171,6 +1231,8 @@ private fun SidebarRow(
     indent: androidx.compose.ui.unit.Dp = 0.dp,
     labelSize: androidx.compose.ui.unit.TextUnit = 11.sp,
     focusRequester: FocusRequester? = null,
+    /** Action button look (thin accent outline, pill), so it never reads as a field or a category. */
+    outlined: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     var selectPressed by remember { mutableStateOf(false) }
@@ -1197,8 +1259,12 @@ private fun SidebarRow(
                     if (it.isFocused) onFocused?.invoke()
                 }
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .clip(if (active && isTouch) CircleShape else RoundedCornerShape(8.dp))
+                .clip(if ((active && isTouch) || outlined) CircleShape else RoundedCornerShape(8.dp))
                 .drawBehind { drawRect(colors.background) }
+                .then(
+                    if (outlined) Modifier.border(1.dp, if (focused) Color.White else liveAccent().copy(alpha = .75f), CircleShape)
+                    else Modifier
+                )
                 .onPreviewKeyEvent { ev ->
                     val isSelect = ev.key == Key.DirectionCenter || ev.key == Key.Enter
                     when {

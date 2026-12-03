@@ -115,7 +115,6 @@ data class HomeUiState(
     val trailerSoundEnabled: Boolean = false,
     val trailerDelaySeconds: Int = 1,
     val trailerInCards: Boolean = true,
-    val netflixHomeStyle: Boolean = true,
     // Home hero metadata visibility toggles (issue #72)
     val showBudget: Boolean = true,
     val heroOverviewOverride: String? = null,
@@ -147,6 +146,7 @@ data class HomeCollectionRow(
     val title: String,
     val items: List<CatalogConfig>
 )
+
 
 // Quiet update notifications show their notice once per process, i.e. once per cold start.
 private var quietUpdateNoticeShown = false
@@ -255,6 +255,8 @@ internal const val HOME_TV_LANDSCAPE_CARD_WIDTH_DP = 210
 internal const val HOME_MOBILE_LANDSCAPE_CARD_WIDTH_DP = 200
 internal const val HOME_TV_POSTER_CARD_WIDTH_DP = 105
 internal const val HOME_MOBILE_POSTER_CARD_WIDTH_DP = 120
+/** TV Home rows are drawn slightly smaller than the base card widths, under the focus-driven hero. */
+internal const val HOME_TV_ROW_SCALE = 0.92f
 
 /**
  * Pixel size of a landscape Home card, rounded the way Compose rounds `Dp.roundToPx()`, so the
@@ -403,6 +405,19 @@ class HomeViewModel @Inject constructor(
     private val kidsContentFilter: KidsContentFilter,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+    /**
+     * True once, on a device with no IPTV source saved yet: Home then offers the remote setup.
+     * Marked as offered right away so Skip (or Back) never brings it back.
+     */
+    suspend fun claimFirstRunRemoteSetup(): Boolean {
+        val prefs = context.getSharedPreferences("arvio_remote_setup", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("offered", false)) return false
+        val config = withContext(Dispatchers.IO) { iptvRepository.observePersonalConfig().first() }
+        val empty = config.m3uUrl.isBlank() && config.playlists.isEmpty() && config.stalkerPortals.none { it.portalUrl.isNotBlank() }
+        prefs.edit().putBoolean("offered", true).apply()
+        return empty
+    }
+
     /** "Add to list" from the context menu; the result shows as a Home toast. */
     private val personalListPicker = PersonalListPicker(viewModelScope, personalListsRepository, context) { message, ok ->
         _uiState.value = _uiState.value.copy(
@@ -805,16 +820,6 @@ class HomeViewModel @Inject constructor(
             try {
                 val prefs = context.settingsDataStore.data.first()
                 val profileId = profileManager.getProfileIdSync().ifBlank { "default" }
-
-                // In Netflix-style TV Home, regular catalog rows are always posters.
-                val netflixHomeStyleKey = profileManager.profileBooleanKeyFor(
-                    profileId,
-                    NETFLIX_HOME_STYLE_KEY
-                )
-                val netflixHomeStyle = prefs[netflixHomeStyleKey] ?: true
-                if (isTvDevice && netflixHomeStyle) {
-                    return@withContext true
-                }
 
                 // 1. Check specific row layout mode
                 val rowKey = "home:$catalogId"
@@ -2345,7 +2350,6 @@ class HomeViewModel @Inject constructor(
                         trailerSoundEnabled = preferences.trailerSoundEnabled,
                         trailerDelaySeconds = preferences.trailerDelaySeconds,
                         trailerInCards = preferences.trailerInCards,
-                        netflixHomeStyle = preferences.netflixHomeStyle,
                         showBudget = preferences.showBudget,
                         clockFormat = preferences.clockFormat,
                         smoothScrolling = preferences.smoothScrolling

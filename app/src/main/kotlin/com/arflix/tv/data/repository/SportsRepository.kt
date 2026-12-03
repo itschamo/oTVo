@@ -42,7 +42,8 @@ import javax.inject.Singleton
 class SportsRepository @Inject constructor(
     private val streamRepository: StreamRepository,
     private val streamApi: StreamApi,
-    private val sportsMetadataRepository: SportsMetadataRepository
+    private val sportsMetadataRepository: SportsMetadataRepository,
+    private val espnScoreboardSource: EspnScoreboardSource,
 ) {
     companion object {
         private const val MAX_EVENT_ITEMS = 24
@@ -80,23 +81,32 @@ class SportsRepository @Inject constructor(
     private var guideArtworkCache = emptyList<SportsEventArtwork>()
 
     suspend fun loadGuideArtwork(): List<SportsEventArtwork> = coroutineScope {
-        val metadata = async { sportsMetadataRepository.load() }
+        val metadata = async { loadMetadata() }
         val addons = async { loadAddonGuideArtwork() }
         addons.await() + metadata.await()
     }
 
     suspend fun cachedMetadata() = sportsMetadataRepository.peek()
-    suspend fun loadMetadata() = sportsMetadataRepository.load()
+    /** Arvio's sports metadata, enriched with ESPN scoreboards as the hardware tier allows. */
+    suspend fun loadMetadata(): List<SportsEventArtwork> = coroutineScope {
+        val metadata = async { sportsMetadataRepository.load() }
+        val espn = async { runCatching { espnScoreboardSource.load() }.getOrDefault(emptyList()) }
+        EspnScoreboardSource.merge(metadata.await(), espn.await())
+    }
     suspend fun loadAddonGuideArtwork(): List<SportsEventArtwork> = withContext(Dispatchers.IO) {
+        // LITE: no addon catalogue calls; BALANCED: one addon, two catalogues; FULL: two and three.
+        val tier = com.arflix.tv.util.PerformanceMode.tier
+        if (tier == com.arflix.tv.util.PerformanceTier.LITE) return@withContext emptyList()
+        val balanced = tier == com.arflix.tv.util.PerformanceTier.BALANCED
         val addons = streamRepository.installedAddons.first().filter {
             it.isInstalled && it.isEnabled && !it.url.isNullOrBlank() && SportsAddonCapabilities.isSportsLiveTvAddon(it)
-        }.prioritizedSportsAddons().take(2)
+        }.prioritizedSportsAddons().take(if (balanced) 1 else 2)
         val requests = addons.flatMap { addon ->
             addon.manifest?.catalogs.orEmpty().filter(SportsAddonCapabilities::isSportsCatalog)
                 .sortedBy { catalog ->
                     val text = "${catalog.id} ${catalog.name}".lowercase(Locale.ROOT)
                     when { text.contains("today") -> 0; text.contains("live") -> 1; text.contains("all") -> 2; else -> 3 }
-                }.take(3).map { addon to it }
+                }.take(if (balanced) 2 else 3).map { addon to it }
         }
         val key = requests.joinToString { (addon, catalog) -> "${addon.url}|${catalog.type}|${catalog.id}" }
         guideArtworkMutex.withLock {

@@ -56,7 +56,7 @@ internal fun normalizeLiveNowText(text: String): String {
     return DIACRITICS.replace(decomposed, "").replace(NON_WORD, " ").trim()
 }
 
-private fun words(vararg terms: String): Regex =
+internal fun words(vararg terms: String): Regex =
     Regex("\\b(?:" + terms.joinToString("|") { Regex.escape(it).replace(" ", "\\E\\s+\\Q") } + ")\\b")
 
 /**
@@ -97,6 +97,23 @@ private val EPG_GENRES: List<Pair<LiveNowSection, Regex>> = listOf(
         "telerealite", "reality", "realite", "magazine", "emission", "show", "spectacle", "musique", "music",
         "concert", "clips", "lifestyle", "cuisine", "cooking", "unterhaltung", "intrattenimento",
     ),
+)
+
+/**
+ * Talk shows, late-night and studio debates belong to Entertainment whatever the rest of
+ * the EPG says ("débat" alone would otherwise read as News). Checked on the genre, the
+ * title and the start of the summary, all from the guide already stored on the device.
+ */
+private val TALK_SHOW = words(
+    "talk show", "talk shows", "talkshow", "talk", "late night", "late night show", "late show", "tonight show",
+    "emission de plateau", "emissions de plateau", "plateau tele", "debat", "debats", "debate", "debates",
+    "magazine de societe", "infotainment", "chat show", "variety talk",
+)
+
+/** In a summary, plain "talk"/"débat" are ordinary words ("they talk about…"): only explicit formats count. */
+private val TALK_SHOW_IN_SUMMARY = words(
+    "talk show", "talk shows", "talkshow", "late night show", "late show", "tonight show",
+    "emission de plateau", "emissions de plateau", "magazine de societe", "infotainment", "chat show",
 )
 
 /** Title keywords: stricter than EPG genres, since a title rarely names its own genre. */
@@ -180,8 +197,13 @@ internal fun classifyLiveNowProgramme(
     val normalizedTitle = normalizeLiveNowText(title)
     if (normalizedTitle.isBlank() || FILLER.containsMatchIn(normalizedTitle)) return null
 
-    // 1. EPG genre (the provider's own classification) wins.
     val normalizedCategory = category?.let(::normalizeLiveNowText).orEmpty()
+    val normalizedLead = description?.take(DESCRIPTION_LEAD)?.let(::normalizeLiveNowText).orEmpty()
+    // 0. Talk shows first: their genre is often "Magazine"/"Débat", which News would take.
+    if (TALK_SHOW.containsMatchIn(normalizedCategory) || TALK_SHOW.containsMatchIn(normalizedTitle) ||
+        TALK_SHOW_IN_SUMMARY.containsMatchIn(normalizedLead)) return LiveNowSection.Entertainment
+
+    // 1. EPG genre (the provider's own classification) wins.
     if (normalizedCategory.isNotEmpty()) {
         EPG_GENRES.firstOrNull { (_, terms) -> terms.containsMatchIn(normalizedCategory) }?.let { return it.first }
     }
@@ -190,7 +212,6 @@ internal fun classifyLiveNowProgramme(
     //    commonly open with "Film. Comedie." / "Serie. Policier." / "Documentaire.").
     TITLE_KEYWORDS.firstOrNull { (_, terms) -> terms.containsMatchIn(normalizedTitle) }?.let { return it.first }
     GuideSport.fromText(normalizedTitle)?.let { return LiveNowSection.Sport }
-    val normalizedLead = description?.take(DESCRIPTION_LEAD)?.let(::normalizeLiveNowText).orEmpty()
     if (normalizedLead.isNotEmpty()) {
         EPG_GENRES.firstOrNull { (_, terms) -> terms.containsMatchIn(normalizedLead) }?.let { return it.first }
     }
@@ -363,49 +384,6 @@ internal fun liveNowCategories(
         else LiveCategory(id = section.id, label = section.label, count = count, iconToken = section.icon)
     }
 
-
-/**
- * A smart section's channels as card events for the Sports-style rows: the programme
- * on air now and the next one, with the channel name as the subtitle.
- */
-internal fun liveNowSectionEvents(
-    channels: List<EnrichedChannel>,
-    guide: (String) -> IptvNowNext?,
-    now: Long,
-    sectionId: String? = null,
-): List<SportsGuideEvent> = channels.flatMap { channel ->
-    val slice = guide(channel.id) ?: return@flatMap emptyList()
-    listOfNotNull(slice.now?.takeIf { it.isLive(now) }, slice.next?.takeIf { it.startUtcMillis > now })
-        .filter { it.title.isNotBlank() }
-        .map { programme ->
-            SportsGuideEvent(
-                id = "${channel.id}@${programme.startUtcMillis}",
-                title = programme.title,
-                sport = GuideSport.OTHER,
-                programme = programme,
-                channels = listOf(channel.source),
-                artwork = programme.artworkUrl?.takeIf { it.isNotBlank() },
-                competition = channel.name,
-                lookupSection = sectionId,
-            )
-        }
-}
-
-/** "Now" then "Next" rows: both at 40 cards (full), "Now" only at 20 (balanced), none (lite). */
-internal fun liveNowSectionRows(
-    events: List<SportsGuideEvent>, now: Long, nowTitle: String, nextTitle: String,
-    tier: com.arflix.tv.util.PerformanceTier = com.arflix.tv.util.PerformanceMode.tier,
-): List<SportsGuideRow> {
-    if (tier.liveNowRows == 0) return emptyList()
-    val (live, later) = events.partition { it.programme.isLive(now) }
-    val nowRow = live.take(tier.liveNowCardsPerRow).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-now", nowTitle, it) }
-    if (tier.liveNowRows == 1) return listOfNotNull(nowRow)
-    return listOfNotNull(
-        nowRow,
-        later.filter { it.programme.startUtcMillis > now }.sortedBy { it.programme.startUtcMillis }
-            .take(tier.liveNowCardsPerRow).takeIf { it.isNotEmpty() }?.let { SportsGuideRow("live-next", nextTitle, it) },
-    )
-}
 
 /** Inserts the live sections after Favorites/Recents and before All Channels. */
 internal fun LiveCategoryTree.withLiveNowSections(categories: List<LiveCategory>): LiveCategoryTree {

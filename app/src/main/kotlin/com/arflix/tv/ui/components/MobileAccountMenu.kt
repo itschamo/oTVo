@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,14 +52,10 @@ import com.arflix.tv.data.model.Profile
 import kotlinx.coroutines.launch
 
 /** Destinations that left the phone tab bar and now live behind the profile avatar. */
-internal enum class MobileAccountAction { SWITCH_PROFILE, NEWS, SETTINGS }
+internal enum class MobileAccountAction { SWITCH_PROFILE, SETTINGS }
 
-/** News stays out of the menu when the profile hid it or is a kids profile, like its old tab. */
 internal fun mobileAccountActions(hiddenSections: Collection<String>, isKids: Boolean): List<MobileAccountAction> =
-    MobileAccountAction.entries.filter {
-        it != MobileAccountAction.NEWS ||
-            com.arflix.tv.util.isNavigationSectionVisible("news", hiddenSections, isKids)
-    }
+    MobileAccountAction.entries
 
 /**
  * Round profile avatar for phone headers. A tap opens a sheet with Switch profile, News and
@@ -176,9 +171,6 @@ private fun MobileAccountSheet(
                         MobileAccountAction.SWITCH_PROFILE -> AccountRow(
                             Icons.Filled.People, stringResource(R.string.switch_profile),
                         ) { closeThen(onSwitchProfile) }
-                        MobileAccountAction.NEWS -> AccountRow(
-                            Icons.Filled.Newspaper, stringResource(R.string.nav_news),
-                        ) { closeThen { NewsNavigation.open() } }
                         MobileAccountAction.SETTINGS -> AccountRow(
                             Icons.Filled.Settings, stringResource(R.string.settings),
                         ) { closeThen(onOpenSettings) }

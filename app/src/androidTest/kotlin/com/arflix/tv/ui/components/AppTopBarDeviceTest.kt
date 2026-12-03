@@ -23,7 +23,7 @@ class AppTopBarDeviceTest {
     @get:Rule val compose = createComposeRule()
 
     private val profile = Profile(id = "topbar-test", name = "A long test profile name", avatarColor = 0xFF367B72)
-    private val tags = SidebarItem.entries.map { "topbar-item-${it.name}" }
+    private val tags = visibleNavigationItems().map { "topbar-item-${it.name}" }
 
     @Test fun navigationBoundsStayTheSameOnEveryPage() {
         val page = mutableStateOf(SidebarItem.HOME)
@@ -31,7 +31,8 @@ class AppTopBarDeviceTest {
         compose.setContent {
             ArvioTvTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    AppTopBar(page.value, false, 0, profile = profile.takeIf { showProfile.value })
+                    // Focused (nothing highlighted): outside Home the side navigation only shows with focus.
+                    AppTopBar(page.value, true, -1, profile = profile.takeIf { showProfile.value })
                 }
             }
         }
@@ -42,7 +43,6 @@ class AppTopBarDeviceTest {
             for (destination in SidebarItem.entries) {
                 compose.runOnIdle { page.value = destination }
                 compose.waitForIdle()
-                compose.onNodeWithTag("app-topbar").assertHeightIsEqualTo(AppTopBarContentTopInset)
                 assertEquals("Navigation moved on $destination (profile=$withProfile)", expected,
                     tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot })
             }

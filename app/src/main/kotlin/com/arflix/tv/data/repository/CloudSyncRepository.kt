@@ -359,7 +359,6 @@ class CloudSyncRepository @Inject constructor(
         val trailerDelaySeconds: Int = 1,
         val trailerInCards: Boolean = true,
         // Null from older clients: keep the local preference.
-        val netflixHomeStyle: Boolean? = null,
         val watchlistOnHome: Boolean? = null,
         val hiddenNavigationSections: List<String>? = null,
         val clockFormat: String = "24h",
@@ -412,8 +411,6 @@ class CloudSyncRepository @Inject constructor(
         profileManager.profileBooleanKeyFor(profileId, "trailer_sound_enabled")
     private fun trailerInCardsKeyFor(profileId: String) =
         profileManager.profileBooleanKeyFor(profileId, "trailer_in_cards")
-    private fun netflixHomeStyleKeyFor(profileId: String) =
-        profileManager.profileBooleanKeyFor(profileId, com.arflix.tv.ui.screens.home.NETFLIX_HOME_STYLE_KEY)
     private fun watchlistOnHomeKeyFor(profileId: String) =
         profileManager.profileBooleanKeyFor(profileId, com.arflix.tv.util.WATCHLIST_ON_HOME)
     private fun trailerDelayKeyFor(profileId: String) =
@@ -770,7 +767,6 @@ class CloudSyncRepository @Inject constructor(
                         trailerSoundEnabled = prefs[trailerSoundEnabledKeyFor(profile.id)] ?: false,
                         trailerDelaySeconds = prefs[trailerDelayKeyFor(profile.id)]?.toIntOrNull() ?: 1,
                         trailerInCards = prefs[trailerInCardsKeyFor(profile.id)] ?: true,
-                        netflixHomeStyle = prefs[netflixHomeStyleKeyFor(profile.id)] ?: true,
                         watchlistOnHome = prefs[watchlistOnHomeKeyFor(profile.id)] ?: false,
                         hiddenNavigationSections = com.arflix.tv.util.navigationSectionsForCloud(prefs, profile.id),
                         clockFormat = prefs[clockFormatKeyFor(profile.id)] ?: "24h",
@@ -1766,8 +1762,7 @@ class CloudSyncRepository @Inject constructor(
                         }
 
                         restoreHomePresentation(
-                            prefs, profileId, state.homePresentationVersion,
-                            state.trailerAutoPlay, state.netflixHomeStyle
+                            prefs, profileId, state.homePresentationVersion, state.trailerAutoPlay
                         )
                         prefs[trailerSoundEnabledKeyFor(profileId)] = state.trailerSoundEnabled
                         prefs[trailerDelayKeyFor(profileId)] = state.trailerDelaySeconds.toString()

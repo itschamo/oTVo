@@ -121,8 +121,12 @@ class PartnerIptvDeliveryTest {
     @Test fun `template preferences are typed and invalid values reject revision`() {
         val body = payload()
         val settings = body.getAsJsonObject("config").getAsJsonObject("settings")
+        settings.addProperty("watchlistOnHome", false)
+        // A retired setting from an older server is ignored instead of rejecting the revision.
         settings.addProperty("netflixHomeStyle", false)
-        assertEquals(false, PartnerIptvDelivery.parse(body, now)!!.settings["netflix_home_style"])
+        val parsed = PartnerIptvDelivery.parse(body, now)!!.settings
+        assertEquals(false, parsed["watchlist_on_home"])
+        assertFalse(parsed.containsKey("netflix_home_style"))
         settings.addProperty("clockFormat", "wrong")
         assertThrows(IllegalArgumentException::class.java) { PartnerIptvDelivery.parse(body, now) }
     }

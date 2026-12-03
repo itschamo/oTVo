@@ -27,6 +27,18 @@ class LiveNowSectionsTest {
     }
 
     @Test
+    fun talkShowsGoToEntertainment() {
+        assertThat(classifyLiveNowProgramme("Quotidien", null, "Talk-show")).isEqualTo(LiveNowSection.Entertainment)
+        assertThat(classifyLiveNowProgramme("C ce soir", null, "Débat")).isEqualTo(LiveNowSection.Entertainment)
+        assertThat(classifyLiveNowProgramme("The Tonight Show", null, null)).isEqualTo(LiveNowSection.Entertainment)
+        assertThat(classifyLiveNowProgramme("Le grand direct", "Émission de plateau avec des invités.", null))
+            .isEqualTo(LiveNowSection.Entertainment)
+        // A plain "talk" in a news summary is not a talk show.
+        assertThat(classifyLiveNowProgramme("Le 20h", "Leaders talk about the budget.", "Journal"))
+            .isEqualTo(LiveNowSection.News)
+    }
+
+    @Test
     fun englishGenresAreRecognised() {
         assertThat(classifyLiveNowProgramme("Heat", null, "Movie / Drama")).isEqualTo(LiveNowSection.Cinema)
         assertThat(classifyLiveNowProgramme("Bluey", null, "Children")).isEqualTo(LiveNowSection.Anime)
@@ -203,20 +215,6 @@ class LiveNowSectionsTest {
         // A selected section stays visible while it is momentarily empty.
         val selected = liveNowCategories(emptyMap(), emptySet(), selectedId = "live:news")
         assertThat(selected.map { it.id }).containsExactly("live:news")
-    }
-
-    @Test
-    fun sectionCardsSplitNowAndNext() {
-        val channel = com.arflix.tv.data.model.IptvChannel("1", "TF1 FHD", "http://x", "FR").enrich(1)
-        val guide = com.arflix.tv.data.model.IptvNowNext(
-            now = programme("Film du soir", null, -10, 50),
-            next = programme("Journal", null, 50, 80),
-        )
-        val events = liveNowSectionEvents(listOf(channel), { id -> guide.takeIf { id == "1" } }, now)
-        val rows = liveNowSectionRows(events, now, "Now", "Next")
-        assertThat(rows.map { it.id }).containsExactly("live-now", "live-next").inOrder()
-        assertThat(rows.first().events.single().title).isEqualTo("Film du soir")
-        assertThat(rows.first().events.single().competition).isEqualTo("TF1 FHD")
     }
 
     private fun programme(title: String, category: String?, startMin: Long, endMin: Long) = IptvProgram(

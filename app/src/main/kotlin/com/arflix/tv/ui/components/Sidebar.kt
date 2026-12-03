@@ -26,9 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material.icons.outlined.Newspaper
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.SportsSoccer
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,9 +63,12 @@ import com.arflix.tv.ui.theme.TextSecondary
 enum class SidebarItem(val icon: ImageVector, @StringRes val labelRes: Int) {
     SEARCH(Icons.Outlined.Search, R.string.search),
     HOME(Icons.Outlined.Home, R.string.home),
-    WATCHLIST(Icons.Outlined.Bookmark, R.string.nav_library),
     TV(Icons.Outlined.LiveTv, R.string.tv_shows),
-    NEWS(Icons.Outlined.Newspaper, R.string.nav_news),
+    MOVIES(Icons.Outlined.Movie, R.string.nav_movies),
+    SERIES(Icons.Outlined.VideoLibrary, R.string.nav_series),
+    SPORTS(Icons.Outlined.SportsSoccer, R.string.nav_sports),
+    // Kept for the Library screen's own code, but no longer in the side navigation.
+    WATCHLIST(Icons.Outlined.Bookmark, R.string.nav_library),
     SETTINGS(Icons.Outlined.Settings, R.string.settings)
 }
 

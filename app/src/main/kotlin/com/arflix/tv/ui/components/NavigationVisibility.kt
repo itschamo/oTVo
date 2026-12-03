@@ -17,11 +17,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 /**
- * Opens the News tab from any screen's top bar. Set by the navigation host, so the screens'
- * key handlers need no extra callback parameter for a tab that may not even be shown.
+ * The side navigation's links beyond the screens' own callbacks. [open] is set by the
+ * navigation host; Search and Live TV consume the pending tab they were opened for.
  */
-object NewsNavigation {
-    var open: () -> Unit = {}
+object SideNavigation {
+    var open: (SidebarItem) -> Unit = {}
+    var pendingDiscoverType by mutableStateOf<com.arflix.tv.ui.screens.search.DiscoverType?>(null)
+    var pendingSports by mutableStateOf(false)
+    /** The side navigation shown with focus; MainActivity turns Up/Down into moves along it. */
+    @Volatile var focusOwner: Any? = null
 }
 
 /** Shared with the plain D-pad index helpers, like [KidsNavigation]. */
@@ -48,11 +52,15 @@ fun SidebarItem.navigationSection(): String = when (this) {
     SidebarItem.HOME -> "home"
     SidebarItem.WATCHLIST -> "watchlist"
     SidebarItem.TV -> "tv"
-    SidebarItem.NEWS -> "news"
+    SidebarItem.MOVIES -> "movies"
+    SidebarItem.SERIES -> "series"
+    // Part of Live TV: hidden wherever Live TV is.
+    SidebarItem.SPORTS -> "tv"
     SidebarItem.SETTINGS -> "settings"
 }
 
 fun visibleNavigationItems(): List<SidebarItem> = SidebarItem.entries.filter {
+    it != SidebarItem.WATCHLIST &&
     isNavigationSectionVisible(it.navigationSection(), NavigationVisibility.hiddenSections, KidsNavigation.hideLiveTv)
 }
 

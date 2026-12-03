@@ -2202,6 +2202,30 @@ class MediaRepository @Inject constructor(
         resolveVodSeeds(seeds)
     }
 
+    /** The IPTV provider's own film or series categories (id to label), in the provider's order. */
+    suspend fun iptvVodCategories(mediaType: MediaType): List<Pair<String, String>> = try {
+        if (mediaType == MediaType.TV) iptvRepository?.getSeriesCategories().orEmpty().map { it.categoryId to it.categoryName }
+        else iptvRepository?.getVodCategories().orEmpty().map { it.categoryId to it.categoryName }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Titles of one provider category, in the provider's order (categories panel). */
+    suspend fun loadIptvCategoryRow(mediaType: MediaType, categoryId: String, limit: Int): List<MediaItem> {
+        val seeds = try {
+            iptvRepository?.getDelegatedVodCatalogSeeds(
+                mediaType = mediaType, categoryId = categoryId, keepProviderOrder = true, limit = limit
+            ).orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return resolveVodSeeds(seeds.take(limit))
+    }
+
     /**
      * Global search: provider VOD titles of [mediaType] containing [query], in the provider's
      * order. A title TMDB knows opens its details page; one it does not know is kept with the

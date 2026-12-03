@@ -25,11 +25,15 @@ class NavigationVisibilityTest {
     }
 
     @Test fun defaultsKeepEveryTabAndMalformedValuesCannotHideEssentialTabs() {
-        assertEquals(SidebarItem.entries, visibleNavigationItems())
+        assertEquals(
+            listOf(SidebarItem.SEARCH, SidebarItem.HOME, SidebarItem.TV, SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS, SidebarItem.SETTINGS),
+            visibleNavigationItems()
+        )
         for (json in listOf(null, "broken", "{}", "null", "42")) assertTrue(readHiddenNavigationSections(json).isEmpty())
         assertEquals(setOf("search", "tv"), readHiddenNavigationSections("""["tv","home",null,42,"search","settings","tv"]"""))
-        NavigationVisibility.hiddenSections = setOf("home", "settings", "search", "watchlist", "tv", "news")
-        assertEquals(listOf(SidebarItem.HOME, SidebarItem.SETTINGS), visibleNavigationItems())
+        NavigationVisibility.hiddenSections = setOf("home", "settings", "search", "watchlist", "tv")
+        // Sports belongs to Live TV and hides with it; Movies and Series cannot be hidden.
+        assertEquals(listOf(SidebarItem.HOME, SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SETTINGS), visibleNavigationItems())
     }
 
     @Test fun everyVisibilityCombinationHasAContiguousFocusMapAndReachableSettings() {
@@ -50,9 +54,7 @@ class NavigationVisibilityTest {
         KidsNavigation.hideLiveTv = true
         assertFalse(visibleNavigationItems().contains(SidebarItem.TV))
         assertTrue(visibleNavigationItems().contains(SidebarItem.SEARCH))
-        assertFalse(visibleNavigationItems().contains(SidebarItem.NEWS))
         assertFalse(tvGeneralRowsForSection("appearance").contains(58))
-        assertTrue(tvGeneralRowsForSection("news").isEmpty())
     }
 
     @Test fun changingVisibilityKeepsFocusOnTheSameItemInsteadOfTheOldPosition() {
@@ -69,10 +71,8 @@ class NavigationVisibilityTest {
         val appearance = tvGeneralRowsForSection("appearance")
         // Row 59 was appended after the existing appearance slots.
         assertEquals(listOf(56, 57, 58, 59), appearance.takeLast(4))
-        // The News switch opens its own section, followed by the topics and sources pickers.
-        assertEquals(listOf(61, 62, 63), tvGeneralRowsForSection("news"))
-        assertEquals(listOf("search", "watchlist", "tv", "news"), listOf(56, 57, 58, 61).map(::navigationSectionForRow))
-        val all = listOf("language", "subtitles", "ai_subtitles", "playback", "appearance", "news", "profiles", "network")
+        assertEquals(listOf("search", "watchlist", "tv"), listOf(56, 57, 58).map(::navigationSectionForRow))
+        val all = listOf("language", "subtitles", "ai_subtitles", "playback", "appearance", "profiles", "network")
             .flatMap(::tvGeneralRowsForSection)
         assertEquals(all.size, all.distinct().size)
     }

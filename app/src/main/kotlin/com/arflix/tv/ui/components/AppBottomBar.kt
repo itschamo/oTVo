@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.Newspaper
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
@@ -199,7 +198,6 @@ internal fun shouldShowBottomBar(
         route == Screen.Search.route -> true
         route == Screen.Watchlist.route -> true
         route == "tv" -> true
-        route == Screen.News.route -> true
         route == Screen.Music.route -> true
         route == "settings" -> true
         else -> false

@@ -172,10 +172,28 @@ private object IptvIdSentinels {
 }
 
 private const val LargeIptvListChannelCount = 10_000
+// The Sports scan window slides; a general channel's sport just past it shows within the hour.
+private const val SPORTS_CHANNEL_CACHE_MS = 60L * 60_000L
+// A parsed XMLTV feed is not downloaded and parsed again before this (forced reloads excepted).
+private const val XMLTV_FEED_TTL_MS = 3L * 60L * 60_000L
 private const val LargeListMemoryChannelLimit = 240
 private const val LargeListMemoryGuideLimit = 512
 private const val LargeListMemoryFavoriteGuideLimit = 256
 internal const val IPTV_GROUP_ORDER_SCHEMA = 3
+private val VodPathRegex = Regex("/(movie|movies|series|vod)/", RegexOption.IGNORE_CASE)
+private val VodFileRegex = Regex("\\.(mkv|mp4|avi|mov|wmv|m4v|divx)$", RegexOption.IGNORE_CASE)
+private val VodTypeValues = setOf("movie", "movies", "series", "vod", "episode")
+
+/**
+ * A playlist entry that is a film, series or episode rather than a live channel. Xtream
+ * `get.php?type=m3u_plus` lists all VOD (/movie/, /series/) after the live streams; it must
+ * never reach the TV channel list or guide index (VOD is served by the Xtream catalogs).
+ */
+internal fun isVodPlaylistEntry(streamUrl: String, tvgType: String?): Boolean {
+    if (tvgType?.trim()?.lowercase(Locale.ROOT) in VodTypeValues) return true
+    val path = streamUrl.substringBefore('?').substringBefore('#')
+    return VodPathRegex.containsMatchIn(path) || VodFileRegex.containsMatchIn(path)
+}
 internal const val MAX_IPTV_PLAYLISTS = 10
 
 internal fun normalizeIptvSortOrder(value: String?): String = when (value?.trim()?.lowercase()) {
@@ -467,7 +485,10 @@ class IptvRepository @Inject constructor(
     private val xtreamSeriesEpisodeCacheMutex = Mutex()
     private val xtreamSeriesEpisodeInFlightMutex = Mutex()
     private val epgIndex by lazy { IptvEpgIndex(context) }
-    private val channelStore by lazy { IptvChannelStore(context) }
+    private val channelStore by lazy {
+        IptvChannelStore.purgeVodStoreOnce(context)
+        IptvChannelStore(context)
+    }
     private val maxSeriesEpisodeCacheEntries = 8
 
     @Volatile
@@ -766,8 +787,18 @@ class IptvRepository @Inject constructor(
         getEpgHttpCachePrefs().edit().apply {
             if (etag != null) putString("${url}_etag", etag) else remove("${url}_etag")
             if (lastModified != null) putString("${url}_last_modified", lastModified) else remove("${url}_last_modified")
+            putLong("${url}_parsed_at", System.currentTimeMillis())
+            putString("${url}_parsed_key", currentEpgIndexKey)
             apply()
         }
+    }
+
+    /** True when [url] was parsed into the current guide index less than [XMLTV_FEED_TTL_MS] ago. */
+    private fun isEpgFeedFresh(url: String, indexed: Boolean): Boolean {
+        val prefs = getEpgHttpCachePrefs()
+        val age = System.currentTimeMillis() - prefs.getLong("${url}_parsed_at", 0L)
+        return age in 0 until XMLTV_FEED_TTL_MS &&
+            (!indexed || prefs.getString("${url}_parsed_key", null) == currentEpgIndexKey)
     }
 
     @Volatile
@@ -3077,6 +3108,64 @@ class IptvRepository @Inject constructor(
         }
     }
 
+    /** Live TV "Tri automatique" (auto groups instead of the provider's). Local to this device and profile. */
+    fun observeAutoSort(): Flow<Boolean> =
+        profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
+            prefs[autoSortKey()] == "1"
+        }
+
+    suspend fun setAutoSort(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            if (enabled) prefs[autoSortKey()] = "1" else prefs.remove(autoSortKey())
+        }
+    }
+
+    @Volatile private var iptvOrgMemo: Triple<String, Long, Map<String, String>>? = null
+
+    private fun iptvOrgCacheFile(countries: Set<String>): java.io.File =
+        java.io.File(context.filesDir, "iptv_org_" + countries.sorted().joinToString("_").lowercase() + ".json")
+
+    /** iptv-org categories of [countries] from the disk cache only (never the network); empty if none yet. */
+    fun cachedIptvOrgCategories(countries: Set<String>): Map<String, String> {
+        val file = iptvOrgCacheFile(countries)
+        if (!file.exists()) return emptyMap()
+        iptvOrgMemo?.let { (path, stamp, map) -> if (path == file.path && stamp == file.lastModified()) return map }
+        val type = object : com.google.gson.reflect.TypeToken<Map<String, String>>() {}.type
+        val map: Map<String, String> = runCatching { file.reader().use { gson.fromJson<Map<String, String>>(it, type) } }
+            .getOrNull().orEmpty()
+        iptvOrgMemo = Triple(file.path, file.lastModified(), map)
+        return map
+    }
+
+    /**
+     * Refreshes the iptv-org cache once its TTL is over. Never in LITE (heavy download);
+     * offline or failing: false, the old cache stays. True when a new cache was written.
+     */
+    suspend fun refreshIptvOrgCategories(countries: Set<String>): Boolean = withContext(Dispatchers.IO) {
+        if (countries.isEmpty() || com.arflix.tv.util.PerformanceMode.tier(context) == com.arflix.tv.util.PerformanceTier.LITE) {
+            return@withContext false
+        }
+        val file = iptvOrgCacheFile(countries)
+        if (file.exists() && System.currentTimeMillis() - file.lastModified() < IptvOrgCatalog.TTL_MS) return@withContext false
+        val activity = currentCoroutineContext()
+        val request = Request.Builder().url(IptvOrgCatalog.URL)
+            .header("User-Agent", OkHttpProvider.userAgentOr(IPTV_USER_AGENT)).build()
+        val map = runCatching {
+            okHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                response.body?.byteStream()?.let { IptvOrgCatalog.parse(it, countries) { activity.ensureActive() } }
+            }
+        }.onFailure {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            System.err.println("[AutoSort] iptv-org refresh failed: ${it.javaClass.simpleName}")
+        }.getOrNull() ?: return@withContext false
+        val tmp = java.io.File(file.path + ".tmp")
+        runCatching {
+            tmp.writer().use { gson.toJson(map, it) }
+            if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
+        }.isSuccess && file.exists()
+    }
+
     /** Hides or shows individual channels in Live TV. */
     suspend fun setChannelsHidden(channelIds: Collection<String>, hidden: Boolean) {
         val ids = channelIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -3495,7 +3584,7 @@ class IptvRepository @Inject constructor(
                             withTimeoutOrNull(300_000L) {
                                 val jobContext = currentCoroutineContext()
                                 runInterruptible(Dispatchers.IO) {
-                                    fetchAndParseEpg(epgUrl, candidateChannels) { jobContext.ensureActive() }
+                                    fetchAndParseEpg(epgUrl, candidateChannels, allowFreshSkip = !forceEpgReload) { jobContext.ensureActive() }
                                 }
                             }
                                 ?: throw java.util.concurrent.TimeoutException(context.getString(R.string.epg_timeout, epgUrl.take(80)))
@@ -4105,6 +4194,96 @@ class IptvRepository @Inject constructor(
 
     fun indexedGuideChannelCount(): Int = countIndexedGuideChannels()
 
+    /**
+     * free-epg.de fallback for channels with no programme today after the provider's guide
+     * has loaded. Channels with a provider guide are never touched. Runs on a background
+     * thread at low priority, one country feed at a time, within the tier's budget; a feed
+     * is fetched at most once per [FreeEpgFallback.FEED_TTL_MS]. Results go into the guide
+     * index (same cache, same retention) and are returned for the in-memory guide.
+     */
+    suspend fun fillMissingGuideFromFreeEpg(inMemory: List<IptvChannel>): Map<String, IptvNowNext> =
+        withContext(Dispatchers.IO) {
+            val key = currentEpgIndexKey
+            if (key.isBlank()) return@withContext emptyMap()
+            val budget = FreeEpgFallback.budget(com.arflix.tv.util.PerformanceMode.tier(context))
+            val now = System.currentTimeMillis()
+            val dayStart = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val dayEnd = dayStart + 24 * 60 * 60_000L
+            val covered = runCatching { epgIndex.channelIdsInWindow(key, dayStart, dayEnd) }.getOrDefault(emptySet())
+            fun hasGuideToday(id: String): Boolean = id in covered || cachedNowNext[id]?.let { guide ->
+                (listOfNotNull(guide.now, guide.next, guide.later) + guide.upcoming + guide.recent)
+                    .any { it.endUtcMillis > dayStart && it.startUtcMillis < dayEnd }
+            } == true
+
+            // Missing channels grouped by clean name (variants share one guide), per country.
+            val wantedByCountry = HashMap<String, HashMap<String, MutableList<String>>>()
+            var missing = 0
+            fun consider(id: String, name: String, group: String) {
+                if (missing >= budget.maxChannels || hasGuideToday(id)) return
+                val country = FreeEpgFallback.countryOf(name, group) ?: return
+                val clean = FreeEpgFallback.normalize(name).takeIf { it.length >= 2 } ?: return
+                wantedByCountry.getOrPut(country) { HashMap() }.getOrPut(clean) { ArrayList(2) }.add(id)
+                missing++
+            }
+            runCatching { channelStore.visitLabels(key, null) { id, name, group -> consider(id, name, group) } }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            if (missing == 0) inMemory.forEach { consider(it.id, it.name, it.group) }
+            if (wantedByCountry.isEmpty()) return@withContext emptyMap()
+
+            val prefs = context.getSharedPreferences("free_epg_fallback", Context.MODE_PRIVATE)
+            val countries = wantedByCountry.entries.sortedByDescending { it.value.size }
+                .map { it.key }
+                .filter { now - prefs.getLong("fetched_$it", 0L) >= FreeEpgFallback.FEED_TTL_MS }
+                .take(budget.maxCountries)
+            val activity = currentCoroutineContext()
+            val filled = HashMap<String, IptvNowNext>()
+            val threadId = android.os.Process.myTid()
+            val priority = android.os.Process.getThreadPriority(threadId)
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                for (country in countries) {
+                    activity.ensureActive()
+                    val matcher = FreeEpgFallback.Matcher(wantedByCountry.getValue(country))
+                    val request = Request.Builder().url("${FreeEpgFallback.BASE_URL}$country.xml.gz")
+                        .header("User-Agent", OkHttpProvider.userAgentOr(IPTV_USER_AGENT)).build()
+                    val programmes = runCatching {
+                        okHttpClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) return@use emptyMap<String, List<IptvProgram>>()
+                            val body = response.body ?: return@use emptyMap<String, List<IptvProgram>>()
+                            FreeEpgFallback.open(body.byteStream()).use { input ->
+                                FreeEpgFallback.parse(
+                                    input, matcher, windowStart = dayStart, windowEnd = now + budget.horizonMs,
+                                    maxProgrammesPerChannel = budget.maxProgrammesPerChannel,
+                                    checkActive = { activity.ensureActive() },
+                                    unknownTitle = context.getString(R.string.program_unknown),
+                                )
+                            }
+                        }
+                    }.onFailure {
+                        if (it is kotlinx.coroutines.CancellationException) throw it
+                        System.err.println("[EPG-FreeEpg] $country failed: ${it.javaClass.simpleName}")
+                    }.getOrNull() ?: continue
+                    // Also "nothing matched": the feed is not asked again before the TTL.
+                    prefs.edit().putLong("fetched_$country", System.currentTimeMillis()).apply()
+                    if (programmes.isEmpty()) continue
+                    val patch = programmes.mapValues { IptvNowNext(upcoming = it.value) }
+                    runCatching { epgIndex.replaceChannels(key, patch, System.currentTimeMillis()) }
+                        .onFailure { System.err.println("[EPG-FreeEpg] index write failed: ${it.javaClass.simpleName}") }
+                    val derived = runCatching { epgIndex.loadNowNext(key, patch.keys) }.getOrDefault(emptyMap())
+                    derived.forEach { (id, guide) ->
+                        cachedNowNext[id] = mergeCachedGuideSlice(cachedNowNext[id], guide)
+                        filled[id] = guide
+                    }
+                    System.err.println("[EPG-FreeEpg] $country filled ${derived.size} channels")
+                }
+            } finally {
+                android.os.Process.setThreadPriority(priority)
+            }
+            filled
+        }
+
     /** Read complete archive only for the opened channel, not every row on a large playlist. */
     fun indexedCatchupGuide(channelId: String): Map<String, IptvNowNext> {
         val key = currentEpgIndexKey
@@ -4185,6 +4364,9 @@ class IptvRepository @Inject constructor(
     fun pagedPlaylistGroupCounts(): List<Triple<String, String, Int>> =
         runCatching { channelStore.playlistGroupCounts(currentEpgIndexKey) }.getOrDefault(emptyList())
 
+    fun visitStoredChannelLabelsWithEpgId(playlistId: String?, visitor: (String, String, String, String?) -> Unit) =
+        channelStore.visitLabelsWithEpgId(currentEpgIndexKey, playlistId, visitor)
+
     fun visitStoredChannelLabels(playlistId: String?, visitor: (String, String, String) -> Unit) =
         channelStore.visitLabels(currentEpgIndexKey, playlistId, visitor)
 
@@ -4194,6 +4376,27 @@ class IptvRepository @Inject constructor(
     fun visitCachedGuideWindow(channelIds: Set<String>, startMs: Long, endMs: Long,
         visitor: (String, IptvProgram) -> Unit) =
         epgIndex.visitWindow(currentEpgIndexKey, channelIds, startMs, endMs, visitor)
+
+    private class SportsChannelCache(val indexKey: String, val scope: String, val version: Long, val builtAt: Long, val ids: Set<String>)
+    @Volatile private var sportsChannelCache: SportsChannelCache? = null
+
+    /**
+     * Channels that carried sport in the last full Sports scan of this guide index and [scope]
+     * (provider and excluded groups), or null when
+     * the index was written since (sync, backfill, free-epg) or the set is over [SPORTS_CHANNEL_CACHE_MS] old.
+     */
+    fun cachedSportsChannelIds(scope: String, nowMs: Long = System.currentTimeMillis()): Set<String>? =
+        sportsChannelCache?.takeIf {
+            it.indexKey == currentEpgIndexKey && it.scope == scope && it.version == epgIndex.writeVersion &&
+                nowMs - it.builtAt < SPORTS_CHANNEL_CACHE_MS
+        }?.ids
+
+    /** [version] is [sportsGuideVersion] read before the scan, so a write during it invalidates the set. */
+    fun cacheSportsChannelIds(scope: String, version: Long, ids: Set<String>) {
+        sportsChannelCache = SportsChannelCache(currentEpgIndexKey, scope, version, System.currentTimeMillis(), ids)
+    }
+
+    val sportsGuideVersion: Long get() = epgIndex.writeVersion
 
     fun pagedChannelsByIds(ids: Collection<String>): List<IptvChannel> =
         runCatching { channelStore.getByIds(currentEpgIndexKey, ids) }.getOrDefault(emptyList())
@@ -5112,6 +5315,7 @@ class IptvRepository @Inject constructor(
         profileManager.profileStringKeyFor(profileId, "iptv_hidden_groups")
     private fun hiddenLiveNowSectionsKey(): Preferences.Key<String> =
         profileManager.profileStringKey("iptv_hidden_live_now_sections")
+    private fun autoSortKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_auto_sort")
     private fun hiddenChannelsKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_hidden_channels")
     private fun hiddenChannelsKeyFor(profileId: String): Preferences.Key<String> =
         profileManager.profileStringKeyFor(profileId, "iptv_hidden_channels")
@@ -5551,7 +5755,8 @@ class IptvRepository @Inject constructor(
     if (playlist.importLiveTv == false) {
             return emptyList()
     }
-    resolveXtreamCredentials(playlist)?.let { creds ->
+    val xtreamCreds = resolveXtreamCredentials(playlist)
+    xtreamCreds?.let { creds ->
         onProgress(IptvLoadProgress(context.getString(R.string.iptv_xtream_detected), 6))
         val apiResult = runCatching {
             withTimeoutOrNull(60_000L) {
@@ -5575,7 +5780,13 @@ class IptvRepository @Inject constructor(
             System.err.println("IptvRepository: Xtream catalog unavailable; falling back to M3U: ${error.message}")
         }
     }
-    return fetchAndParseM3uWithRetries(playlist.m3uUrl, onProgress, playlist.epgEnabled != false)
+    val m3uChannels = fetchAndParseM3uWithRetries(playlist.m3uUrl, onProgress, playlist.epgEnabled != false)
+    if (xtreamCreds == null) return m3uChannels
+    // Same identity as the API path ("xtream:<id>"): the guide index, favourites and recents are
+    // keyed by it, so an API timeout must not turn every channel into an unmatched "m3u:" id.
+    return m3uChannels.map { channel ->
+        resolveXtreamStreamId(channel)?.let { id -> channel.copy(id = "xtream:$id", xtreamStreamId = id) } ?: channel
+    }.distinctBy { it.id }
 }
 
     private suspend fun fetchAndParseM3uWithRetries(
@@ -9432,11 +9643,19 @@ class IptvRepository @Inject constructor(
         channels: List<IptvChannel>,
         // The channels the caller actually needs; a wider [channels] set is parsed as a bonus.
         notModifiedCheckChannels: List<IptvChannel> = channels,
+        // False for forced reloads: always download, even inside the feed TTL.
+        allowFreshSkip: Boolean = true,
         checkActive: () -> Unit = {},
     ): Map<String, IptvNowNext> {
         checkActive()
         // A 304 is only useful when this exact request can be served from cache.
         val hasDbEntries = notModifiedCheckChannels.all { hasProgramData(cachedNowNext[it.id]) }
+        // Large lists stream into the index, so their cache is the index itself, not cachedNowNext.
+        val indexed = channels.size > LargeIptvListChannelCount && currentEpgIndexKey.isNotBlank()
+        if (allowFreshSkip && (hasDbEntries || indexed) && isEpgFeedFresh(url, indexed)) {
+            // Callers treat this like a 304 and load the existing guide index.
+            throw EpgNotModifiedException()
+        }
 
         fun epgRequest(targetUrl: String, userAgent: String, forceFull: Boolean = false): Request {
             val builder = Request.Builder()
@@ -10743,6 +10962,11 @@ class IptvRepository @Inject constructor(
                 val attributes = parseM3uAttributes(metadata)
 
                 val streamUrl = normalizeIptvStreamUrl(line)
+                if (isVodPlaylistEntry(streamUrl, attributes["tvg-type"] ?: attributes["type"])) {
+                    pendingHeaders.clear()
+                    pendingDrmProps.clear()
+                    continue
+                }
                 val epgId = attributes["tvg-id"]
                 val id = buildChannelId(streamUrl, epgId)
                 if (!seenChannelIds.add(id)) {
@@ -12568,7 +12792,8 @@ class IptvRepository @Inject constructor(
                 channel.copy(streamUrl = streamUrl, logo = logo)
             }
         }
-        return if (changed) sanitized else channels
+        // Caches written before the VOD filter still hold films/series.
+        return (if (changed) sanitized else channels).filterNot { isVodPlaylistEntry(it.streamUrl, null) }
     }
 
     private fun cacheJsonReader(file: File): JsonReader {
@@ -12884,6 +13109,8 @@ class IptvRepository @Inject constructor(
     suspend fun getDelegatedVodCatalogSeeds(
         mediaType: MediaType? = null,
         categoryFilter: String? = null,
+        // Exactly this provider category id (Films/Series categories panel); wins over categoryFilter.
+        categoryId: String? = null,
         allowNetwork: Boolean = true,
         // Home rows: keep the provider's own order and stop early instead of mapping the whole catalog.
         keepProviderOrder: Boolean = false,
@@ -12891,10 +13118,13 @@ class IptvRepository @Inject constructor(
         // Release years to keep; titles with no known year are dropped when set.
         years: IntRange? = null,
         // Global search: keep titles containing this text (normalized like VOD matching).
-        titleQuery: String? = null
+        titleQuery: String? = null,
+        // Keep every provider version of a title (e.g. its 4K and FHD entries) instead of one.
+        keepVersions: Boolean = false
     ): List<VodCatalogSeed> = withContext(Dispatchers.IO) {
         val config = observeConfig().first()
-        val filterNorm = categoryFilter?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
+        val exactCategoryId = categoryId?.trim()?.takeIf { it.isNotBlank() }
+        val filterNorm = (exactCategoryId ?: categoryFilter)?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
         val titleNorm = titleQuery?.let(::normalizeLookupText)?.takeIf { it.isNotBlank() }
         val results = mutableListOf<VodCatalogSeed>()
 
@@ -12907,8 +13137,8 @@ class IptvRepository @Inject constructor(
                 val matchingCategoryIds = if (filterNorm != null) {
                     loadXtreamVodCategoriesInternal(creds, allowNetwork = allowNetwork)
                         .filter { cat ->
-                            cat.categoryId?.trim()?.lowercase(Locale.US) == filterNorm ||
-                                cat.categoryName?.trim()?.lowercase(Locale.US)?.contains(filterNorm) == true
+                            cat.categoryId?.trim()?.lowercase(Locale.US) == filterNorm || (exactCategoryId == null &&
+                                cat.categoryName?.trim()?.lowercase(Locale.US)?.contains(filterNorm) == true)
                         }
                         .mapNotNull { it.categoryId?.trim() }
                         .toSet()
@@ -12954,8 +13184,8 @@ class IptvRepository @Inject constructor(
                 val matchingCategoryIds = if (filterNorm != null) {
                     loadXtreamSeriesCategoriesInternal(creds, allowNetwork = allowNetwork)
                         .filter { cat ->
-                            cat.categoryId?.trim()?.lowercase(Locale.US) == filterNorm ||
-                                cat.categoryName?.trim()?.lowercase(Locale.US)?.contains(filterNorm) == true
+                            cat.categoryId?.trim()?.lowercase(Locale.US) == filterNorm || (exactCategoryId == null &&
+                                cat.categoryName?.trim()?.lowercase(Locale.US)?.contains(filterNorm) == true)
                         }
                         .mapNotNull { it.categoryId?.trim() }
                         .toSet()
@@ -12989,7 +13219,9 @@ class IptvRepository @Inject constructor(
             }
         }
 
-        (if (keepProviderOrder) results else results.sortedByDescending { it.addedEpochSec })
+        val ordered = if (keepProviderOrder) results else results.sortedByDescending { it.addedEpochSec }
+        if (keepVersions) return@withContext ordered
+        ordered
             .distinctBy { seed ->
                 when {
                     seed.tmdbId != null -> "${seed.mediaType.name}:tmdb:${seed.tmdbId}"

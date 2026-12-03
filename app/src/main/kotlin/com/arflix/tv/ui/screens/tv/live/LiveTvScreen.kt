@@ -656,6 +656,12 @@ fun LiveTvScreen(
         else hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }.apply { add(LiveNowSection.Sport) }
     }
     var liveNowRows by remember(viewModel) { mutableStateOf(viewModel.cachedLiveNowRows ?: LiveNowRows.Empty) }
+    // "Tri automatique": auto groups replace the provider's in the sidebar; dynamic sections and Sports stay.
+    val autoSortEnabled by remember(viewModel) { viewModel.iptvRepository.observeAutoSort() }
+        .collectAsStateWithLifecycle(initialValue = false)
+    var autoSortRows by remember(viewModel) { mutableStateOf(AutoSortRows.Empty) }
+    // Bumped when the iptv-org cache (auto sort signal 3) was refreshed, to classify again.
+    var autoSortCatalogVersion by remember(viewModel) { mutableIntStateOf(0) }
     var unlockedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
     val restrictedGroupSet = remember(lockedGroupSet, unlockedGroupKeys) {
         lockedGroupSet - unlockedGroupKeys
@@ -1058,7 +1064,7 @@ fun LiveTvScreen(
         }
         visibleEnrichedState.value = EnrichedChannels(all = visibleChannels, tree = tree, index = index)
     }
-    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections) {
+    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections, autoSortEnabled) {
         val tree = visibleEnrichedState.value.tree
         if (selectedCategoryId == "fav" && favSet.isEmpty()) {
             selectedCategoryId = "all"
@@ -1066,6 +1072,8 @@ fun LiveTvScreen(
             // Live sections are not part of the channel tree; only a hidden or unknown one falls back.
             val section = LiveNowSection.fromId(selectedCategoryId)
             if (section == null || section in hiddenLiveNowSections) selectedCategoryId = "all"
+        } else if (isAutoSortCategoryId(selectedCategoryId)) {
+            if (!autoSortEnabled) selectedCategoryId = "all"
         } else if (tree.top.isNotEmpty() && selectedCategoryId != "all" &&
             (tree.byId(selectedCategoryId) == null || tree.hidden.categories.any { it.id == selectedCategoryId })
         ) {
@@ -1167,42 +1175,11 @@ fun LiveTvScreen(
     // Only the selected section's rows matter here; a rescan must not reload other categories.
     val selectedLiveNowRows = if (isLiveNowCategoryId(selectedCategoryId)) {
         liveNowRows.rows[selectedCategoryId].orEmpty()
+    } else if (isAutoSortCategoryId(selectedCategoryId)) {
+        autoSortRows.rows[selectedCategoryId].orEmpty()
     } else null
-    // Card events for the selected smart section, built off the main thread.
-    var liveNowCardEvents by remember { mutableStateOf(emptyList<SportsGuideEvent>()) }
-    LaunchedEffect(selectedLiveNowRows, state.snapshot.nowNext, guideClockMillis / 60_000L) {
-        val channels = selectedLiveNowRows
-        if (channels == null) {
-            liveNowCardEvents = emptyList()
-            return@LaunchedEffect
-        }
-        val memoryGuide = state.snapshot.nowNext
-        val nowMs = System.currentTimeMillis()
-        liveNowCardEvents = withContext(Dispatchers.IO) {
-            // Large playlists keep most of the guide in the on-disk index, not in memory.
-            val missing = channels.mapNotNullTo(HashSet()) { ch -> ch.id.takeIf { memoryGuide[it]?.now == null } }
-            val indexed = HashMap<String, MutableList<com.arflix.tv.data.model.IptvProgram>>()
-            if (missing.isNotEmpty()) runCatching {
-                viewModel.iptvRepository.visitCachedGuideWindow(missing, nowMs, nowMs + 4 * 60 * 60_000L) { id, programme ->
-                    indexed.getOrPut(id) { ArrayList(4) }.add(programme)
-                }
-            }
-            // Looked up per channel: copying the whole in-memory guide map would double it in RAM.
-            val fromIndex = indexed.mapValues { (_, programmes) ->
-                val sorted = programmes.sortedBy { it.startUtcMillis }
-                com.arflix.tv.data.model.IptvNowNext(
-                    now = sorted.firstOrNull { it.isLive(nowMs) },
-                    next = sorted.firstOrNull { it.startUtcMillis > nowMs },
-                )
-            }
-            liveNowSectionEvents(channels, { id -> fromIndex[id] ?: memoryGuide[id] }, nowMs, selectedCategoryId)
-        }
-    }
-    val liveNowNowTitle = stringResource(R.string.now)
-    val liveNowNextTitle = stringResource(R.string.next)
-    val liveNowCardRowBuilder = remember(liveNowNowTitle, liveNowNextTitle) {
-        { events: List<SportsGuideEvent>, now: Long -> liveNowSectionRows(events, now, liveNowNowTitle, liveNowNextTitle) }
-    }
+    // Favourites merge FHD/HD/SD variants into one entry while the auto sort is on.
+    val favoriteAutoSortRows = if (autoSortEnabled && selectedCategoryId == "fav") autoSortRows else null
     LaunchedEffect(
         visibleEnrichedState.value.index,
         visibleEnrichedState.value.tree,
@@ -1222,6 +1199,7 @@ fun LiveTvScreen(
         manualChannelOrder,
         hiddenChannelFilter,
         selectedLiveNowRows,
+        favoriteAutoSortRows,
     ) {
         if (selectedLiveNowRows != null) {
             // Rows come straight from the live scan, already in playlist order.
@@ -1250,7 +1228,10 @@ fun LiveTvScreen(
         if (selectedCategoryId == "fav" || selectedCategoryId == "recent") {
             filteredChannelsCategoryKey = selectedCategoryId
             filteredChannelsScopeKey = categoryScope
-            filteredChannelsState.value = quickGuideRows[selectedCategoryId].orEmpty()
+            filteredChannelsState.value = quickGuideRows[selectedCategoryId].orEmpty().let { rows ->
+                if (favoriteAutoSortRows == null) rows
+                else rows.map(favoriteAutoSortRows::representative).distinctBy { it.id }
+            }
             return@LaunchedEffect
         }
         var result = withContext(Dispatchers.Default) {
@@ -2258,11 +2239,71 @@ fun LiveTvScreen(
             delay(wait)
         }
     }
+    // iptv-org cache refresh: off the auto sort pass, silent when offline, never in LITE (repository).
+    LaunchedEffect(autoSortEnabled) {
+        if (!autoSortEnabled) return@LaunchedEffect
+        val countries = autoSortIptvOrgCountries(java.util.Locale.getDefault().language)
+        val refreshed = runCatching { viewModel.iptvRepository.refreshIptvOrgCategories(countries) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrDefault(false)
+        if (refreshed) autoSortCatalogVersion++
+    }
+    // Auto sort: one pass over the store when it is turned on or the channel scope changes.
+    LaunchedEffect(
+        autoSortEnabled,
+        autoSortCatalogVersion,
+        liveNowScopeKey,
+        hiddenGroupSet,
+        restrictedGroupSet,
+        hiddenChannelFilter,
+        state.snapshot.loadedAt,
+        allDisplayChannels.isEmpty(),
+    ) {
+        if (!autoSortEnabled) {
+            autoSortRows = AutoSortRows.Empty
+            return@LaunchedEffect
+        }
+        if (state.snapshot.loadedAt.toEpochMilli() <= 0L) return@LaunchedEffect
+        delay(LiveNowSettleMs)
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        val loaded = try {
+            withContext(Dispatchers.IO) {
+                loadAutoSortRows(
+                    repository = viewModel.iptvRepository,
+                    scopeKey = liveNowScopeKey,
+                    providerId = selectedProviderId,
+                    inMemory = latestLiveNowChannels,
+                    inMemoryMatches = latestLiveNowProviderMatcher,
+                    excludedGroups = hiddenGroupSet + restrictedGroupSet,
+                    hiddenGroups = hiddenGroupSet,
+                    restrictedGroups = restrictedGroupSet,
+                    hiddenChannels = hiddenChannelFilter,
+                    language = java.util.Locale.getDefault().language,
+                    guide = state.snapshot.nowNext,
+                    nowMs = System.currentTimeMillis(),
+                )
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            System.err.println("[AutoSort] failed: ${error.javaClass.simpleName}")
+            null
+        }
+        if (loaded == null) return@LaunchedEffect
+        autoSortRows = loaded
+        System.err.println(
+            "[AutoSort] groups=${loaded.rows.mapValues { it.value.size }} merged=${loaded.variants.size} " +
+                "elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms"
+        )
+    }
     val sportsSidebarTree = remember(
         visibleEnrichedState.value.tree, quickGuideRows, liveNowRows, hiddenLiveNowSections, selectedCategoryId,
+        autoSortEnabled, autoSortRows,
     ) {
-        val tree = visibleEnrichedState.value.tree.withSportsDestination()
+        val tree = visibleEnrichedState.value.tree
+            // No "Sports" row in TV: the dedicated Sports tab opens that guide.
             .withLiveNowSections(liveNowCategories(liveNowRows.rows, hiddenLiveNowSections, selectedCategoryId))
+            .let { if (autoSortEnabled) it.withAutoSortSection(autoSortCategories(autoSortRows.rows)) else it }
         tree.copy(top = tree.top.map { category ->
             quickGuideRows[category.id]?.let { category.copy(count = it.size) } ?: category
         })
@@ -2346,9 +2387,24 @@ fun LiveTvScreen(
                     }
                         .forEach { candidateIds.add(it.id) }
                     candidateIds.addAll(generalIds)
+                    // Read before scanning: a guide write during this pass must invalidate what it caches.
+                    val guideVersion = viewModel.iptvRepository.sportsGuideVersion
+                    val sportsCacheScope = "$targetProviderId|${excluded.hashCode()}"
+                    val sportsChannels = viewModel.iptvRepository.cachedSportsChannelIds(sportsCacheScope, scanNow)
+                    // Same guide index as the last full pass: rescan only its sports channels and
+                    // in-memory guide pages, not every channel of the list.
+                    if (sportsChannels != null) candidateIds.retainAll { it in sportsChannels || it in guide }
+                    val foundSportsIds = HashSet<String>()
+                    fallbacks.forEach { (id, sport) -> if (sport != null) foundSportsIds.add(id) }
                     val events = SportsEventIndex()
                     val programmeResolver = SportsProgrammeResolver()
-                    for (ids in candidateIds.toList().chunked(SportsGuideScanBatchSize)) {
+                    // Smaller batches keep the peak heap low on weak boxes; results are identical.
+                    val batchSize = when (com.arflix.tv.util.PerformanceMode.tier) {
+                        com.arflix.tv.util.PerformanceTier.LITE -> SportsGuideScanBatchSize / 4
+                        com.arflix.tv.util.PerformanceTier.BALANCED -> SportsGuideScanBatchSize / 2
+                        com.arflix.tv.util.PerformanceTier.FULL -> SportsGuideScanBatchSize
+                    }
+                    for (ids in candidateIds.toList().chunked(batchSize)) {
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         val indexedStarts = hashMapOf<String, MutableSet<Long>>()
                         val memoryStarts = ids.mapNotNull { id ->
@@ -2375,6 +2431,8 @@ fun LiveTvScreen(
                                     .add(programme to (fallbacks[id] ?: GuideSport.OTHER))
                             }
                         }
+                        foundSportsIds.addAll(matches.keys)
+                        foundSportsIds.addAll(channelOnlyMatches.keys)
                         val partialIds = memoryStarts.filter { (id, starts) -> starts.size > (indexedStarts[id]?.size ?: 0) }.keys
                         val batch = viewModel.iptvRepository.pagedChannelsByIds(matches.keys + channelOnlyMatches.keys + partialIds)
                             .filter { !it.enrichForFastStartup(0).isAdult }
@@ -2388,7 +2446,8 @@ fun LiveTvScreen(
                             resolver = programmeResolver, indexedStarts = indexedStarts)
                     }
                     val scannedEvents = events.events()
-                    System.err.println("[Sports-Scan] candidates=${candidateIds.size} events=${scannedEvents.size} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
+                    if (sportsChannels == null) viewModel.iptvRepository.cacheSportsChannelIds(sportsCacheScope, guideVersion, foundSportsIds)
+                    System.err.println("[Sports-Scan] candidates=${candidateIds.size} events=${scannedEvents.size} cached=${sportsChannels != null} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
                     scannedEvents
                 }
                 if (result == null) {
@@ -2405,7 +2464,9 @@ fun LiveTvScreen(
             } finally { sportsLoading = false }
         }
     }
-    val sidebarExpanded = !useTouchRail && categoryDrawerOpen
+    // On TV, Sports is its own full-width view: no TV category drawer beside it.
+    val sportsStandalone = sportsSelected && !isTouchDevice
+    val sidebarExpanded = !useTouchRail && categoryDrawerOpen && !sportsStandalone
     // Show the guide as soon as the schedule scan has data. Metadata, channel
     // matching and artwork are enrichment passes and must not keep a usable
     // schedule behind a full-page spinner.
@@ -2563,6 +2624,9 @@ fun LiveTvScreen(
     //   DOWN r=0 down=16034724 / UP  <- picked a menu item
     //   DOWN r=0 down=16034757 / UP  <- tuned the channel
     val selectKeyGuard = remember { GuideSelectKeyGuard() }
+    val backHold = remember { BackHoldState() }
+    // The dispatcher every BackHandler of this screen registers with.
+    val backDispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     // A second selection on the currently playing programme offers Watch Live
     // and, only after a confident movie/series match, Stream Now.
     var programActionDialog by remember { mutableStateOf<ProgramActionData?>(null) }
@@ -2950,6 +3014,19 @@ fun LiveTvScreen(
         enterSelectedCategory(categoryId, closeDrawer)
     }
 
+    // Opened from the side navigation's Sports tab: show the sports guide.
+    val pendingSports = com.arflix.tv.ui.components.SideNavigation.pendingSports
+    LaunchedEffect(pendingSports, startupCategoryApplied) {
+        if (!pendingSports || !startupCategoryApplied) return@LaunchedEffect
+        com.arflix.tv.ui.components.SideNavigation.pendingSports = false
+        requestCategorySelection(SPORTS_GUIDE_CATEGORY)
+        if (!isTouchDevice) {
+            categoryDrawerOpen = false
+            focusZone = LiveTvFocusZone.SPORTS
+            sportsFocusSignal++
+        }
+    }
+
     fun requestCategoryLockToggle(playlistId: String?, groupName: String, wasLocked: Boolean) {
         val sourceId = playlistId?.trim().orEmpty()
         if (sourceId.isBlank() || groupName.isBlank()) return
@@ -2983,11 +3060,7 @@ fun LiveTvScreen(
             ?: filteredChannels.firstOrNull()?.id
         delay(16L)
         focusGuideAfterDrawerClose = false
-        // Smart sections show the Sports-style cards, not the channel list.
-        if (isLiveNowCategoryId(selectedCategoryId)) {
-            focusZone = LiveTvFocusZone.SPORTS
-            sportsFocusSignal++
-        } else focusChannelList(target)
+        focusChannelList(target)
     }
 
     fun exitFullScreenPlayback() {
@@ -3013,7 +3086,7 @@ fun LiveTvScreen(
             val target = pendingFocusAfterFullscreenExit
             if (target != null) {
                 pendingFocusAfterFullscreenExit = null
-                if (sportsSelected || isLiveNowCategoryId(selectedCategoryId)) {
+                if (sportsSelected) {
                     focusZone = LiveTvFocusZone.SPORTS
                     sportsFocusSignal++
                 } else focusChannelList(target)
@@ -3162,6 +3235,20 @@ fun LiveTvScreen(
         fullscreenGuideOpen = false
         isFullScreen = true
         hudPokeSignal++
+    }
+
+    /** Long Back: back to the playing (or last watched) channel, live and fullscreen. False when there is none. */
+    fun resumeLiveFullscreen(): Boolean {
+        val index = visibleEnrichedState.value.index.byId
+        val channel = playingChannel
+            ?: state.tvSession.lastChannelId.takeIf { it.isNotBlank() }?.let { index[it] }
+            ?: return false
+        searchOpen = false
+        channelMenu = null
+        variantPickerChannel = null
+        categoryDrawerOpen = false
+        playLiveFullscreen(channel)
+        return true
     }
 
     fun playAddonSource(event: com.arflix.tv.data.model.SportsAddonEvent, stream: com.arflix.tv.data.repository.SportsAddonStream) {
@@ -4234,6 +4321,13 @@ fun LiveTvScreen(
                     isIptvProviderRequestPaused(error) ||
                     iptvProviderCooldownMs(httpCode ?: 0, null, 0L) > 0L ||
                     (cleanEof && !liveEofRestartAllowed(liveEofRestarts))) {
+                    // Auto sort merged FHD/HD/SD into one entry: fall through to the next variant.
+                    val nextVariant = if (autoSortEnabled && retryProgram == null) autoSortRows.nextVariant(playingChannelId) else null
+                    if (nextVariant != null) {
+                        System.err.println("[AutoSort] playback failed, falling back to the next variant")
+                        playingChannelId = nextVariant
+                        return
+                    }
                     playbackDiagnostic = PlaybackDiagnostic(
                         title = context.getString(R.string.live_diag_playback_failed),
                         detail = "${error.errorCodeName}: ${classifyPlaybackError(error)}",
@@ -4445,13 +4539,19 @@ fun LiveTvScreen(
         enabled = !searchOpen && channelMenu == null && channelMove == null && channelSelection == null &&
             variantPickerChannel == null && !isFullScreen
     ) {
-        when (LiveTvStartup.guideBackAction(isTouchDevice, categoryDrawerOpen, currentMode)) {
+        // The standalone Sports view has no category drawer to open: Back goes to the side navigation.
+        when (LiveTvStartup.guideBackAction(isTouchDevice, categoryDrawerOpen || sportsStandalone, currentMode)) {
             LiveTvStartup.GuideBackAction.OPEN_GROUP_HOME -> {
                 sportsSelected = false
                 currentMode = LiveTvStartup.LiveTvMode.GroupHome
             }
             LiveTvStartup.GuideBackAction.OPEN_CATEGORIES -> openCategoryDrawer()
-            LiveTvStartup.GuideBackAction.EXIT_TV -> onBack()
+            // On TV, Back from the categories goes to the side navigation; Back there leaves.
+            LiveTvStartup.GuideBackAction.EXIT_TV -> if (!isTouchDevice && focusZone != LiveTvFocusZone.TOPBAR) {
+                topBarFocusIndex = topBarSelectedIndex(if (sportsSelected) SidebarItem.SPORTS else SidebarItem.TV, hasProfile)
+                    .coerceIn(0, maxTopBarIndex)
+                focusZone = LiveTvFocusZone.TOPBAR
+            } else onBack()
         }
     }
 
@@ -4479,6 +4579,36 @@ fun LiveTvScreen(
             .then(
                 if (!isTouchDevice) {
                     Modifier.onPreviewKeyEvent { event ->
+                        // Short vs long Back, decided by a 500 ms timer (no key event is ever
+                        // re-injected). Long: resume live fullscreen. Short: the regular BackHandler
+                        // chain via the dispatcher, the same path the platform takes on every API level.
+                        if (event.key == Key.Back) {
+                            val native = event.nativeKeyEvent
+                            if (event.type == KeyEventType.KeyDown) {
+                                if (native.repeatCount == 0 && !isFullScreen) {
+                                    backHold.timer?.cancel()
+                                    backHold.pressed = true
+                                    backHold.longPressHandled = false
+                                    backHold.timer = coroutineScope.launch {
+                                        delay(BackLongPressMs)
+                                        if (backHold.pressed && resumeLiveFullscreen()) backHold.longPressHandled = true
+                                    }
+                                    return@onPreviewKeyEvent true
+                                }
+                                // Auto-repeats of a press we own stay here.
+                                if (backHold.pressed) return@onPreviewKeyEvent true
+                            } else if (event.type == KeyEventType.KeyUp && backHold.pressed) {
+                                backHold.pressed = false
+                                backHold.timer?.cancel()
+                                backHold.timer = null
+                                if (backHold.longPressHandled) {
+                                    backHold.longPressHandled = false
+                                } else {
+                                    backDispatcher?.onBackPressed()
+                                }
+                                return@onPreviewKeyEvent true
+                            }
+                        }
                         // The channel menu is a non-focusable Popup, so the focused channel
                         // row still receives keys. Handle it here at the outermost preview
                         // node and swallow everything — including KeyUp — while it is open,
@@ -4650,13 +4780,17 @@ fun LiveTvScreen(
                                         if (hasProfile && topBarFocusIndex == 0) {
                                             onSwitchProfile()
                                         } else {
-                                            when (topBarFocusedItem(topBarFocusIndex, hasProfile)) {
+                                            when (val navItem = topBarFocusedItem(topBarFocusIndex, hasProfile)) {
                                                 SidebarItem.SEARCH -> onNavigateToSearch()
                                                 SidebarItem.HOME -> onNavigateToHome()
                                                 SidebarItem.WATCHLIST -> onNavigateToWatchlist()
-                                                SidebarItem.TV -> Unit
-                                                SidebarItem.NEWS -> com.arflix.tv.ui.components.NewsNavigation.open()
+                                                SidebarItem.TV -> if (sportsSelected) {
+                                                    // Back from the standalone Sports view: TV opens on its categories.
+                                                    sportsSelected = false
+                                                    openCategoryDrawer()
+                                                }
                                                 SidebarItem.SETTINGS -> onNavigateToSettings()
+                                                SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem)
                                                 null -> Unit
                                             }
                                         }
@@ -4986,7 +5120,12 @@ fun LiveTvScreen(
                 CategorySidebar(
                     tree = sportsSidebarTree,
                     selectedId = if (sportsSelected) SPORTS_GUIDE_CATEGORY else selectedCategoryId,
-                    playlistSections = playlistCategorySections,
+                    // Provider groups are only hidden, never dropped: turning the auto sort off brings them back.
+                    playlistSections = if (autoSortEnabled) emptyList() else playlistCategorySections,
+                    autoSortEnabled = autoSortEnabled,
+                    onToggleAutoSort = {
+                        coroutineScope.launch { viewModel.iptvRepository.setAutoSort(!autoSortEnabled) }
+                    },
                     expanded = sidebarExpanded,
                     fixedViewport = true,
                     sidebarWidth = LiveDims.SidebarExpanded,
@@ -5041,7 +5180,7 @@ fun LiveTvScreen(
                     onMoveRight = {
                         categoryDrawerOpen = false
                         focusGuideAfterDrawerClose = false
-                        if (sportsSelected || isLiveNowCategoryId(selectedCategoryId)) {
+                        if (sportsSelected) {
                             focusZone = LiveTvFocusZone.SPORTS
                             sportsFocusSignal++
                         } else {
@@ -5053,11 +5192,15 @@ fun LiveTvScreen(
                         focusChannelList(target)
                         }
                     },
-                    onMoveUpFromSearch = {
-                        topBarFocusIndex = topBarSelectedIndex(SidebarItem.TV, hasProfile).coerceIn(0, maxTopBarIndex)
-                            .coerceIn(0, maxTopBarIndex)
-                        focusZone = LiveTvFocusZone.TOPBAR
+                    onMoveLeft = {
+                        if (!isTouchDevice) {
+                            topBarFocusIndex = topBarSelectedIndex(if (sportsSelected) SidebarItem.SPORTS else SidebarItem.TV, hasProfile)
+                                .coerceIn(0, maxTopBarIndex)
+                            focusZone = LiveTvFocusZone.TOPBAR
+                        }
                     },
+                    // Up stops at the search field; Left or Back opens the side navigation.
+                    onMoveUpFromSearch = {},
                     focusSearchSignal = focusSearchCategorySignal,
                     focusCategorySignal = focusCategoryRailSignal,
                     isTouchDevice = isTouchDevice,
@@ -5095,24 +5238,16 @@ fun LiveTvScreen(
                         failed = sportsDisplayFailed, onRetry = { sportsRefresh++ }, providerNames = sportsProviderNames,
                         focusSignal = sportsFocusSignal,
                         onContentFocused = { focusZone = LiveTvFocusZone.SPORTS; categoryDrawerOpen = false },
-                        onOpenCategories = { openCategoryDrawer() },
+                        // Left from the first card reaches the side navigation, as on the other catalogue screens.
+                        onOpenCategories = {
+                            topBarFocusIndex = topBarSelectedIndex(SidebarItem.SPORTS, hasProfile).coerceIn(0, maxTopBarIndex)
+                            focusZone = LiveTvFocusZone.TOPBAR
+                        },
                         onPlay = { channel -> playLiveFullscreen(channel.enrich(0)) },
                         resolveAddon = viewModel.sportsAddons::resolve,
                         onPlayAddon = ::playAddonSource,
                         modifier = Modifier.weight(1f),
                         sidebarOpen = sidebarExpanded,
-                    ) else if (selectedLiveNowRows != null) SportsGuidePane(
-                        // Smart sections: the Sports card rows, without the highlight banner.
-                        events = liveNowCardEvents, now = guideClockMillis, loading = false, clockFormat = sportsClockFormat,
-                        focusSignal = sportsFocusSignal,
-                        onContentFocused = { focusZone = LiveTvFocusZone.SPORTS; categoryDrawerOpen = false },
-                        onOpenCategories = { openCategoryDrawer() },
-                        onPlay = { channel -> playLiveFullscreen(channel.enrich(0)) },
-                        modifier = Modifier.weight(1f),
-                        sidebarOpen = sidebarExpanded,
-                        showHeader = false,
-                        showPreview = false,
-                        rowBuilder = liveNowCardRowBuilder,
                     ) else EpgGrid(
                         sidebarOpen = sidebarExpanded,
                         channels = filteredChannels,
@@ -5677,7 +5812,7 @@ fun LiveTvScreen(
             if (showTopBar && fsProgress < 1f) {
             Box(modifier = Modifier.graphicsLayer { alpha = 1f - fsProgress }) {
                 AppTopBar(
-                    selectedItem = SidebarItem.TV,
+                    selectedItem = if (sportsSelected) SidebarItem.SPORTS else SidebarItem.TV,
                     isFocused = focusZone == LiveTvFocusZone.TOPBAR,
                     focusedIndex = if (focusZone == LiveTvFocusZone.TOPBAR) topBarFocusIndex else -1,
                     profile = currentProfile,
@@ -6380,3 +6515,13 @@ fun FullscreenSourcesOverlay(
         }
     }
 }
+
+/** Back press of the TV section in progress; plain fields, nothing here drives recomposition. */
+private class BackHoldState {
+    var pressed = false
+    var longPressHandled = false
+    var timer: Job? = null
+}
+
+/** Hold time that turns Back into "resume live fullscreen" (the platform long-press timeout). */
+private const val BackLongPressMs = 500L

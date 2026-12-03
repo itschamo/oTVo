@@ -174,6 +174,9 @@ private sealed interface ActiveProfileLoadState {
  * Main Activity - Single activity architecture with Compose Navigation
  * Uses Android 12+ Splash Screen API for instant launch feedback
  */
+/** [MainActivity.sideNavigationKey]: the key is consumed and does nothing. */
+private const val SIDE_NAV_SWALLOW = -1
+
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
@@ -549,7 +552,42 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
+        sideNavigationKey(event)?.let { mapped ->
+            if (mapped == SIDE_NAV_SWALLOW) return true
+            return super.dispatchKeyEvent(
+                android.view.KeyEvent(
+                    event.downTime, event.eventTime, event.action, mapped, event.repeatCount,
+                    event.metaState, event.deviceId, event.scanCode, event.flags, event.source
+                )
+            )
+        }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Keys turned into another while the side navigation held focus at their press, so their release matches. */
+    private val sideNavPressedKeys = HashMap<Int, Int>()
+
+    /**
+     * The side navigation is vertical, but every screen moves along it with Left/Right and
+     * leaves it with Down. While it holds focus: Up/Down move along it, the key toward the
+     * content leaves it, and the key toward the screen edge does nothing.
+     */
+    private fun sideNavigationKey(event: android.view.KeyEvent): Int? {
+        if (event.action == android.view.KeyEvent.ACTION_UP) return sideNavPressedKeys.remove(event.keyCode)
+        if (event.action != android.view.KeyEvent.ACTION_DOWN) return null
+        if (com.arflix.tv.ui.components.SideNavigation.focusOwner == null) return null
+        val rtl = resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        val prev = if (rtl) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        val next = if (rtl) android.view.KeyEvent.KEYCODE_DPAD_LEFT else android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+        val mapped = when (event.keyCode) {
+            android.view.KeyEvent.KEYCODE_DPAD_UP -> prev
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> next
+            next -> android.view.KeyEvent.KEYCODE_DPAD_DOWN
+            prev -> SIDE_NAV_SWALLOW
+            else -> return null
+        }
+        sideNavPressedKeys[event.keyCode] = mapped
+        return mapped
     }
 
     override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {

@@ -75,7 +75,8 @@ object Constants {
     val GOOGLE_WEB_CLIENT_ID: String get() = BuildConfig.GOOGLE_WEB_CLIENT_ID
 
     // Progress thresholds.
-    const val WATCHED_THRESHOLD = 90
+    // 95 %: below it a title resumes, at or above it a movie restarts and a series moves to its next episode.
+    const val WATCHED_THRESHOLD = 95
     const val MIN_PROGRESS_THRESHOLD = 3
     const val MAX_PROGRESS_ENTRIES = 50
     const val MAX_CONTINUE_WATCHING = 50

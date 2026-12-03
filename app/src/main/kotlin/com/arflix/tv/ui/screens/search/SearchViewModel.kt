@@ -46,6 +46,7 @@ data class Genre(val id: Int, val name: String)
 /** Title of the IPTV row; English like the other row titles (the screen localizes it). */
 internal const val IPTV_NEW_ROW_TITLE = "IPTV New"
 private const val IPTV_NEW_ROW_LIMIT = 30
+private const val IPTV_CATEGORY_ROW_LIMIT = 60
 
 /** What the TV browse hero shows beyond the card's own fields. */
 data class BrowseHeroDetails(
@@ -172,6 +173,10 @@ data class SearchUiState(
     val youTube: YouTubeSearch = YouTubeSearch(),
     /** "Nouveautés" straight from the IPTV provider for [selectedType], in its own order; first row. */
     val iptvNewRow: Category? = null,
+    /** The IPTV provider's categories for [selectedType] (id to label), in its order: categories panel. */
+    val iptvCategories: List<Pair<String, String>> = emptyList(),
+    /** The provider category opened from the panel; shown as the first row. */
+    val iptvCategoryRow: Category? = null,
     // Global search, IPTV side: live channels, replays and the provider's own films/series.
     val channelResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     val replayResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
@@ -329,8 +334,17 @@ class SearchViewModel @Inject constructor(
     /** Loads apart from the TMDB rows: the provider's VOD list can be a large download. */
     private fun loadIptvNewRow(type: DiscoverType) {
         iptvNewRowJob?.cancel()
-        _uiState.update { it.copy(iptvNewRow = null) }
+        iptvCategoryJob?.cancel()
+        _uiState.update { it.copy(iptvNewRow = null, iptvCategories = emptyList(), iptvCategoryRow = null) }
         iptvNewRowJob = viewModelScope.launch(Dispatchers.IO) {
+            launch {
+                val categories = when (type) {
+                    DiscoverType.MOVIES -> mediaRepository.iptvVodCategories(MediaType.MOVIE)
+                    DiscoverType.TV_SHOWS -> mediaRepository.iptvVodCategories(MediaType.TV)
+                    else -> emptyList()
+                }
+                _uiState.update { if (it.selectedType == type) it.copy(iptvCategories = categories) else it }
+            }
             val items = when (type) {
                 DiscoverType.MOVIES -> mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, IPTV_NEW_ROW_LIMIT)
                 DiscoverType.TV_SHOWS -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT)
@@ -342,6 +356,25 @@ class SearchViewModel @Inject constructor(
             val row = items.takeIf { it.isNotEmpty() }
                 ?.let { Category(id = "${type}_$IPTV_NEW_ROW_TITLE", title = IPTV_NEW_ROW_TITLE, items = it) }
             _uiState.update { if (it.selectedType == type) it.copy(iptvNewRow = row) else it }
+        }
+    }
+
+    private var iptvCategoryJob: Job? = null
+
+    /** Opens one provider category from the panel; the screen moves the focus once the row is there. */
+    fun openIptvCategory(categoryId: String, label: String) {
+        val type = _uiState.value.selectedType
+        val mediaType = when (type) {
+            DiscoverType.MOVIES -> MediaType.MOVIE
+            DiscoverType.TV_SHOWS -> MediaType.TV
+            else -> return
+        }
+        iptvCategoryJob?.cancel()
+        iptvCategoryJob = viewModelScope.launch(Dispatchers.IO) {
+            val items = mediaRepository.loadIptvCategoryRow(mediaType, categoryId, IPTV_CATEGORY_ROW_LIMIT)
+            items.forEach { mediaRepository.cacheItem(it) }
+            val row = Category(id = "${type}_iptvcat_$categoryId", title = label, items = items)
+            _uiState.update { if (it.selectedType == type) it.copy(iptvCategoryRow = row) else it }
         }
     }
 

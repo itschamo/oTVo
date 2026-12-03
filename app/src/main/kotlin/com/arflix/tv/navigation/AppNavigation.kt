@@ -54,7 +54,6 @@ import com.arflix.tv.ui.screens.settings.SettingsScreen
 import com.arflix.tv.ui.screens.settings.telegram.TelegramSettingsScreen
 import com.arflix.tv.ui.screens.tv.live.LiveTvScreen
 import com.arflix.tv.ui.screens.watchlist.WatchlistScreen
-import com.arflix.tv.ui.screens.news.NewsScreen
 import com.arflix.tv.ui.screens.music.MusicScreen
 import com.arflix.tv.ui.screens.watchlist.calendar.ReleaseCalendarViewModel
 import com.arflix.tv.ui.screens.home.HOME_COMING_UP_ROW_ID
@@ -93,8 +92,8 @@ sealed class Screen(val route: String) {
     data object Home : Screen("home")
     data object Search : Screen("search")
     data object Watchlist : Screen("watchlist")
-    data object News : Screen("news")
     data object Music : Screen("music")
+    data object RemoteSetup : Screen("remote_setup")
     data object CollectionDetails : Screen(
         "collections/{catalogId}?serviceRow={serviceRow}&serviceFilter={serviceFilter}"
     ) {
@@ -268,7 +267,27 @@ fun AppNavigation(
         }
     }
 
-    SideEffect { com.arflix.tv.ui.components.NewsNavigation.open = { navigateTopLevel(Screen.News.route) } }
+    SideEffect {
+        com.arflix.tv.ui.components.SideNavigation.open = { item ->
+            val nav = com.arflix.tv.ui.components.SideNavigation
+            when (item) {
+                // Movies and Series are the browse screen opened on that type; Sports is Live TV's sports guide.
+                com.arflix.tv.ui.components.SidebarItem.MOVIES -> {
+                    nav.pendingDiscoverType = com.arflix.tv.ui.screens.search.DiscoverType.MOVIES
+                    navigateTopLevel(Screen.Search.route)
+                }
+                com.arflix.tv.ui.components.SidebarItem.SERIES -> {
+                    nav.pendingDiscoverType = com.arflix.tv.ui.screens.search.DiscoverType.TV_SHOWS
+                    navigateTopLevel(Screen.Search.route)
+                }
+                com.arflix.tv.ui.components.SidebarItem.SPORTS -> if (!isKidsProfile) {
+                    nav.pendingSports = true
+                    navigateTopLevel(Screen.Tv.createRoute())
+                }
+                else -> Unit
+            }
+        }
+    }
 
     val navigateHome: () -> Unit = {
         // Pop back to the EXISTING Home entry rather than replacing it.
@@ -334,6 +353,11 @@ fun AppNavigation(
 
         // Home screen
         composable(Screen.Home.route) {
+            // First launch with no IPTV source: offer the remote setup once (TV only, it needs the QR page).
+            val homeViewModel: com.arflix.tv.ui.screens.home.HomeViewModel = hiltViewModel()
+            LaunchedEffect(Unit) {
+                if (!touchNav && homeViewModel.claimFirstRunRemoteSetup()) navController.navigate(Screen.RemoteSetup.route)
+            }
             NavigationRailScreen(navigationRailInset, bottomInset = navigationRailBottomInset) {
               CalendarIdlePreload(calendarViewModel, currentProfile?.id) {
                 val upcoming by calendarViewModel.homeUpcomingItems.collectAsState()
@@ -418,24 +442,6 @@ fun AppNavigation(
                         )
                     },
                     onNavigateToHome = { navigateHome() },
-                    onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
-                    onNavigateToTv = { navigateTopLevel(Screen.Tv.createRoute()) },
-                    onNavigateToSettings = { navigateTopLevel(Screen.Settings.route) },
-                    onSwitchProfile = {
-                        onSwitchProfile()
-                        navController.navigateToProfileSelection()
-                    },
-                    onBack = { navigateHome() }
-                )
-            }
-        }
-
-        composable(Screen.News.route) {
-            NavigationRailScreen(navigationRailInset, bottomInset = navigationRailBottomInset) {
-                NewsScreen(
-                    currentProfile = currentProfile,
-                    onNavigateToHome = { navigateHome() },
-                    onNavigateToSearch = { navigateTopLevel(Screen.Search.route) },
                     onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
                     onNavigateToTv = { navigateTopLevel(Screen.Tv.createRoute()) },
                     onNavigateToSettings = { navigateTopLevel(Screen.Settings.route) },
@@ -589,6 +595,7 @@ fun AppNavigation(
                     onNavigateToTv = { navigateTopLevel(Screen.Tv.createRoute()) },
                     onNavigateToWatchlist = { navigateTopLevel(Screen.Watchlist.route) },
                     onNavigateToTelegramSettings = { navController.navigate(Screen.TelegramSettings.route) },
+                    onNavigateToRemoteSetup = { navController.navigate(Screen.RemoteSetup.route) },
                     onSwitchProfile = {
                         onSwitchProfile()
                         navController.navigateToProfileSelection()
@@ -603,6 +610,16 @@ fun AppNavigation(
                     onSubPageChanged = { settingsHasSubPage = it; onSettingsSubPageChanged(it) }
                 )
             }
+        }
+
+        composable(Screen.RemoteSetup.route) {
+            com.arflix.tv.ui.screens.setup.RemoteSetupScreen(
+                onDone = { navController.popBackStack() },
+                onManualSetup = {
+                    navController.popBackStack()
+                    navigateTopLevel(Screen.Settings.createRoute(initialSection = "iptv"))
+                },
+            )
         }
 
         // Telegram settings screen
@@ -933,7 +950,7 @@ private fun <T> navTween(ms: Int) =
     androidx.compose.animation.core.tween<T>(ms, easing = androidx.compose.animation.core.FastOutSlowInEasing)
 
 /** The tab destinations; moving between them is a crossfade, never a zoom. */
-private val TopLevelRoutes = setOf("home", "search", "watchlist", "tv", "music", "news", "settings", "profile_selection", "player", "login")
+private val TopLevelRoutes = setOf("home", "search", "watchlist", "tv", "music", "settings", "profile_selection", "player", "login")
 
 internal fun isTopLevelRoute(route: String?): Boolean =
     route == null || route.substringBefore('?').substringBefore('/') in TopLevelRoutes

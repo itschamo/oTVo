@@ -8,8 +8,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 
 internal const val HOME_PRESENTATION_VERSION = 1
 private val migrationKey = intPreferencesKey("home_presentation_defaults_version")
-private val homeToggleNames = listOf("trailer_auto_play", "netflix_home_style")
-private val homeCloudFields = setOf("homePresentationVersion", "trailerAutoPlay", "netflixHomeStyle")
+private val homeToggleNames = listOf("trailer_auto_play")
+private val homeCloudFields = setOf("homePresentationVersion", "trailerAutoPlay")
 
 internal fun canMergeHomePresentationSetting(field: String, baseVersion: Int, otherVersion: Int): Boolean =
     field !in homeCloudFields ||
@@ -42,12 +42,8 @@ internal fun restoreHomePresentation(
     prefs: MutablePreferences,
     profileId: String,
     cloudVersion: Int,
-    trailerAutoPlay: Boolean,
-    netflixHomeStyle: Boolean?
+    trailerAutoPlay: Boolean
 ) {
     if (cloudVersion < HOME_PRESENTATION_VERSION) return
     prefs[booleanPreferencesKey("profile_${profileId}_trailer_auto_play")] = trailerAutoPlay
-    netflixHomeStyle?.let {
-        prefs[booleanPreferencesKey("profile_${profileId}_netflix_home_style")] = it
-    }
 }

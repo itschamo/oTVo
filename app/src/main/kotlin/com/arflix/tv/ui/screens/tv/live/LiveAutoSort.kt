@@ -1,0 +1,377 @@
+package com.arflix.tv.ui.screens.tv.live
+
+import androidx.compose.runtime.Immutable
+import com.arflix.tv.data.model.IptvNowNext
+import com.arflix.tv.data.model.PlaylistGroupKey
+import com.arflix.tv.data.repository.FreeEpgFallback
+import com.arflix.tv.data.repository.IptvOrgCatalog
+import com.arflix.tv.data.repository.IptvRepository
+import com.arflix.tv.data.repository.isVodPlaylistEntry
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.util.Locale
+
+/**
+ * "Tri automatique" for Live TV: live channels of the device language, one entry per
+ * channel (FHD > HD > SD variants merged, 4K+ kept apart), in fixed groups. The
+ * provider's own groups are only hidden from the sidebar while it is on, never changed.
+ */
+enum class AutoSortGroup(val id: String, val icon: CategoryIcon) {
+    General("auto:general", CategoryIcon.Grid),
+    Cinema("auto:cinema", CategoryIcon.Movie),
+    Series("auto:series", CategoryIcon.Grid),
+    Discovery("auto:discovery", CategoryIcon.Docs),
+    Anime("auto:anime", CategoryIcon.Kids),
+    News("auto:news", CategoryIcon.News),
+    Sports("auto:sports", CategoryIcon.Sport),
+    Music("auto:music", CategoryIcon.Music),
+    UltraHd("auto:uhd", CategoryIcon.Grid),
+    Other("auto:other", CategoryIcon.Grid),
+}
+
+internal const val AUTO_SORT_CATEGORY_PREFIX = "auto:"
+
+internal fun isAutoSortCategoryId(id: String): Boolean = id.startsWith(AUTO_SORT_CATEGORY_PREFIX)
+
+// ── Signal 1: explicit rules on the clean channel name / tvg-id ─────────
+// Names go through FreeEpgFallback.normalize: no country prefix or quality tag, "+" → "plus".
+
+private val SPORTS_NAMES = words(
+    "canal plus sport", "canal plus foot", "canal plus sport 360", "bein sports", "bein sport", "bein", "rmc sport",
+    "eurosport", "l equipe", "lequipe", "equipe", "automoto", "golf plus", "infosport plus", "infosport", "dazn",
+    "sport en france", "ligue 1", "multisports", "equidia", "trace sport stars", "olympia", "ol tv", "om tv",
+)
+private val NEWS_NAMES = words(
+    "bfmtv", "bfm tv", "bfm business", "bfm", "cnews", "lci", "franceinfo", "france info", "france 24", "euronews",
+    "lcp", "public senat", "i24news", "i24 news", "tv5monde info", "rt france", "cnn", "bbc news", "sky news",
+    "al jazeera", "bloomberg", "cnbc",
+)
+private val ANIME_NAMES = words(
+    "gulli", "canal j", "tiji", "boomerang", "cartoon network", "cartoonito", "nickelodeon", "nickelodeon junior",
+    "nick jr", "nick", "disney channel", "disney junior", "disney jr", "teletoon", "teletoon plus", "mangas", "j one",
+    "game one", "piwi", "piwi plus", "tfou", "okoo", "boing", "baby tv", "canal plus kids", "toonami", "duck tv",
+)
+private val MUSIC_NAMES = words(
+    "m6 music", "w9 hits", "trace", "trace urban", "nrj hits", "cstar hits", "cstar hits france", "mtv", "mtv hits",
+    "mezzo", "melody", "mcm", "mcm top", "rfm tv", "clubbing tv", "djazz", "stingray", "bblack",
+)
+private val DISCOVERY_NAMES = words(
+    "national geographic", "nat geo", "natgeo", "nat geo wild", "discovery", "discovery channel", "discovery science",
+    "investigation discovery", "planete", "planete plus", "ushuaia", "histoire tv", "histoire", "toute l histoire",
+    "science and vie", "science et vie", "science vie", "animaux", "chasse and peche", "chasse et peche", "chasse peche",
+    "trek", "museum", "rmc decouverte", "seasons", "voyage", "crime district", "canal plus docs", "love nature", "history",
+)
+private val SERIES_NAMES = words(
+    "canal plus series", "13eme rue", "13e rue", "13 rue", "13th street", "syfy", "serie club", "serieclub",
+    "warner tv", "tf1 series films", "tf1 series", "paramount network", "comedy central",
+)
+// After Series, so "TF1 Séries Films" stays out of Cinéma.
+private val CINEMA_NAMES = words(
+    "canal plus cinema", "canal plus cinemas", "canal plus box office", "canal plus grand ecran", "cine plus", "cine",
+    "ocs", "tcm", "tcm cinema", "paramount channel", "action", "polar plus", "polar", "cinestar", "sky cinema",
+)
+// Free DTT plus the francophone pay/general bouquet; Canal+ only as the main channel (exact name).
+private val GENERAL_NAMES = words(
+    "tf1", "france 2", "france 3", "france 4", "france 5", "m6", "arte", "c8", "w9", "tmc", "tfx", "nrj 12", "cstar",
+    "6ter", "rmc story", "cherie 25", "france o", "paris premiere", "teva", "rtl9", "rtl 9", "ab1", "ab 1", "ab3", "ab 3",
+    "tv5 monde", "tv5monde", "tv5", "comedie plus", "comedie", "novelas tv", "novelas", "tv breizh", "t18", "novo19",
+)
+private val CANAL_PLUS_MAIN = Regex("^canal plus(?: france)?$")
+private val TVG_ID_SUFFIX = Regex("\\.[a-z]{2,3}$|@.*$")
+
+private val NAME_RULES = listOf(
+    AutoSortGroup.Sports to SPORTS_NAMES,
+    AutoSortGroup.News to NEWS_NAMES,
+    AutoSortGroup.Anime to ANIME_NAMES,
+    AutoSortGroup.Music to MUSIC_NAMES,
+    AutoSortGroup.Discovery to DISCOVERY_NAMES,
+    AutoSortGroup.Series to SERIES_NAMES,
+    AutoSortGroup.Cinema to CINEMA_NAMES,
+    AutoSortGroup.General to GENERAL_NAMES,
+)
+
+private fun explicitRule(clean: String): AutoSortGroup? {
+    if (clean.isEmpty()) return null
+    if (CANAL_PLUS_MAIN.matches(clean)) return AutoSortGroup.General
+    return NAME_RULES.firstOrNull { (_, regex) -> regex.containsMatchIn(clean) }?.first
+}
+
+/** Signal 1: the channel's own name, then its tvg-id ("TF1.fr"). */
+internal fun classifyAutoSortExplicit(name: String, tvgId: String?): AutoSortGroup? =
+    explicitRule(FreeEpgFallback.normalize(name))
+        ?: tvgId?.lowercase(Locale.ROOT)?.replace(TVG_ID_SUFFIX, "")?.let { explicitRule(FreeEpgFallback.normalize(it)) }
+
+// ── Signal 2: provider group name and XMLTV <category> keywords ──────────
+
+private val SPORT_WORDS = words(
+    "sport", "sports", "sportif", "football", "foot", "tennis", "rugby", "basket", "golf", "cyclisme", "f1",
+    "formule 1", "moto", "ufc", "boxe", "racing",
+)
+private val NEWS_WORDS = words(
+    "news", "info", "infos", "information", "informations", "journal", "actualite", "actualites", "politique",
+    "debat", "talk", "talk show", "magazine d information",
+)
+private val ANIME_WORDS = words(
+    "kids", "kid", "enfant", "enfants", "jeunesse", "junior", "cartoon", "cartoons", "manga", "mangas", "anime",
+    "animation", "dessin anime", "dessins animes", "children",
+)
+private val MUSIC_WORDS = words("music", "musique", "musiques", "musical", "clip", "clips", "concert", "concerts", "hits")
+private val DISCOVERY_WORDS = words(
+    "documentaire", "documentaires", "documentary", "docu", "doc", "docs", "decouverte", "histoire", "history",
+    "science", "sciences", "nature", "animaux", "voyage", "travel",
+)
+private val SERIES_WORDS = words(
+    "serie", "series", "feuilleton", "divertissement", "entertainment", "comedie", "comedy", "telerealite",
+    "jeu", "jeux", "show", "shows", "variete", "varietes",
+)
+private val CINEMA_WORDS = words("cinema", "cinemas", "cine", "film", "films", "movie", "movies", "telefilm")
+private val GENERAL_WORDS = words("tnt", "generaliste", "generalistes", "general", "nationale", "nationales")
+
+private val THEMED = listOf(
+    AutoSortGroup.Sports to SPORT_WORDS,
+    AutoSortGroup.News to NEWS_WORDS,
+    AutoSortGroup.Anime to ANIME_WORDS,
+    AutoSortGroup.Music to MUSIC_WORDS,
+    AutoSortGroup.Discovery to DISCOVERY_WORDS,
+    AutoSortGroup.Series to SERIES_WORDS,
+    AutoSortGroup.Cinema to CINEMA_WORDS,
+    AutoSortGroup.General to GENERAL_WORDS,
+)
+
+/** Signal 2 on one text (provider group or EPG category). */
+internal fun classifyAutoSortText(text: String?): AutoSortGroup? {
+    val clean = text?.let(::normalizeLiveNowText)?.takeIf { it.isNotEmpty() } ?: return null
+    return THEMED.firstOrNull { (_, regex) -> regex.containsMatchIn(clean) }?.first
+}
+
+// ── Signal 3: iptv-org categories ────────────────────────────────────────
+
+internal fun autoSortGroupForIptvOrg(category: String?): AutoSortGroup? = when (category?.lowercase(Locale.ROOT)) {
+    "general" -> AutoSortGroup.General
+    "movies" -> AutoSortGroup.Cinema
+    "series", "entertainment", "comedy" -> AutoSortGroup.Series
+    "documentary", "science", "outdoor", "travel", "culture", "animals" -> AutoSortGroup.Discovery
+    "kids", "animation", "family" -> AutoSortGroup.Anime
+    "news", "business", "legislative", "weather" -> AutoSortGroup.News
+    "sports" -> AutoSortGroup.Sports
+    "music" -> AutoSortGroup.Music
+    else -> null
+}
+
+/**
+ * Strict priority: 4K+ quality, then signal 1 (name / tvg-id rules), signal 2 (provider
+ * group, then EPG category), signal 3 (iptv-org category); nothing left → Autres.
+ */
+internal fun classifyAutoSort(
+    name: String,
+    group: String,
+    quality: Quality,
+    tvgId: String? = null,
+    epgCategory: String? = null,
+    iptvOrgCategory: String? = null,
+): AutoSortGroup {
+    if (quality == Quality.K4) return AutoSortGroup.UltraHd
+    return classifyAutoSortExplicit(name, tvgId)
+        ?: classifyAutoSortText(group)
+        ?: classifyAutoSortText(epgCategory)
+        ?: autoSortGroupForIptvOrg(iptvOrgCategory)
+        ?: AutoSortGroup.Other
+}
+
+/** Playlist prefixes ("FR|", "[UK]", …) that mean the device [language]. */
+internal fun autoSortLanguageCodes(language: String): Set<String> = when (val lang = language.lowercase(Locale.ROOT)) {
+    "fr" -> setOf("FR")
+    "en" -> setOf("EN", "UK", "US", "CA", "AU", "IE", "NZ")
+    "de" -> setOf("DE", "AT", "CH")
+    "es" -> setOf("ES", "MX")
+    "pt" -> setOf("PT", "BR")
+    "nl" -> setOf("NL", "BE")
+    "sv" -> setOf("SE", "SV")
+    "da" -> setOf("DK", "DA")
+    "el" -> setOf("GR", "EL")
+    "cs" -> setOf("CZ", "CS")
+    "ja" -> setOf("JP", "JA")
+    "ko" -> setOf("KR", "KO")
+    "zh" -> setOf("CN", "ZH", "TW", "HK")
+    "iw", "he" -> setOf("IL", "HE")
+    else -> setOf(lang.uppercase(Locale.ROOT))
+}
+
+/** iptv-org countries for the device [language] (signal 3 cache key). */
+internal fun autoSortIptvOrgCountries(language: String): Set<String> =
+    IptvOrgCatalog.isoCountries(autoSortLanguageCodes(language))
+
+// shortcut: language read from the playlist's country prefix only; channels without one are hidden. Upgrade if the store keeps tvg-language.
+internal fun autoSortMatchesLanguage(name: String, group: String, codes: Set<String>): Boolean =
+    (countryFromText(group) ?: countryFromText(name)) in codes
+
+internal data class AutoSortCandidate(
+    val id: String,
+    val name: String,
+    val group: String,
+    val quality: Quality,
+    val tvgId: String? = null,
+)
+
+private fun Quality.autoSortRank(): Int = when (this) {
+    Quality.K4 -> 4
+    Quality.FHD -> 3
+    Quality.HD -> 2
+    Quality.UNKNOWN -> 1
+    Quality.SD -> 0
+}
+
+internal data class AutoSortGrouping(
+    /** Group -> best variant id of each channel, playlist order, groups in [AutoSortGroup] order. */
+    val groups: Map<AutoSortGroup, List<String>>,
+    /** Every variant id -> its channel's ids best first (FHD, HD, SD): the playback fallback chain. */
+    val variants: Map<String, List<String>>,
+)
+
+/** One entry per channel: variants share [liveNowChannelKey]; 4K+ never merges with FHD/HD/SD. */
+internal fun groupAutoSortCandidates(
+    candidates: List<AutoSortCandidate>,
+    classify: (AutoSortCandidate) -> AutoSortGroup = { classifyAutoSort(it.name, it.group, it.quality, it.tvgId) },
+): AutoSortGrouping {
+    val byKey = LinkedHashMap<String, MutableList<AutoSortCandidate>>()
+    candidates.forEach { candidate ->
+        val base = liveNowChannelKey(candidate.name)
+        byKey.getOrPut(if (candidate.quality == Quality.K4) "$base#uhd" else base) { ArrayList(2) }.add(candidate)
+    }
+    val groups = HashMap<AutoSortGroup, MutableList<String>>()
+    val variants = HashMap<String, List<String>>()
+    byKey.values.forEach { list ->
+        val chain = list.sortedByDescending { it.quality.autoSortRank() }
+        val best = chain.first()
+        groups.getOrPut(classify(best)) { ArrayList() }.add(best.id)
+        if (chain.size > 1) chain.map { it.id }.let { ids -> ids.forEach { variants[it] = ids } }
+    }
+    return AutoSortGrouping(
+        groups = AutoSortGroup.entries.mapNotNull { g -> groups[g]?.let { g to it.toList() } }.toMap(),
+        variants = variants,
+    )
+}
+
+@Immutable
+data class AutoSortRows(
+    val scopeKey: String,
+    val rows: Map<String, List<EnrichedChannel>>,
+    val variants: Map<String, List<String>>,
+) {
+    private val byId: Map<String, EnrichedChannel> by lazy { rows.values.flatten().associateBy { it.id } }
+
+    /** The merged entry of [channel] (its FHD variant when known), so favourites show each channel once. */
+    fun representative(channel: EnrichedChannel): EnrichedChannel =
+        variants[channel.id]?.firstOrNull()?.let(byId::get) ?: channel
+
+    /** Next stream to try after [channelId] failed: FHD → HD → SD. */
+    fun nextVariant(channelId: String?): String? {
+        val chain = variants[channelId ?: return null] ?: return null
+        return chain.getOrNull(chain.indexOf(channelId) + 1)
+    }
+
+    companion object {
+        val Empty = AutoSortRows("", emptyMap(), emptyMap())
+    }
+}
+
+/** Sidebar rows, fixed order; empty groups are left out. */
+internal fun autoSortCategories(rows: Map<String, List<EnrichedChannel>>): List<LiveCategory> =
+    AutoSortGroup.entries.mapNotNull { group ->
+        val count = rows[group.id]?.size ?: 0
+        if (count == 0) null else LiveCategory(id = group.id, label = group.id, count = count, iconToken = group.icon)
+    }
+
+/** Shows the auto groups in place of the provider's groups (which stay in the channel tree). */
+internal fun LiveCategoryTree.withAutoSortSection(categories: List<LiveCategory>): LiveCategoryTree =
+    copy(global = LiveSection("auto", "AUTO", categories))
+
+/**
+ * Streams the channel store (big playlists are never materialised) plus the in-memory
+ * channels it does not hold. Live channels only: the store never keeps VOD and
+ * in-memory entries are checked with [isVodPlaylistEntry].
+ */
+internal suspend fun loadAutoSortRows(
+    repository: IptvRepository,
+    scopeKey: String,
+    providerId: String,
+    inMemory: List<EnrichedChannel>,
+    inMemoryMatches: (EnrichedChannel) -> Boolean,
+    excludedGroups: Set<String>,
+    hiddenGroups: Set<String>,
+    restrictedGroups: Set<String>,
+    hiddenChannels: Set<String>,
+    language: String,
+    /** In-memory now/next, for channels the EPG index does not hold (signal 2). */
+    guide: Map<String, IptvNowNext>,
+    nowMs: Long,
+): AutoSortRows {
+    val context = currentCoroutineContext()
+    val codes = autoSortLanguageCodes(language)
+    val all = ArrayList<AutoSortCandidate>()
+    val storedIds = HashSet<String>()
+    val targetProviderId = providerId.removePrefix("source:").takeUnless { it == "all" }
+    runCatching {
+        repository.visitStoredChannelLabelsWithEpgId(targetProviderId) { id, name, group, tvgId ->
+            context.ensureActive()
+            storedIds.add(id)
+            if (id in hiddenChannels || !autoSortMatchesLanguage(name, group, codes)) return@visitStoredChannelLabelsWithEpgId
+            val key = PlaylistGroupKey.build(channelPlaylistId(id), group.trim())
+            if (key in excludedGroups || group in excludedGroups || isAdultGroup(group, name)) return@visitStoredChannelLabelsWithEpgId
+            all.add(AutoSortCandidate(id, name, group, liveNowQuality(name, group), tvgId))
+        }
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+    val memoryById = HashMap<String, EnrichedChannel>()
+    inMemory.forEach { channel ->
+        if (channel.id in storedIds) return@forEach
+        memoryById[channel.id] = channel
+        if (channel.isAdult || channel.id in hiddenChannels || !inMemoryMatches(channel) ||
+            isVodPlaylistEntry(channel.streamUrl, null) ||
+            !autoSortMatchesLanguage(channel.name, channel.source.group, codes) ||
+            isHiddenPlaylistGroup(channel, hiddenGroups) || isRestrictedPlaylistGroup(channel, restrictedGroups)) return@forEach
+        all.add(AutoSortCandidate(channel.id, channel.name, channel.source.group, channel.quality, channel.source.epgId))
+    }
+    context.ensureActive()
+
+    // Signals 2 (EPG category) and 3 (iptv-org) are only looked up for what signal 1 and the group left in Autres.
+    val pending = all.asSequence()
+        .filter { classifyAutoSort(it.name, it.group, it.quality, it.tvgId) == AutoSortGroup.Other }
+        .mapTo(HashSet()) { it.id }
+    val epgCategories = HashMap<String, String>()
+    if (pending.isNotEmpty()) {
+        runCatching {
+            val indexed = repository.cachedGuideChannelIds(nowMs, nowMs + 1).filterTo(HashSet()) { it in pending }
+            if (indexed.isNotEmpty()) {
+                repository.visitCachedGuideWindow(indexed, nowMs, nowMs + 1) { id, programme ->
+                    programme.category?.takeIf { it.isNotBlank() }?.let { epgCategories.putIfAbsent(id, it) }
+                }
+            }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        pending.forEach { id ->
+            if (id !in epgCategories) guide[id]?.now?.takeIf { it.isLive(nowMs) }?.category
+                ?.takeIf { it.isNotBlank() }?.let { epgCategories[id] = it }
+        }
+    }
+    context.ensureActive()
+    // Disk cache only; the download runs apart (LiveTvScreen) and triggers a new pass.
+    val iptvOrg = if (pending.isEmpty()) emptyMap() else {
+        runCatching { repository.cachedIptvOrgCategories(IptvOrgCatalog.isoCountries(codes)) }.getOrDefault(emptyMap())
+    }
+    val grouping = groupAutoSortCandidates(all) { c ->
+        val orgCategory = if (c.id !in pending || iptvOrg.isEmpty()) null else {
+            c.tvgId?.let { iptvOrg[IptvOrgCatalog.idKey(it)] } ?: iptvOrg[IptvOrgCatalog.nameKey(c.name)]
+        }
+        classifyAutoSort(c.name, c.group, c.quality, c.tvgId, epgCategories[c.id], orgCategory)
+    }
+    val storedToLoad = grouping.groups.values.flatten().filterNot { it in memoryById }
+    val loaded = if (storedToLoad.isEmpty()) emptyMap() else {
+        repository.pagedChannelsByIds(storedToLoad)
+            .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
+            .associateBy { it.id }
+    }
+    val rows = grouping.groups.entries.associate { (group, ids) ->
+        group.id to ids.mapNotNull { id -> memoryById[id] ?: loaded[id] }
+            .filterNot { it.isAdult || isVodPlaylistEntry(it.streamUrl, null) }
+    }.filterValues { it.isNotEmpty() }
+    return AutoSortRows(scopeKey, rows, grouping.variants)
+}

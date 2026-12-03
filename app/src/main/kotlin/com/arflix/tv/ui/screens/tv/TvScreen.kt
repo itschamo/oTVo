@@ -917,13 +917,13 @@ fun TvScreen(
                             if (hasProfile && sidebarFocusIndex == 0) {
                                 onSwitchProfile()
                             } else {
-                                when (topBarFocusedItem(sidebarFocusIndex, hasProfile)) {
+                                when (val navItem = topBarFocusedItem(sidebarFocusIndex, hasProfile)) {
                                     SidebarItem.SEARCH -> onNavigateToSearch()
                                     SidebarItem.HOME -> onNavigateToHome()
                                     SidebarItem.WATCHLIST -> onNavigateToWatchlist()
                                     SidebarItem.TV -> Unit
-                                    SidebarItem.NEWS -> com.arflix.tv.ui.components.NewsNavigation.open()
                                     SidebarItem.SETTINGS -> onNavigateToSettings()
+                                    SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem)
                                     null -> Unit
                                 }
                             }

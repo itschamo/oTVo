@@ -187,7 +187,7 @@ internal fun initialsFor(name: String): String {
     }
 }
 
-private fun safeChannelLogoUrl(raw: String?): String? {
+internal fun safeChannelLogoUrl(raw: String?): String? {
     val trimmed = raw?.trim().orEmpty()
     if (trimmed.isBlank()) return null
     val normalized = when {

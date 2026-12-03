@@ -13,14 +13,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,104 +44,93 @@ import coil.request.ImageRequest
 import com.arflix.tv.R
 import com.arflix.tv.data.model.MediaItem
 import com.arflix.tv.data.model.MediaType
+import com.arflix.tv.ui.components.sideNavSurface
 import com.arflix.tv.ui.components.movieGenreNameRes
 import com.arflix.tv.ui.components.tvGenreNameRes
 import com.arflix.tv.ui.skin.ArvioSkin
 import com.arflix.tv.ui.theme.Pink
 import com.arflix.tv.ui.theme.appBackgroundDark
 
-/** The compact bar's stops: the three tabs, the Search pill, then the Filters icon. */
-internal val BROWSE_TABS = listOf(DiscoverType.MOVIES, DiscoverType.TV_SHOWS, DiscoverType.ANIME)
-internal const val BROWSE_BAR_SEARCH = 3
-internal const val BROWSE_BAR_FILTERS = 4
-
 /** How long the focus must rest on a card before the hero loads its artwork and details. */
 internal const val HERO_DEBOUNCE_MS = 180L
 
-/** TV browse bar: Films / Séries TV / Anime / Search pills on the left, Filters icon on the right. */
-@OptIn(ExperimentalTvMaterial3Api::class)
+/**
+ * TV browse bar: only the Filters action, on the right. The Films / Series / Anime / Search tabs
+ * are gone: the side navigation already opens each of those destinations.
+ */
 @Composable
 internal fun BrowseBar(
-    selectedType: DiscoverType,
-    focusedIndex: Int,
     isFocused: Boolean,
-    searchActive: Boolean,
     filtersActive: Boolean,
     filtersSet: Boolean,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BROWSE_TABS.forEachIndexed { index, type ->
-            val focused = isFocused && focusedIndex == index
-            val selected = selectedType == type
-            Text(
-                text = stringResource(
-                    when (type) {
-                        DiscoverType.MOVIES -> R.string.movies
-                        DiscoverType.TV_SHOWS -> R.string.tv_shows
-                        else -> R.string.search_filter_anime
-                    }
-                ),
-                style = ArvioSkin.typography.sectionTitle.copy(
-                    fontSize = 16.sp,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = when {
-                    focused -> Color.Black
-                    selected -> Color.White
-                    else -> Color.White.copy(alpha = 0.6f)
-                },
-                modifier = Modifier
-                    .padding(end = 8.dp)
-                    .background(
-                        when {
-                            focused -> Color.White
-                            selected -> Color.White.copy(alpha = 0.16f)
-                            else -> Color.Transparent
-                        },
-                        RoundedCornerShape(50)
-                    )
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            )
-        }
-        // Search sits right after Anime, styled as one more tab pill.
-        val searchFocused = isFocused && focusedIndex == BROWSE_BAR_SEARCH
-        val searchColor = when {
-            searchFocused -> Color.Black
-            searchActive -> Color.White
-            else -> Color.White.copy(alpha = 0.6f)
-        }
-        Row(
-            modifier = Modifier
-                .padding(end = 8.dp)
-                .background(
-                    when {
-                        searchFocused -> Color.White
-                        searchActive -> Color.White.copy(alpha = 0.16f)
-                        else -> Color.Transparent
-                    },
-                    RoundedCornerShape(50)
-                )
-                .padding(horizontal = 16.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(Icons.Default.Search, contentDescription = null, tint = searchColor, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(
-                stringResource(R.string.search),
-                style = ArvioSkin.typography.sectionTitle.copy(
-                    fontSize = 16.sp,
-                    fontWeight = if (searchActive) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = searchColor
-            )
-        }
-        Spacer(Modifier.weight(1f))
         BrowseBarIcon(Icons.Default.Tune, stringResource(R.string.search_browse_filters),
-            focused = isFocused && focusedIndex == BROWSE_BAR_FILTERS, active = filtersActive || filtersSet)
+            focused = isFocused, active = filtersActive || filtersSet)
+    }
+}
+
+/**
+ * Films / Series categories, in the order the catalogue delivers its rows (provider order, never
+ * re-sorted). Opened by Left from the content's leftmost element; same surface as the side navigation.
+ */
+@Composable
+internal fun BrowseCategoryPanel(
+    titles: List<String>,
+    focusedIndex: Int,
+    selectedIndex: Int,
+    modifier: Modifier = Modifier
+) {
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (focusedIndex - 3).coerceAtLeast(0))
+    LaunchedEffect(focusedIndex) {
+        val target = (focusedIndex - 3).coerceAtLeast(0)
+        // LITE jumps instead of animating, like the rest of its focus moves.
+        if (com.arflix.tv.util.PerformanceMode.isLite) listState.scrollToItem(target) else listState.animateScrollToItem(target)
+    }
+    Column(
+        modifier = modifier
+            .width(300.dp)
+            .fillMaxHeight(0.86f)
+            .sideNavSurface()
+            .padding(horizontal = 8.dp, vertical = 16.dp)
+    ) {
+        Text(
+            stringResource(R.string.browse_categories),
+            style = ArvioSkin.typography.sectionTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.padding(start = 12.dp, bottom = 10.dp)
+        )
+        LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            itemsIndexed(titles) { index, title ->
+                val focused = index == focusedIndex
+                Text(
+                    text = title,
+                    style = ArvioSkin.typography.sectionTitle.copy(
+                        fontSize = 16.sp,
+                        fontWeight = if (focused || index == selectedIndex) FontWeight.Bold else FontWeight.Medium
+                    ),
+                    color = if (focused) Color.Black else Color.White.copy(alpha = if (index == selectedIndex) 1f else 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(
+                            when {
+                                focused -> Color.White
+                                index == selectedIndex -> Color.White.copy(alpha = 0.16f)
+                                else -> Color.Transparent
+                            },
+                            RoundedCornerShape(50)
+                        )
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
     }
 }
 
@@ -173,10 +165,10 @@ internal fun BrowseHeroBackdrop(item: MediaItem?) {
             )
         }
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
-            0.0f to background, 0.30f to background.copy(alpha = 0.92f), 0.62f to background.copy(alpha = 0.25f), 1.0f to Color.Transparent
+            0.0f to Color.Black, 0.34f to Color.Black.copy(alpha = 0.95f), 0.55f to Color.Black.copy(alpha = 0.62f), 0.78f to Color.Black.copy(alpha = 0.15f), 1.0f to Color.Transparent
         )))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0.0f to background.copy(alpha = 0.55f), 0.22f to Color.Transparent, 0.65f to Color.Transparent, 1.0f to background
+            0.0f to background.copy(alpha = 0.45f), 0.20f to Color.Transparent, 0.50f to Color.Transparent, 0.80f to Color.Black.copy(alpha = 0.80f), 1.0f to background
         )))
     }
 }
@@ -193,7 +185,7 @@ internal fun BrowseHeroInfo(item: MediaItem?, details: BrowseHeroDetails?, modif
         ) {
             Text(
                 item.title,
-                style = ArvioSkin.typography.heroTitle.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
+                style = ArvioSkin.typography.heroTitle.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
                 color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             val length = details?.seasonCount?.takeIf { it > 0 }

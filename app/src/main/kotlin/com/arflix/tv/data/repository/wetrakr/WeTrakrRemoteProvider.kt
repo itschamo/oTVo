@@ -106,7 +106,7 @@ class WeTrakrRemoteProvider @Inject constructor(private val api: WeTrakrReposito
             }
             val playback = row.obj("playback")
             val progress = if (upNext) 0 else playback.text("progress_percent")?.toFloatOrNull()?.toInt()?.coerceIn(0, 100) ?: return
-            if (!upNext && (progress <= 0 || progress >= 90)) return
+            if (!upNext && (progress <= 0 || progress >= com.arflix.tv.util.Constants.WATCHED_THRESHOLD)) return
             val duration = playback.int("runtime_seconds")?.toLong() ?: 0L
             result += ContinueWatchingItem(id = id, title = show.text("title").orEmpty(), mediaType = if (isMovie) MediaType.MOVIE else MediaType.TV,
                 progress = progress, season = season, episode = episode, episodeTitle = ep.text("title"),

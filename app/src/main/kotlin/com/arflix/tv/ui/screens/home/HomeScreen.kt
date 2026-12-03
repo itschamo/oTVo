@@ -159,6 +159,7 @@ import com.arflix.tv.ui.components.TrailerPlayer
 import com.arflix.tv.ui.components.CardLayoutMode
 import com.arflix.tv.ui.components.AppTopBar
 import com.arflix.tv.ui.components.AppTopBarContentTopInset
+import com.arflix.tv.ui.components.SideNavContentStartPadding
 import com.arflix.tv.data.model.SportsAddonCapabilities
 import com.arflix.tv.ui.components.SkeletonMobileHeroBanner
 import com.arflix.tv.ui.components.SkeletonPosterCard
@@ -178,6 +179,7 @@ import com.arflix.tv.ui.components.rememberCatalogueRowLayoutMode
 import com.arflix.tv.ui.components.SidebarItem
 import com.arflix.tv.ui.components.topBarFocusedItem
 import com.arflix.tv.ui.components.topBarMaxIndex
+import com.arflix.tv.ui.components.topBarSelectedIndex
 import com.arflix.tv.ui.focus.arvioManualBringIntoViewBoundary
 import com.arflix.tv.ui.focus.arvioDpadFocusGroup
 import com.arflix.tv.ui.focus.isArvioDpadNavigationKey
@@ -267,6 +269,8 @@ internal class HomeFocusState(
     // focused from the billboard, so Down returns there instead of to a row.
     var isHeroFocused by mutableStateOf(false)
     var heroButtonIndex by mutableIntStateOf(0)
+    // The carousel's slide indicators under the hero buttons hold focus.
+    var heroDotsFocused by mutableStateOf(false)
     var sidebarFocusIndex by mutableIntStateOf(initialSidebarIndex)
     var currentRowIndex by mutableIntStateOf(initialRowIndex)
     var currentItemIndex by mutableIntStateOf(initialItemIndex)
@@ -297,6 +301,7 @@ internal class HomeFocusState(
         isSidebarFocused = false
         isHeroFocused = billboard
         heroButtonIndex = 0
+        heroDotsFocused = false
         userHasNavigated = true
         lastNavEventTime = now
         scrollResetRequest++
@@ -391,7 +396,7 @@ internal class HomeFocusState(
 
 @Composable
 internal fun localizedCategoryTitle(category: Category): String = when (category.id) {
-    "continue_watching"        -> stringResource(R.string.continue_watching)
+    "continue_watching"        -> stringResource(R.string.watch_history)
     HOME_WATCHLIST_ROW_ID       -> stringResource(R.string.watchlist)
     HOME_COMING_UP_ROW_ID      -> stringResource(R.string.home_coming_up)
     "trending_movies"          -> stringResource(R.string.trending_movies)
@@ -509,6 +514,7 @@ internal fun clampHomeItemIndex(items: List<MediaItem>, index: Int): Int {
 
 /** A fully loaded row shorter than this already shows everything, so it gets no "View all". */
 private const val HOME_VIEW_ALL_MIN_ITEMS = 15
+/** How long a hero carousel slide stays when the user leaves the hero alone. */
 
 /** Focus-anchor key recorded while a row's trailing "View all" card is focused. */
 private const val HOME_VIEW_ALL_FOCUS_KEY = "__view_all__"
@@ -929,7 +935,12 @@ fun HomeScreen(
         )
     }
     val displayCategories = remember(rawDisplayCategories, homeWatchlistItems, upcomingItems, kidsFilterState) {
-        val rows = withHomeWatchlistRow(deduplicateHomeCategories(rawDisplayCategories), homeWatchlistItems, enabled = true)
+        // Watch history is VOD only: live channels never appear in it.
+        val vodHistory = rawDisplayCategories.mapNotNull { row ->
+            if (row.id != "continue_watching") row
+            else row.copy(items = row.items.filterNot { it.status?.startsWith("iptv:") == true }).takeIf { it.items.isNotEmpty() }
+        }
+        val rows = withHomeWatchlistRow(deduplicateHomeCategories(vodHistory), homeWatchlistItems, enabled = true)
         withHomeComingUpRow(rows, viewModel.filterForKids(upcomingItems, kidsFilterState))
     }
     val displayHeroItem = uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
@@ -972,72 +983,14 @@ fun HomeScreen(
             )
         )
     }
-    val contentStartPadding = if (isMobile) 16.dp else 36.dp
+    // TV: clears the floating side navigation on the left.
+    val contentStartPadding = if (isMobile) 16.dp else SideNavContentStartPadding
 
     // Use rememberSaveable to persist focus position across navigation (back from details page)
     val focusState = rememberSaveable(currentProfile?.id, saver = HomeFocusState.Saver) { HomeFocusState() }
-    // Netflix-style Home (TV only): a billboard above the rows, and the focused card
-    // of the focused row expands with its description below it.
-    val netflixHome = !isMobile && uiState.netflixHomeStyle
-    LaunchedEffect(netflixHome) {
-        if (!netflixHome) {
-            focusState.isHeroFocused = false
-        } else if (!focusState.userHasNavigated) {
-            focusState.isHeroFocused = true
-            focusState.heroButtonIndex = 0
-        }
-    }
-    // A random title per Home visit; saved so returning from Details keeps it.
-    var billboardKey by rememberSaveable(currentProfile?.id) { mutableStateOf<String?>(null) }
-    var billboardItem by remember(currentProfile?.id) { mutableStateOf<MediaItem?>(null) }
-    LaunchedEffect(netflixHome, displayCategories, kidsFilterState) {
-        if (!netflixHome) return@LaunchedEffect
-        val candidates = netflixBillboardCandidates(displayCategories.filterNot { it.id == HOME_COMING_UP_ROW_ID }) { item ->
-            viewModel.isIptvItem(item) || viewModel.isCollectionItem(item) || viewModel.isSportsHomeItem(item)
-        }
-        // The billboard keeps its title for the whole visit; on a kids profile that title
-        // must still pass the age filter, or it is picked again from the filtered rows.
-        if (billboardItem?.let(kidsFilterState::allows) == false) {
-            billboardItem = null
-            billboardKey = null
-        }
-        if (candidates.isEmpty()) return@LaunchedEffect
-        val restored = billboardItem ?: billboardKey?.let { key -> candidates.firstOrNull { homeRowItemKey(it) == key } }
-        // A new visit shows a title from the top of the day that recent visits did not show.
-        val selected = stableNetflixBillboard(restored, candidates) { list ->
-            chooseNetflixBillboard(list, NetflixBillboardHistory.read(context, currentProfile?.id)).also {
-                NetflixBillboardHistory.record(context, currentProfile?.id, homeRowItemKey(it))
-            }
-        }
-        billboardItem = selected
-        billboardKey = selected?.let(::homeRowItemKey)
-    }
-    // Home finished loading and no row offers a billboard title: collapse the billboard
-    // and move focus off it, or Home opens on an empty black box that Up can't return to.
-    // Addon rows (the last billboard fallback) can land after Home reports loaded, so
-    // give them a grace period, and hand focus back if a title arrives before any input.
-    var billboardHidden by remember(currentProfile?.id) { mutableStateOf(false) }
-    val billboardLoading = uiState.isLoading || uiState.isInitialLoad
-    LaunchedEffect(focusState, netflixHome, billboardItem != null, billboardLoading) {
-        updateNetflixBillboardVisibility(
-            enabled = netflixHome,
-            hasCandidate = billboardItem != null,
-            isLoading = billboardLoading,
-            wasHidden = billboardHidden,
-            focusState = focusState,
-            categories = { latestDisplayCategories },
-            onHiddenChanged = { billboardHidden = it }
-        )
-    }
-    // While the billboard is focused it is the ViewModel's hero, which loads its
-    // details, logo and trailer exactly as for a focused card.
-    val vmHeroKey = uiState.heroItem?.let { homeRowItemKey(it) }
-    LaunchedEffect(netflixHome, focusState.isHeroFocused, billboardKey, billboardItem != null, vmHeroKey) {
-        val item = billboardItem ?: return@LaunchedEffect
-        if (netflixHome && focusState.isHeroFocused && !uiState.heroItem.isSameHomeHero(item)) {
-            viewModel.updateHeroItem(item)
-        }
-    }
+    // TV Home has no billboard: the focus-driven hero above the rows replaces it. A focus
+    // state saved while the old billboard held focus must not keep pointing at it.
+    LaunchedEffect(Unit) { focusState.isHeroFocused = false }
     val fastScrollThresholdMs = 650L
     // How long the D-pad must sit still before the hero starts a live IPTV preview.
     // This gates only the IPTV branch of heroVideoUrl (collection MP4s skip it), so it is
@@ -1111,12 +1064,6 @@ fun HomeScreen(
             uiState.heroItem.isSameHomeHero(focusedHomeItem) && displayHeroItem.isSameHomeHero(focusedHomeItem) &&
             !viewModel.isIptvItem(focusedHomeItem) && !viewModel.isCollectionItem(focusedHomeItem) &&
             !viewModel.isSportsHomeItem(focusedHomeItem)
-    }
-
-    val billboardTrailerKey = uiState.heroTrailerKey.takeIf {
-        // Only while the billboard itself has focus: the top bar above it stops the trailer.
-        netflixHome && uiState.trailerAutoPlay && !homeOverlayOpen && focusState.isHeroFocused &&
-            !focusState.isSidebarFocused && billboardItem != null && uiState.heroItem.isSameHomeHero(billboardItem)
     }
 
     BackHandler(enabled = showContextMenu) {
@@ -1277,7 +1224,6 @@ fun HomeScreen(
         heroIptvPreviewGate = displayHeroItem?.takeIf { isHeroIptv }?.let { viewModel.iptvPreviewGate(it.id) }
     }
     val heroVideoUrl = when {
-        netflixHome && focusState.isHeroFocused -> null
         !isMobile && !focusState.userHasNavigated -> null
         !heroVideoAllowed -> null
         !isHomeStarted -> null
@@ -1471,10 +1417,12 @@ fun HomeScreen(
         }
         // On mobile, the hero backdrop is rendered inline inside MobileHomeRowsLayer — skip the fixed backdrop.
         // On TV, fill the entire screen with the backdrop.
-        if (!isMobile && !netflixHome) {
+        if (!isMobile) {
             val backdropModifier = Modifier.fillMaxSize()
+            // LITE: no full-screen hero image, only the gradient (the hero text stays).
+            val heroBackdrop = settledBackdrop.takeIf { !com.arflix.tv.util.PerformanceMode.isLite }
             Box(modifier = backdropModifier) {
-                if (!showCinematicHomeLayer || settledBackdrop == null) {
+                if (!showCinematicHomeLayer || heroBackdrop == null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -1484,9 +1432,9 @@ fun HomeScreen(
                     )
                 }
 
-                if (showCinematicHomeLayer && settledBackdrop != null) {
+                if (showCinematicHomeLayer && heroBackdrop != null) {
                     HomeBackdropCrossfade(
-                        backdropUrl = settledBackdrop,
+                        backdropUrl = heroBackdrop,
                         backdropSize = backdropSize,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1529,13 +1477,13 @@ fun HomeScreen(
                             val isRtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
                             val leftScrim = Brush.horizontalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to Color.Black.copy(alpha = 0.95f),
-                                    0.12f to Color.Black.copy(alpha = 0.88f),
-                                    0.22f to Color.Black.copy(alpha = 0.72f),
-                                    0.32f to Color.Black.copy(alpha = 0.50f),
-                                    0.42f to Color.Black.copy(alpha = 0.30f),
-                                    0.55f to Color.Black.copy(alpha = 0.10f),
-                                    0.65f to Color.Transparent,
+                                    // Near-opaque behind the title/synopsis column, fading out over the right half.
+                                    0.0f to Color.Black.copy(alpha = 0.97f),
+                                    0.18f to Color.Black.copy(alpha = 0.94f),
+                                    0.30f to Color.Black.copy(alpha = 0.82f),
+                                    0.42f to Color.Black.copy(alpha = 0.55f),
+                                    0.55f to Color.Black.copy(alpha = 0.22f),
+                                    0.68f to Color.Transparent,
                                     1.0f to Color.Transparent
                                 ),
                                 startX = if (isRtl) width else 0f,
@@ -1555,9 +1503,9 @@ fun HomeScreen(
                             val bottomScrim = Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to Color.Transparent,
-                                    0.85f to Color.Transparent,
-                                    0.92f to Color.Black.copy(alpha = 0.5f),
-                                    1.0f to Color.Black.copy(alpha = 0.85f)
+                                    0.35f to Color.Black.copy(alpha = 0.45f),
+                                    0.70f to Color.Black.copy(alpha = 0.85f),
+                                    1.0f to Color.Black.copy(alpha = 0.97f)
                                 ),
                                 startY = 0f,
                                 endY = height
@@ -1565,8 +1513,8 @@ fun HomeScreen(
                             onDrawBehind {
                                 drawRect(
                                     brush = leftScrim,
-                                    topLeft = Offset(if (isRtl) width * 0.34f else 0f, 0f),
-                                    size = Size(width * 0.66f, height)
+                                    topLeft = Offset(if (isRtl) width * 0.30f else 0f, 0f),
+                                    size = Size(width * 0.70f, height)
                                 )
                                 drawRect(
                                     brush = topScrim,
@@ -1574,8 +1522,8 @@ fun HomeScreen(
                                 )
                                 drawRect(
                                     brush = bottomScrim,
-                                    topLeft = Offset(0f, height * 0.84f),
-                                    size = Size(width, height * 0.16f)
+                                    topLeft = Offset(0f, height * 0.45f),
+                                    size = Size(width, height * 0.55f)
                                 )
                             }
                         }
@@ -1583,28 +1531,21 @@ fun HomeScreen(
             }
         } // end if (!isMobile) backdrop
 
-        // Netflix mode has no backdrop, but a focused service card still previews behind
-        // the rows, as on the classic Home. Channels preview inside their expanded card.
-        if (netflixHome && !isHeroIptv && heroExoPlayer != null && (heroVideoUrl != null || heroVideoAlpha > 0.01f)) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = heroVideoAlpha }
-            ) {
-                HomeHeroVideoSurface(player = heroExoPlayer, modifier = Modifier.fillMaxSize())
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.75f),
-                                0.35f to Color.Black.copy(alpha = 0.35f),
-                                0.7f to Color.Black.copy(alpha = 0.55f),
-                                1f to Color.Black.copy(alpha = 0.9f)
-                            )
-                        )
-                )
-            }
+        // The hero sits under the rows and the side navigation; menus drawn later stay on top.
+        if (showCinematicHomeLayer) {
+            HomeHeroLayer(
+                heroItem = displayHeroItem,
+                heroLogoUrl = displayHeroLogo,
+                heroOverviewOverride = displayHeroOverview,
+                contentStartPadding = contentStartPadding,
+                isMobile = isMobile,
+                showBudget = uiState.showBudget,
+                compactForTrailer = reserveTrailerSpace,
+                onNavigateToDetails = { type, id, s, ep -> navigateToDetailsWithCache(type, id, s, ep, false) },
+                onNavigateToTv = { channelId, streamUrl -> onNavigateToTv(channelId, streamUrl) },
+                isIptvItem = { item -> viewModel.isIptvItem(item) },
+                getIptvChannelId = { item -> viewModel.getIptvChannelId(item) }
+            )
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1677,27 +1618,6 @@ fun HomeScreen(
             onSwitchProfile = onSwitchProfile,
             onExitApp = onExitApp,
             featuredTrailerKey = if (uiState.trailerInCards) focusedHomeTrailerKey else null,
-            netflix = if (netflixHome) {
-                val billboard = billboardItem?.let { item ->
-                    uiState.heroItem?.takeIf { it.isSameHomeHero(item) } ?: item
-                }
-                NetflixHomeContent(
-                    billboardItem = billboard,
-                    billboardLogoUrl = billboard?.let { item ->
-                        uiState.heroLogoUrl?.takeIf { uiState.heroItem.isSameHomeHero(item) }
-                            ?: cardLogoUrls["${item.mediaType}_${item.id}"]
-                    },
-                    billboardTrailerKey = billboardTrailerKey,
-                    featuredItem = uiState.heroItem,
-                    cardTrailerKey = focusedHomeTrailerKey,
-                    cardTrailerDelayMs = uiState.trailerDelaySeconds * 1000L,
-                    trailerVolume = if (uiState.trailerSoundEnabled) 1f else 0f,
-                    featuredOverview = displayHeroOverview,
-                    channelPreviewPlayer = heroExoPlayer?.takeIf { isHeroIptv },
-                    channelPreviewItem = displayHeroItem?.takeIf { isHeroIptv },
-                    billboardHidden = billboardHidden
-                )
-            } else null,
             onBillboardOpen = { item, play ->
                 navigateToDetailsWithCache(
                     item.mediaType, item.id,
@@ -1716,24 +1636,6 @@ fun HomeScreen(
             }
         )
         } // end trailer-dim wrapper
-
-        if (showCinematicHomeLayer && !netflixHome) {
-            Box(modifier = Modifier.fillMaxSize()) {
-            HomeHeroLayer(
-                heroItem = displayHeroItem,
-                heroLogoUrl = displayHeroLogo,
-                heroOverviewOverride = displayHeroOverview,
-                contentStartPadding = contentStartPadding,
-                isMobile = isMobile,
-                showBudget = uiState.showBudget,
-                compactForTrailer = reserveTrailerSpace,
-                onNavigateToDetails = { type, id, s, ep -> navigateToDetailsWithCache(type, id, s, ep, false) },
-                onNavigateToTv = { channelId, streamUrl -> onNavigateToTv(channelId, streamUrl) },
-                isIptvItem = { item -> viewModel.isIptvItem(item) },
-                getIptvChannelId = { item -> viewModel.getIptvChannelId(item) }
-            )
-            } // end trailer-dim wrapper
-        }
 
         // Error state - show message when loading failed and no content
         if (!uiState.isLoading && displayCategories.isEmpty() && uiState.error != null) {
@@ -1933,8 +1835,9 @@ private fun HeroSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // Min height only: a two-line fallback title must not be clipped by the logo slot.
                 Box(
-                    modifier = Modifier.height(logoHeight),
+                    modifier = Modifier.heightIn(min = logoHeight),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     if (currentLogoUrl != null) {
@@ -1968,6 +1871,7 @@ private fun HeroSection(
                             text = currentItem.title.uppercase(),
                             style = ArflixTypography.heroTitle.copy(
                                 fontSize = 40.sp,
+                                lineHeight = 46.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 2.sp,
                                 shadow = textShadow
@@ -2331,11 +2235,8 @@ private fun HomeHeroLayer(
         val isCompactHeight = configuration.screenHeightDp < 720
         val heroTopPadding = AppTopBarContentTopInset + if (compactForTrailer) 0.dp else if (isCompactHeight) 10.dp else 16.dp
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(3f)
-        ) {
+        // No zIndex: draw order keeps it above the backdrop and under the rows and side navigation.
+        Box(modifier = Modifier.fillMaxSize()) {
             heroItem?.let { item ->
                 if (!item.status.orEmpty().startsWith("collection:")) {
                     HeroSection(
@@ -2845,7 +2746,6 @@ internal fun HomeInputLayer(
     reserveTrailerSpace: Boolean = featuredTrailerKey != null,
     featuredTrailerDelayMs: Long = 0L,
     featuredTrailerVolume: Float = 0f,
-    netflix: NetflixHomeContent? = null,
     onBillboardOpen: (item: MediaItem, play: Boolean) -> Unit = { _, _ -> },
     onOpenContextMenu: (MediaItem, Boolean) -> Unit,
 ) {
@@ -2862,7 +2762,7 @@ internal fun HomeInputLayer(
     val returnHomeToStart by rememberUpdatedState {
         selectPressedInHome = false
         selectDownAtMs = 0L
-        focusState.returnToStart(categories, SystemClock.elapsedRealtime(), netflix?.billboardItem != null)
+        focusState.returnToStart(categories, SystemClock.elapsedRealtime())
     }
 
     fun shortBack() {
@@ -2872,10 +2772,7 @@ internal fun HomeInputLayer(
             onExitApp()
         } else {
             focusState.recordSelection(categories)
-            if (netflix?.billboardItem != null && !focusState.isHeroFocused) {
-                focusState.isHeroFocused = true
-                focusState.heroButtonIndex = 0
-            } else focusState.isSidebarFocused = true
+            focusState.isSidebarFocused = true
         }
     }
 
@@ -2901,8 +2798,7 @@ internal fun HomeInputLayer(
     }
     val focusRecoveryDelayMs = 180L
     val dpadRepeatGate = rememberArvioDpadRepeatGate(
-        // The Netflix rail glides one card per held step; a faster repeat would outrun the glide.
-        horizontalMinRepeatIntervalMs = if (netflix != null) NETFLIX_HOLD_STEP_MS else 80L,
+        horizontalMinRepeatIntervalMs = 80L,
         verticalMinRepeatIntervalMs = 112L
     )
     // Profile avatar is always shown when a profile exists (clickable, opens
@@ -2930,7 +2826,7 @@ internal fun HomeInputLayer(
     LaunchedEffect(categories, categoryHasMoreMap) {
         if (categories.isEmpty()) return@LaunchedEffect
 
-        // The Netflix billboard is itself the start position; the rows below it start at the top.
+        // Before any input, Home starts on its preferred row.
         if (!focusState.userHasNavigated && !focusState.isSidebarFocused && !focusState.isHeroFocused) {
             val preferredStartRow = preferredHomeStartRowIndex(categories)
             if (focusState.currentRowIndex != preferredStartRow) {
@@ -2999,10 +2895,6 @@ internal fun HomeInputLayer(
             ) {
                 return@onPreviewKeyEvent true
             }
-            if (event.type == KeyEventType.KeyDown && isArvioDpadNavigationKey(event.key)) {
-                val horizontal = event.key == Key.DirectionLeft || event.key == Key.DirectionRight
-                focusState.horizontalHold = netflix != null && horizontal && event.nativeKeyEvent.repeatCount > 0
-            }
 
             // The trailing "View all" card is a virtual slot one past the row's last title.
             // getFocusedItem() falls back to the first title for that index, so Enter/Menu
@@ -3035,6 +2927,10 @@ internal fun HomeInputLayer(
             val movePrev = {
                 if (!focusState.isSidebarFocused) {
                     if (focusState.currentItemIndex == 0) {
+                        // Left from a row's first title opens the side navigation on Home.
+                        focusState.recordSelection(categories)
+                        focusState.sidebarFocusIndex = topBarSelectedIndex(SidebarItem.HOME, hasProfile)
+                        focusState.isSidebarFocused = true
                         true
                     } else {
                         focusState.currentItemIndex--
@@ -3053,21 +2949,6 @@ internal fun HomeInputLayer(
             // Reconcile against this render's data before applying new input, not in
             // an asynchronous effect after a background update and key press race.
             focusState.reconcile(categories, categoryHasMoreMap)
-            if (netflix != null) {
-                handleNetflixHomeKey(
-                    event = event,
-                    netflix = netflix,
-                    focusState = focusState,
-                    categories = categories,
-                    isRtl = isRtl,
-                    onBillboardOpen = onBillboardOpen,
-                    onOpenContextMenu = onOpenContextMenu
-                )?.let { netflixHandled ->
-                    selectPressedInHome = false
-                    selectDownAtMs = 0L
-                    return@onPreviewKeyEvent netflixHandled
-                }
-            }
             val handled = when (event.type) {
                 KeyEventType.KeyDown -> when (event.key) {
                     Key.Enter, Key.DirectionCenter -> {
@@ -3078,13 +2959,13 @@ internal fun HomeInputLayer(
                             if (hasProfile && focusState.sidebarFocusIndex == 0) {
                                 onSwitchProfile()
                             } else {
-                                when (topBarFocusedItem(focusState.sidebarFocusIndex, hasProfile)) {
+                                when (val navItem = topBarFocusedItem(focusState.sidebarFocusIndex, hasProfile)) {
                                     SidebarItem.SEARCH -> onNavigateToSearch()
                                     SidebarItem.HOME -> Unit
                                     SidebarItem.WATCHLIST -> onNavigateToWatchlist()
                                     SidebarItem.TV -> onNavigateToTv(null, null)
-                                    SidebarItem.NEWS -> com.arflix.tv.ui.components.NewsNavigation.open()
                                     SidebarItem.SETTINGS -> onNavigateToSettings()
+                                    SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem)
                                     null -> Unit
                                 }
                             }
@@ -3132,10 +3013,7 @@ internal fun HomeInputLayer(
                             focusState.lastNavEventTime = SystemClock.elapsedRealtime()
                             true
                         } else {
-                            categories.getOrNull(focusState.currentRowIndex)?.id?.let { categoryId ->
-                                focusState.rowItemIndicesByCategoryId[categoryId] = focusState.currentItemIndex
-                            }
-                            focusState.isSidebarFocused = true
+                            // Up stops at the first row; Left or Back opens the side navigation.
                             true
                         }
                     }
@@ -3245,6 +3123,9 @@ internal fun HomeInputLayer(
                                             onNavigateToTv(iptvId, null)
                                         } else if (collectionId != null) {
                                             onNavigateToCollection(collectionId)
+                                        } else if (categories.getOrNull(focusState.currentRowIndex)?.id == "continue_watching") {
+                                            // Watch history plays straight away; the player resumes or restarts at 95 %.
+                                            onBillboardOpen(item, true)
                                         } else {
                                             onNavigateToDetails(item.mediaType, item.id, item.nextEpisode?.seasonNumber, item.nextEpisode?.episodeNumber)
                                         }
@@ -3282,18 +3163,6 @@ internal fun HomeInputLayer(
             .focusable()
             .then(keyEventModifier)
     ) {
-        if (!isMobile) {
-            AppTopBar(
-                selectedItem = SidebarItem.HOME,
-                isFocused = focusState.isSidebarFocused,
-                focusedIndex = focusState.sidebarFocusIndex,
-                profile = currentProfile,
-                profileCount = profileCount,
-                clockFormat = clockFormat,
-                hasUpdateBadge = hasUpdateBadge
-            )
-        }
-
         HomeRowsLayer(
             categories = categories,
             cardLogoUrls = cardLogoUrls,
@@ -3327,11 +3196,6 @@ internal fun HomeInputLayer(
             reserveTrailerSpace = reserveTrailerSpace,
             featuredTrailerDelayMs = featuredTrailerDelayMs,
             featuredTrailerVolume = featuredTrailerVolume,
-            netflix = netflix,
-            // Channels expand like titles (their live preview plays in the card).
-            isSpecialItem = { item ->
-                isSportsHomeItem(item) || item.status?.startsWith("collection:") == true
-            },
             onItemClick = { item ->
                 if (!isActionableHomeItem(item)) {
                     return@HomeRowsLayer
@@ -3364,6 +3228,19 @@ internal fun HomeInputLayer(
                 }
             } else null
         )
+
+        // After the rows: the side navigation is always drawn in front of the posters.
+        if (!isMobile) {
+            AppTopBar(
+                selectedItem = SidebarItem.HOME,
+                isFocused = focusState.isSidebarFocused,
+                focusedIndex = focusState.sidebarFocusIndex,
+                profile = currentProfile,
+                profileCount = profileCount,
+                clockFormat = clockFormat,
+                hasUpdateBadge = hasUpdateBadge
+            )
+        }
     }
 }
 
@@ -3401,28 +3278,12 @@ private fun HomeRowsLayer(
     reserveTrailerSpace: Boolean = featuredTrailerKey != null,
     featuredTrailerDelayMs: Long = 0L,
     featuredTrailerVolume: Float = 0f,
-    netflix: NetflixHomeContent? = null,
-    isSpecialItem: (MediaItem) -> Boolean = { false },
     onItemClick: (MediaItem) -> Unit,
     onItemLongClick: ((MediaItem, Boolean) -> Unit)? = null
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    if (!isMobile && netflix != null) {
-        NetflixTvHomeRowsLayer(
-            categories = categories,
-            cardLogoUrls = cardLogoUrls,
-            focusState = focusState,
-            contentStartPadding = contentStartPadding,
-            categoryHasMoreMap = categoryHasMoreMap,
-            smoothScrolling = smoothScrolling,
-            onLoadMoreCategory = onLoadMoreCategory,
-            onViewAllCategory = onViewAllCategory,
-            netflix = netflix,
-            isSpecialItem = isSpecialItem,
-            onItemClick = onItemClick
-        )
-    } else if (isMobile) {
+    if (isMobile) {
         HomeOrientationState(isLandscape) {
             if (isLandscape) {
                 LandscapeHomeRowsLayer(
@@ -3916,7 +3777,7 @@ private fun TvHomeRowsLayer(
             .fillMaxSize()
             .padding(top = 24.dp)
     ) {
-        val normalRowsHeight = if (maxHeight < 600.dp) 238.dp else (maxHeight * 0.35f).coerceIn(260.dp, 340.dp)
+        val normalRowsHeight = if (maxHeight < 600.dp) 226.dp else (maxHeight * 0.33f).coerceIn(244.dp, 320.dp)
         val rowsViewportHeight = if (reserveTrailerSpace) maxOf(284.dp, normalRowsHeight) else normalRowsHeight
         val listState = rememberLazyListState()
         var appliedScrollReset by rememberSaveable { mutableIntStateOf(0) }
@@ -3992,7 +3853,7 @@ private fun TvHomeRowsLayer(
                     val rowKey = remember(category.id) { "home:${category.id}" }
                     val rowUsePosterCards = rememberCatalogueRowLayoutMode(rowKey) == CardLayoutMode.POSTER
                     val rowHeight = if (rowIsFocused && reserveTrailerSpace) 284.dp else
-                        if (category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp
+                        if (category.isPortrait(rowUsePosterCards)) 232.dp else 192.dp
                     val onRowLoadMore = remember(category.id) {
                         { onLoadMoreCategory(category.id) }
                     }
@@ -4285,7 +4146,8 @@ internal fun ContentRow(
     // existing row spacing. ~5% smaller than before.
     val effectivePosterMode = category.isPortrait(usePosterCards)
     val cardAspectRatio = if (effectivePosterMode) 2f / 3f else 16f / 9f
-    val itemWidth = if (effectivePosterMode) HOME_TV_POSTER_CARD_WIDTH_DP.dp else HOME_TV_LANDSCAPE_CARD_WIDTH_DP.dp
+    // Scaled to 92 % so the focus-driven hero and the first row both fit without overlap.
+    val itemWidth = (if (effectivePosterMode) HOME_TV_POSTER_CARD_WIDTH_DP.dp else HOME_TV_LANDSCAPE_CARD_WIDTH_DP.dp) * HOME_TV_ROW_SCALE
     val itemSpacing = 14.dp
     val itemsToRender = remember(category.items) {
         if (category.items.isEmpty()) {

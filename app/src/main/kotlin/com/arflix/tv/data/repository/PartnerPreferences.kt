@@ -20,7 +20,7 @@ import javax.inject.Singleton
 
 internal object PartnerPreferencePolicy {
     val names = mapOf(
-        "netflixHomeStyle" to "netflix_home_style", "watchlistOnHome" to "watchlist_on_home",
+        "watchlistOnHome" to "watchlist_on_home",
         "trailerAutoPlay" to "trailer_auto_play", "trailerInCards" to "trailer_in_cards",
         "trailerSoundEnabled" to "trailer_sound_enabled", "autoPlayNext" to "auto_play_next",
         "autoPlaySingleSource" to "auto_play_single_source", "showBudget" to "show_budget_on_home",
@@ -32,7 +32,9 @@ internal object PartnerPreferencePolicy {
     private val enums = mapOf("cardLayoutMode" to setOf("landscape", "poster"),
         "clockFormat" to setOf("12h", "24h"), "streamSearchMode" to setOf("parallel", "sequential"),
         "animeEpisodeStructuring" to setOf("broadcast", "standard"))
-    fun parse(json: JsonObject): Map<String, Any> = json.entrySet().associate { (key, value) ->
+    /** Retired settings still sent by older partner servers: ignored instead of failing the whole delivery. */
+    private val retired = setOf("netflixHomeStyle")
+    fun parse(json: JsonObject): Map<String, Any> = json.entrySet().filter { it.key !in retired }.associate { (key, value) ->
         val name = names[key] ?: error("Unsupported preference")
         val options = enums[key]
         val parsed: Any = if (options == null) {
@@ -52,7 +54,7 @@ internal object PartnerPreferencePolicy {
         key.contains("iptv_m3u") || key.contains("iptv_epg_url") || key.contains("iptv_playlists") ||
             key.contains("stalker") || key.contains("home_server_connection") || key.contains("torrserver") ||
             key.contains("stream_provider") || key.contains("stream_integration") -> permissions.addConnections
-        listOf("netflix_home_style", "watchlist_on_home", "card_layout_mode", "show_budget_on_home",
+        listOf("watchlist_on_home", "card_layout_mode", "show_budget_on_home",
             "show_episode_ratings", "iptv_favorites_on_home", "spoiler_blur", "clock_format", "accent_color",
             "oled_black_background", "smooth_scrolling", "tv_text_size").any { key.endsWith(it) } -> permissions.editAppearance
         listOf("auto_play", "trailer_", "subtitle_size", "subtitle_color", "subtitle_style", "subtitle_font",

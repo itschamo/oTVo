@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,7 +23,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +67,25 @@ val AppTopBarContentTopInset = 98.dp
 /** On mobile/tablet where the topbar is hidden, use a small status-bar-like inset instead. */
 val MobileContentTopInset = 16.dp
 val AppTopBarHorizontalPadding = 28.dp
+/** TV content start margin: the collapsed side navigation pill (16 + 60 dp) plus room for the focused card's zoom. */
+val SideNavContentStartPadding = 104.dp
+private val SideNavShape = RoundedCornerShape(32.dp)
+
+/**
+ * The side navigation's surface: near-opaque dark gradient, lit edge, elevation (off in LITE).
+ * Shared with panels that open beside it (Films/Series categories) so both read as one rail.
+ */
+fun Modifier.sideNavSurface(shape: androidx.compose.ui.graphics.Shape = SideNavShape): Modifier = this
+    .then(if (com.arflix.tv.util.PerformanceMode.isLite) Modifier else Modifier.shadow(20.dp, shape))
+    .clip(shape)
+    .background(
+        Brush.horizontalGradient(
+            0f to Color(0xFF08080A).copy(alpha = 0.95f),
+            0.8f to Color(0xFF0C0C10).copy(alpha = 0.94f),
+            1f to Color(0xFF1A1A20).copy(alpha = 0.96f)
+        )
+    )
+    .border(1.dp, Color.White.copy(alpha = 0.16f), shape)
 
 // Navigation items that appear CENTERED in the top bar (Search, Home, Watchlist, TV).
 // Settings is NOT in this list — it's rendered as a standalone gear icon on the right.
@@ -92,6 +118,13 @@ fun topBarFocusedItem(focusedIndex: Int, hasProfile: Boolean): SidebarItem? {
     return NAV_ITEMS.getOrNull(itemIndex)
 }
 
+/**
+ * The app's navigation on TV: a floating translucent pill on the left (icons centred, a round
+ * highlight on the current tab) that widens to show labels while it holds focus, and the time
+ * and short date at the top right. It keeps the top bar's name and index model, so every screen
+ * drives it as before; MainActivity turns Up/Down into moves along it while it is focused.
+ * Outside Home it only appears while focused, so it never covers a screen's own left column.
+ */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun AppTopBar(
@@ -105,231 +138,91 @@ fun AppTopBar(
     hasUpdateBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val showProfile = profile != null
-    val hasProfile = showProfile
+    val hasProfile = profile != null
     val currentTime = rememberTopBarTime(clockFormat)
-    val navItems = NAV_ITEMS
-    val selectedIndex = topBarSelectedIndex(selectedItem, hasProfile)
+    val currentDate = remember(currentTime) { SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date()) }
     val safeFocusedIndex = focusedIndex.coerceAtMost(topBarMaxIndex(hasProfile))
-    // Settings gear is always the last focusable index
     val settingsIndex = topBarMaxIndex(hasProfile)
-    val settingsFocused = isFocused && safeFocusedIndex == settingsIndex
-    val settingsSelected = selectedItem == SidebarItem.SETTINGS
+    val lite = com.arflix.tv.util.PerformanceMode.isLite
+    val owner = remember { Any() }
+    SideEffect {
+        if (isFocused) SideNavigation.focusOwner = owner
+        else if (SideNavigation.focusOwner === owner) SideNavigation.focusOwner = null
+    }
+    DisposableEffect(owner) {
+        onDispose { if (SideNavigation.focusOwner === owner) SideNavigation.focusOwner = null }
+    }
 
-    Box(
-        modifier = modifier
-            .testTag("app-topbar")
-            .fillMaxWidth()
-            .height(AppTopBarContentTopInset)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Black.copy(alpha = 0.72f),
-                        Color.Black.copy(alpha = 0.36f),
-                        Color.Transparent
-                    )
-                )
-            )
-    ) {
+    Box(modifier = modifier.testTag("app-topbar").fillMaxSize()) {
+        // ── Top right: time and short date only ──
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(AppTopBarHeight)
-                .padding(start = AppTopBarHorizontalPadding, end = AppTopBarHorizontalPadding, top = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .align(Alignment.TopEnd)
+                .padding(top = 22.dp, end = AppTopBarHorizontalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // ── LEFT: Profile avatar (only if multiple profiles) ──
-            if (showProfile && profile != null) {
-                TopBarProfileAvatar(
-                    profile = profile,
-                    isFocused = isFocused && safeFocusedIndex == 0
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-            }
+            Text(text = currentTime, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
+            Text(text = currentDate, fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+        }
 
-            // ── CENTER: Navigation chips (Search, Home, Watchlist, TV) ──
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    navItems.forEachIndexed { index, item ->
-                        val itemFocusIndex = if (hasProfile) index + 1 else index
-                        TopBarNavChip(
-                            item = item,
-                            isFocused = isFocused && safeFocusedIndex == itemFocusIndex,
-                            isSelected = selectedIndex == itemFocusIndex,
-                        )
-                    }
-                }
+        // ── Left: floating navigation pill ──
+        // Always shown on the catalogue screens (their content starts after SideNavContentStartPadding).
+        val catalogue = selectedItem == SidebarItem.HOME || selectedItem == SidebarItem.MOVIES || selectedItem == SidebarItem.SERIES
+        if (isFocused || catalogue) Column(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 16.dp)
+                .testTag("side-nav")
+                // Near-opaque with a lit edge and elevation, so it stays readable over any backdrop or details page.
+                .sideNavSurface()
+                .padding(horizontal = 8.dp, vertical = 12.dp)
+                .then(if (lite) Modifier else Modifier.animateContentSize(tween(AnimationConstants.DURATION_FAST))),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (profile != null) {
+                SideNavEntry(
+                    label = profile.name,
+                    expanded = isFocused,
+                    isFocused = isFocused && safeFocusedIndex == 0,
+                    isSelected = false,
+                    tag = "topbar-profile"
+                ) { ProfileAvatarVisual(profile = profile, letterFontSize = 12.sp, iconPadding = 3.dp) }
+                Spacer(Modifier.height(10.dp))
             }
-
-            // ── RIGHT: Settings gear + clock ──
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.End)
-            ) {
-                // Settings gear icon (no text label)
-                TopBarSettingsGear(
-                    isFocused = settingsFocused,
-                    isSelected = settingsSelected,
-                    hasBadge = hasUpdateBadge
-                )
-
-                Text(
-                    text = currentTime,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = Color.White.copy(alpha = 0.55f)
-                )
+            NAV_ITEMS.forEachIndexed { index, item ->
+                val itemIndex = if (hasProfile) index + 1 else index
+                SideNavIcon(item, isFocused, isFocused && safeFocusedIndex == itemIndex, item == selectedItem)
             }
+            Spacer(Modifier.height(18.dp))
+            SideNavIcon(
+                SidebarItem.SETTINGS, isFocused, isFocused && safeFocusedIndex == settingsIndex,
+                selectedItem == SidebarItem.SETTINGS, hasBadge = hasUpdateBadge
+            )
         }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TopBarNavChip(
-    item: SidebarItem,
-    isFocused: Boolean,
-    isSelected: Boolean,
-) {
+private fun SideNavIcon(item: SidebarItem, expanded: Boolean, isFocused: Boolean, isSelected: Boolean, hasBadge: Boolean = false) {
     val accent = resolveAccentColor(fallback = Color.White)
-
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White.copy(alpha = 0.2f)
-            isSelected -> Color.White.copy(alpha = 0.1f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_chip_bg"
-    )
-    val iconColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White  // focused icon stays white (wins over selected)
-            isSelected -> accent  // selected icon gets accent
-            else -> Color.White.copy(alpha = 0.62f)
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_icon_color"
-    )
-    val textColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White  // focused text stays white (wins over selected)
-            isSelected -> accent  // selected text gets accent
-            else -> Color.White.copy(alpha = 0.68f)
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_text_color"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.05f else 1f,
-        animationSpec = tween(if (isFocused) 100 else 0),
-        label = "topbar_scale"
-    )
-    val label = if (item == SidebarItem.TV) {
-        stringResource(R.string.topbar_tv)
-    } else {
-        stringResource(item.labelRes)
+    val tint = when {
+        isFocused -> Color.Black
+        isSelected -> accent
+        else -> Color.White.copy(alpha = 0.92f)
     }
-
-    Row(
-        modifier = Modifier
-            .testTag("topbar-item-${item.name}")
-            .clip(RoundedCornerShape(16.dp))
-            .background(containerColor)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    SideNavEntry(
+        label = stringResource(if (item == SidebarItem.TV) R.string.topbar_tv else item.labelRes),
+        expanded = expanded,
+        isFocused = isFocused,
+        isSelected = isSelected,
+        tag = "topbar-item-${item.name}"
     ) {
-        Icon(
-            imageVector = item.icon,
-            contentDescription = label,
-            tint = iconColor,
-            modifier = Modifier.size(18.dp)
-        )
-        Text(
-            text = label,
-            fontSize = 14.sp,
-            // Keep label metrics stable when selection/focus moves between pages.
-            fontWeight = FontWeight.SemiBold,
-            color = textColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-/**
- * Settings gear icon — no text label, just the icon. Placed on the far right
- * of the top bar per the mockup. Receives focus/selection state for D-pad nav.
- */
-@Composable
-private fun TopBarSettingsGear(
-    isFocused: Boolean,
-    isSelected: Boolean,
-    hasBadge: Boolean = false
-) {
-    val accent = resolveAccentColor(fallback = Color.White)
-
-    val iconColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White  // focused stays white (wins over selected)
-            isSelected -> accent  // selected settings gear gets accent
-            else -> Color.White.copy(alpha = 0.5f)
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_settings_color"
-    )
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            isFocused -> Color.White.copy(alpha = 0.2f)
-            isSelected -> Color.White.copy(alpha = 0.1f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_settings_bg"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.08f else 1f,
-        animationSpec = tween(if (isFocused) 100 else 0),
-        label = "topbar_settings_scale"
-    )
-
-    Box(
-        modifier = Modifier
-            .testTag("topbar-item-SETTINGS")
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(containerColor)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Outlined.Settings,
-            contentDescription = stringResource(R.string.settings),
-            tint = iconColor,
-            modifier = Modifier.size(20.dp)
-        )
-
-        // Update Badge
+        Icon(imageVector = item.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         if (hasBadge) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 2.dp, y = (-2).dp)
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(com.arflix.tv.ui.theme.AccentRed)
@@ -338,50 +231,48 @@ private fun TopBarSettingsGear(
     }
 }
 
-/**
- * Profile avatar only — no name text. Just the circular avatar with gradient/icon.
- * Shown only when multiple profiles exist.
- */
+/** One pill entry: a round icon slot (white when focused, tinted when current) and its label when expanded. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun TopBarProfileAvatar(
-    profile: Profile,
-    isFocused: Boolean
+private fun SideNavEntry(
+    label: String,
+    expanded: Boolean,
+    isFocused: Boolean,
+    isSelected: Boolean,
+    tag: String,
+    icon: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (isFocused) Color.White.copy(alpha = 0.2f) else Color.Transparent,
-        animationSpec = tween(if (isFocused) AnimationConstants.DURATION_FAST else 0),
-        label = "topbar_profile_bg"
-    )
-    val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.08f else 1f,
-        animationSpec = tween(if (isFocused) 100 else 0),
-        label = "topbar_profile_scale"
-    )
-
-    Box(
+    Row(
         modifier = Modifier
-            .testTag("topbar-profile")
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(containerColor)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
-        contentAlignment = Alignment.Center
+            .testTag(tag)
+            .clip(RoundedCornerShape(50))
+            .background(if (isFocused && expanded) Color.White else Color.Transparent)
+            .padding(end = if (expanded) 16.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(44.dp)
                 .clip(CircleShape)
-                .background(Color.Transparent),
-            contentAlignment = Alignment.Center
-        ) {
-            ProfileAvatarVisual(
-                profile = profile,
-                letterFontSize = 13.sp,
-                iconPadding = 4.dp
+                .background(
+                    when {
+                        isFocused -> Color.White
+                        isSelected -> Color.White.copy(alpha = 0.16f)
+                        else -> Color.Transparent
+                    }
+                ),
+            contentAlignment = Alignment.Center,
+            content = icon
+        )
+        if (expanded) {
+            Text(
+                text = label,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isFocused) Color.Black else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp).width(120.dp)
             )
         }
     }

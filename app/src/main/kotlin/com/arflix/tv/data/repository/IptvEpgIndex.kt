@@ -801,6 +801,11 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
         }
     }
 
+    /** Bumped after every committed write, so readers can tell their derived caches are stale. */
+    @Volatile
+    var writeVersion: Long = 0L
+        private set
+
     private inline fun SQLiteDatabase.runInTransaction(block: SQLiteDatabase.() -> Unit) {
         beginTransaction()
         try {
@@ -808,6 +813,7 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
             setTransactionSuccessful()
         } finally {
             endTransaction()
+            writeVersion++
         }
     }
 

@@ -262,7 +262,6 @@ data class SettingsUiState(
     /** Text size of the Live TV section (TvTextSize id); "small" is the historical look. */
     val tvTextSize: String = com.arflix.tv.ui.screens.tv.live.TvTextSize.Default.id,
     val trailerInCards: Boolean = true,
-    val netflixHomeStyle: Boolean = true,
     val watchlistOnHome: Boolean = false,
     val comingUpOnHome: Boolean = false,
     val hiddenNavigationSections: Set<String> = emptySet(),
@@ -615,7 +614,6 @@ class SettingsViewModel @Inject constructor(
     /** Former "Guide rows" setting; a row count has no text-size equivalent, so it is dropped. */
     private fun legacyGuideRowCountKey() = profileManager.profileStringKey("guide_row_count")
     private fun trailerInCardsKey() = profileManager.profileBooleanKey("trailer_in_cards")
-    private fun netflixHomeStyleKey() = profileManager.profileBooleanKey(com.arflix.tv.ui.screens.home.NETFLIX_HOME_STYLE_KEY)
     private fun watchlistOnHomeKey() = profileManager.profileBooleanKey(com.arflix.tv.util.WATCHLIST_ON_HOME)
     private fun comingUpOnHomeKey() = profileManager.profileBooleanKey(com.arflix.tv.ui.screens.home.COMING_UP_ON_HOME)
     private fun showBudgetKey() = profileManager.profileBooleanKey("show_budget_on_home")
@@ -940,7 +938,6 @@ class SettingsViewModel @Inject constructor(
                 context.settingsDataStore.edit { it.remove(legacyGuideRowCountKey()) }
             }
             val trailerInCards = prefs[trailerInCardsKey()] ?: true
-            val netflixHomeStyle = prefs[netflixHomeStyleKey()] ?: true
             val watchlistOnHome = prefs[watchlistOnHomeKey()] ?: false
             val comingUpOnHome = prefs[comingUpOnHomeKey()] ?: false
             val spoilerBlurEnabled = prefs[spoilerBlurKey()] ?: false
@@ -1070,7 +1067,6 @@ class SettingsViewModel @Inject constructor(
                 trailerDelaySeconds = trailerDelaySeconds,
                 tvTextSize = tvTextSize,
                 trailerInCards = trailerInCards,
-                netflixHomeStyle = netflixHomeStyle,
                 watchlistOnHome = watchlistOnHome,
                 comingUpOnHome = comingUpOnHome,
                 showBudget = showBudget,
@@ -2202,11 +2198,6 @@ class SettingsViewModel @Inject constructor(
     fun setTrailerInCards(enabled: Boolean) {
         if (!canManage("playback")) return
         preferenceWriter.save(trailerInCardsKey(), enabled, { it.trailerInCards }, { state, value -> state.copy(trailerInCards = value) })
-    }
-
-    fun setNetflixHomeStyle(enabled: Boolean) {
-        if (!canManage("appearance")) return
-        preferenceWriter.save(netflixHomeStyleKey(), enabled, { it.netflixHomeStyle }, { state, value -> state.copy(netflixHomeStyle = value) })
     }
 
     fun setWatchlistOnHome(enabled: Boolean) {
@@ -3951,6 +3942,15 @@ class SettingsViewModel @Inject constructor(
         val current = _uiState.value.iptvStalkerPortals
         val updated = current.filterNot { it.id in portalIds }
         if (updated != current) persistStalkerPortals(updated)
+    }
+
+    /** Adds a source sent from a phone or PC, after the stored list so none is lost. */
+    fun addRemoteIptvPlaylist(entry: IptvPlaylistEntry) {
+        viewModelScope.launch {
+            val stored = withContext(Dispatchers.IO) { iptvRepository.observePersonalConfig().first() }.playlists
+            _uiState.value = _uiState.value.copy(iptvPlaylists = stored)
+            saveIptvPlaylists(stored + entry)
+        }
     }
 
     fun removeIptvPlaylists(playlistIds: Set<String>) {

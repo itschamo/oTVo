@@ -116,8 +116,6 @@
     <string name="trailer_delay_desc">Sekunden, bevor der Trailer startet</string>
     <string name="trailer_in_cards">Trailer in Karten</string>
     <string name="trailer_in_cards_desc">TV: Trailer in der vergrößerten Karte statt im Hero abspielen</string>
-    <string name="netflix_home_style">Startseite im Netflix-Stil</string>
-    <string name="netflix_home_style_desc">TV: großes Titelbild mit Trailer, die ausgewählte Karte klappt mit ihrer Beschreibung auf</string>
     <string name="home_more_info">Mehr Infos</string>
     <string name="trailers_on_youtube">Trailer auf YouTube</string>
     <string name="trailer_open_failed">Der Trailer konnte nicht geöffnet werden. Installiere YouTube oder einen Webbrowser und versuche es erneut.</string>
@@ -1236,7 +1234,6 @@
     <string name="frame_rate_desc">Aus, Nahtlos oder Immer</string>
     <string name="quality_filters_desc">Qualitätsstufen auf diesem Gerät ausschließen</string>
     <string name="card_layout_desc">Querformat- oder Poster-Karten</string>
-    <string name="card_layout_netflix_exception_desc">Gilt nicht für normale Reihen auf der Netflix-Startseite</string>
     <string name="ui_mode_desc">TV, Tablet oder Telefon erzwingen</string>
     <string name="skip_profile_desc">Zuletzt genutztes Profil nach Neustart automatisch laden</string>
     <string name="oled_black_background_desc">Rein schwarze App-Hintergründe für OLED-Bildschirme nutzen</string>

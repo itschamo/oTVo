@@ -74,7 +74,7 @@ class ContinueWatchingMergeTest {
     @Test
     fun completedUnstartedAndLiveItemsAreNotAdded() {
         val items = listOf(
-            vod.copy(progress = 90),
+            vod.copy(progress = 95),
             vod.copy(id = 21, progress = 0, resumePositionSeconds = 0),
             vod.copy(id = 22, streamAddonId = "iptv_live"),
             vod.copy(id = -23),

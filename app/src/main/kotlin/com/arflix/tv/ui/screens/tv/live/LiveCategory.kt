@@ -418,6 +418,16 @@ fun liveCategoryLabel(raw: String): String = when (raw) {
     "Anime" -> stringResource(R.string.live_now_anime)
     "News" -> stringResource(R.string.live_now_news)
     "Entertainment" -> stringResource(R.string.live_now_entertainment)
+    AutoSortGroup.General.id -> stringResource(R.string.live_auto_general)
+    AutoSortGroup.Cinema.id -> stringResource(R.string.live_auto_cinema)
+    AutoSortGroup.Series.id -> stringResource(R.string.live_auto_series)
+    AutoSortGroup.Discovery.id -> stringResource(R.string.live_auto_discovery)
+    AutoSortGroup.Anime.id -> stringResource(R.string.live_auto_anime)
+    AutoSortGroup.News.id -> stringResource(R.string.live_auto_news)
+    AutoSortGroup.Sports.id -> stringResource(R.string.live_auto_sports)
+    AutoSortGroup.Music.id -> stringResource(R.string.live_auto_music)
+    AutoSortGroup.UltraHd.id -> stringResource(R.string.live_auto_uhd)
+    AutoSortGroup.Other.id -> stringResource(R.string.live_auto_other)
     else -> raw
 }
 
@@ -447,6 +457,7 @@ fun liveSectionLabel(raw: String): String = when (raw) {
     "PLAYLIST" -> stringResource(R.string.settings_section_categories)
     "ADULT" -> stringResource(R.string.live_section_adult)
     "HIDDEN" -> stringResource(R.string.live_section_hidden)
+    "AUTO" -> stringResource(R.string.live_section_auto_sort)
     else -> raw
 }
 

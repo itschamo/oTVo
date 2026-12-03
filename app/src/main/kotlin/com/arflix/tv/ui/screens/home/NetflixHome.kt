@@ -50,6 +50,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -176,189 +180,14 @@ internal data class NetflixHomeContent(
     val channelPreviewPlayer: androidx.media3.exoplayer.ExoPlayer? = null,
     val channelPreviewItem: MediaItem? = null,
     /** Home finished loading with no billboard candidate: collapse the slot instead of a black box. */
-    val billboardHidden: Boolean = false
+    val billboardHidden: Boolean = false,
+    /** Hero carousel: the slide's Top 10 rank, the provider's quality label, and where it sits. */
+    val heroRank: Int = 0,
+    val heroQuality: String = "",
+    val heroSlideCount: Int = 0,
+    val heroSlideIndex: Int = 0,
+    val heroInWatchlist: Boolean = false
 )
-
-private val NETFLIX_BILLBOARD_TOP10_IDS = setOf("top10_movies_today", "top10_shows_today")
-private val NETFLIX_BILLBOARD_TRENDING_IDS = setOf("trending_movies", "trending_tv")
-private val NETFLIX_BILLBOARD_KIDS_IDS = setOf(
-    KidsStarterCatalogs.ROW_MOVIES, KidsStarterCatalogs.ROW_ANIMATED,
-    KidsStarterCatalogs.ROW_SHOWS, KidsStarterCatalogs.ROW_FAMILY_SHOWS
-)
-
-/**
- * Billboard candidates: today's Top 10 and the trending movies and series together, ranked
- * by position across the rows (each row's #1, then each row's #2, ...), so the pool is the
- * most popular titles of the day and is large enough to vary between visits. When those
- * rows are hidden, any other Top 10 row, then the kids starter rows. Those exist
- * on a kids profile, where the age filter can empty every Top 10 and trending row and an
- * empty candidate list left a black billboard. Last, any other row except Continue
- * Watching, for profiles whose Home has none of those rows (only collections and addon
- * catalogs); special items (channels, collections, sports) are filtered out per item.
- */
-internal fun netflixBillboardCandidates(
-    categories: List<Category>,
-    isSpecialItem: (MediaItem) -> Boolean
-): List<MediaItem> {
-    // Round-robin over the rows by rank, so the best of every row comes first.
-    fun itemsOf(rows: List<Category>): List<MediaItem> {
-        val longest = rows.maxOfOrNull { it.items.size } ?: 0
-        return (0 until longest).asSequence()
-            .flatMap { rank -> rows.asSequence().mapNotNull { it.items.getOrNull(rank) } }
-            .filter { isActionableHomeItem(it) && !isSpecialItem(it) && !it.backdrop.isNullOrBlank() }
-            .distinctBy { homeRowItemKey(it) }
-            .toList()
-    }
-
-    val isOtherTop10 = { category: Category ->
-        category.id.contains("top10", ignoreCase = true) ||
-            category.title.contains("Top 10", ignoreCase = true)
-    }
-    return sequenceOf<(Category) -> Boolean>(
-        { it.id in NETFLIX_BILLBOARD_TOP10_IDS || it.id in NETFLIX_BILLBOARD_TRENDING_IDS },
-        isOtherTop10,
-        { it.id in NETFLIX_BILLBOARD_KIDS_IDS },
-        { it.id != "continue_watching" }
-    )
-        .map { matches -> itemsOf(categories.filter(matches)) }
-        .firstOrNull { it.isNotEmpty() }
-        .orEmpty()
-}
-
-/** How many of the top-ranked candidates a visit picks from. */
-private const val NETFLIX_BILLBOARD_POOL = 16
-/** Titles shown on recent visits that are skipped while others are available. */
-internal const val NETFLIX_BILLBOARD_HISTORY = 24
-
-/**
- * Picks the billboard title for a visit: a random one of the [NETFLIX_BILLBOARD_POOL]
- * best-ranked candidates that were not shown in the [recent] visits. Only when every
- * candidate was shown recently does a recent one come back.
- */
-internal fun chooseNetflixBillboard(
-    candidates: List<MediaItem>, recent: List<String>, random: kotlin.random.Random = kotlin.random.Random
-): MediaItem {
-    val recentKeys = recent.toHashSet()
-    val fresh = candidates.filterNot { homeRowItemKey(it) in recentKeys }
-    return fresh.ifEmpty { candidates }.take(NETFLIX_BILLBOARD_POOL).random(random)
-}
-
-/** The billboard titles of recent visits, newest last, per profile. */
-internal object NetflixBillboardHistory {
-    private const val PREFS = "netflix_billboard_history"
-
-    fun read(context: android.content.Context, profileId: String?): List<String> =
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(profileId ?: "default", null)
-            ?.split('\n')?.filter { it.isNotBlank() }
-            .orEmpty()
-
-    fun record(context: android.content.Context, profileId: String?, key: String) {
-        val history = (read(context, profileId).filterNot { it == key } + key).takeLast(NETFLIX_BILLBOARD_HISTORY)
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit()
-            .putString(profileId ?: "default", history.joinToString("\n")).apply()
-    }
-}
-
-internal fun stableNetflixBillboard(previous: MediaItem?, candidates: List<MediaItem>, pick: (List<MediaItem>) -> MediaItem): MediaItem? =
-    previous?.let { selected -> candidates.firstOrNull { homeRowItemKey(it) == homeRowItemKey(selected) } ?: selected }
-        ?: candidates.takeIf { it.isNotEmpty() }?.let(pick)
-
-/**
- * D-pad handling the Netflix layout adds on top of the classic Home: the billboard is a
- * focus stop between the top bar and the first row. Returns null for keys it leaves to
- * the classic handler.
- */
-internal fun handleNetflixHomeKey(
-    event: KeyEvent,
-    netflix: NetflixHomeContent,
-    focusState: HomeFocusState,
-    categories: List<Category>,
-    isRtl: Boolean,
-    onBillboardOpen: (MediaItem, Boolean) -> Unit,
-    onOpenContextMenu: (MediaItem, Boolean) -> Unit
-): Boolean? {
-    val keyDown = event.type == KeyEventType.KeyDown
-    val isSelect = event.key == Key.Enter || event.key == Key.DirectionCenter
-    val isBack = event.key == Key.Back || event.key == Key.Escape
-    val now = SystemClock.elapsedRealtime()
-    val billboardFocused = focusState.isHeroFocused && !focusState.isSidebarFocused
-
-    if (billboardFocused) {
-        if (!keyDown) return if (isSelect) true else null
-        return when (event.key) {
-            Key.DirectionLeft, Key.DirectionRight -> {
-                val forward = (event.key == Key.DirectionRight) != isRtl
-                focusState.heroButtonIndex = if (forward) 1 else 0
-                focusState.userHasNavigated = true
-                focusState.lastNavEventTime = now
-                true
-            }
-            Key.DirectionUp -> {
-                focusState.userHasNavigated = true
-                focusState.isSidebarFocused = true
-                focusState.lastNavEventTime = now
-                true
-            }
-            Key.DirectionDown -> {
-                val firstRow = categories.firstOrNull() ?: return true
-                focusState.userHasNavigated = true
-                focusState.isHeroFocused = false
-                focusState.currentRowIndex = 0
-                // Catalog refreshes reconcile focus to the preferred row: make it this one.
-                focusState.preferredCategoryId = firstRow.id
-                focusState.currentItemIndex = focusState.restoredItemIndex(
-                    firstRow,
-                    focusState.rowItemIndicesByCategoryId[firstRow.id] ?: 0
-                )
-                focusState.lastNavEventTime = now
-                true
-            }
-            Key.Enter, Key.DirectionCenter -> {
-                if (event.nativeKeyEvent.repeatCount == 0) {
-                    netflix.billboardItem?.takeIf { isActionableHomeItem(it) }
-                        ?.let { onBillboardOpen(it, focusState.heroButtonIndex == 0) }
-                }
-                true
-            }
-            Key.Menu, Key.Info -> {
-                netflix.billboardItem?.takeIf { isActionableHomeItem(it) }
-                    ?.let { onOpenContextMenu(it, false) }
-                true
-            }
-            Key.Back, Key.Escape -> {
-                focusState.isSidebarFocused = true
-                true
-            }
-            else -> null
-        }
-    }
-
-    if (!keyDown) return null
-
-    // The top bar above the billboard: Down returns to the billboard, not a row.
-    if (focusState.isSidebarFocused && focusState.isHeroFocused && event.key == Key.DirectionDown) {
-        focusState.isSidebarFocused = false
-        focusState.lastNavEventTime = now
-        return true
-    }
-
-    // A row: Up from the first row and Back both scroll back to the billboard.
-    val rowFocused = !focusState.isSidebarFocused && !focusState.isHeroFocused
-    val toBillboard = (event.key == Key.DirectionUp && focusState.currentRowIndex == 0) || isBack
-    if (rowFocused && toBillboard && netflix.billboardItem != null) {
-        categories.getOrNull(focusState.currentRowIndex)?.id?.let { categoryId ->
-            focusState.rowItemIndicesByCategoryId[categoryId] = focusState.currentItemIndex
-        }
-        focusState.recordSelection(categories)
-        focusState.userHasNavigated = true
-        focusState.isHeroFocused = true
-        focusState.heroButtonIndex = 0
-        focusState.lastNavEventTime = now
-        return true
-    }
-    return null
-}
 
 /** TV rows for the Netflix layout: the billboard scrolls with the rows as their first item. */
 @Composable
@@ -377,10 +206,10 @@ internal fun NetflixTvHomeRowsLayer(
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenHeight = maxHeight
-        val topInset = AppTopBarHeight + 6.dp
-        // About 70% of the screen, leaving the first row's title and the top of
-        // its cards peeking below it.
-        val billboardHeight = (maxHeight - topInset - 70.dp).coerceAtLeast(200.dp)
+        // The hero runs full screen under the side navigation and the clock.
+        val topInset = 0.dp
+        // Leaves the first row's title and the top of its cards peeking below it.
+        val billboardHeight = (maxHeight - 90.dp).coerceAtLeast(200.dp)
         // Focused-row card height: room for the row title above, the description
         // below and a peek of the next row.
         val bigCardHeight = (maxHeight * 0.36f).coerceIn(150.dp, 290.dp)
@@ -472,7 +301,13 @@ internal fun NetflixTvHomeRowsLayer(
                         autoplayEnabled = focusState.isHeroFocused,
                         isFocused = focusState.isHeroFocused && !focusState.isSidebarFocused,
                         focusedButton = focusState.heroButtonIndex,
-                        horizontalPadding = contentStartPadding,
+                        dotsFocused = focusState.heroDotsFocused,
+                        rank = netflix.heroRank,
+                        quality = netflix.heroQuality,
+                        slideCount = netflix.heroSlideCount,
+                        slideIndex = netflix.heroSlideIndex,
+                        inWatchlist = netflix.heroInWatchlist,
+                        contentStartPadding = contentStartPadding,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(billboardHeight)
@@ -501,13 +336,15 @@ internal fun NetflixTvHomeRowsLayer(
                     val onRowViewAll = remember(category.id) { { onViewAllCategory(category.id) } }
                     val rowUsePosterCards =
                         rememberCatalogueRowLayoutMode("home:${category.id}") == CardLayoutMode.POSTER
-                    if (netflixRowIsSpecial(category, isSpecialItem)) {
+                    // Watch history: fixed 2:3 posters with their progress bar, no expanding card.
+                    val historyRow = category.id == "continue_watching"
+                    if (historyRow || netflixRowIsSpecial(category, isSpecialItem)) {
                         // Channel, service and sports tiles have no backdrop/overview to
                         // expand into: they keep the classic rail.
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(if (category.isPortrait(rowUsePosterCards)) 245.dp else 202.dp)
+                                .height(if (category.isPortrait(rowUsePosterCards || historyRow)) 245.dp else 202.dp)
                                 .clipToBounds()
                         ) {
                             ContentRow(
@@ -515,7 +352,7 @@ internal fun NetflixTvHomeRowsLayer(
                                 scrollResetRequest = focusState.scrollResetRequest,
                                 cardLogoUrls = cardLogoUrls,
                                 isCurrentRow = rowIsFocused,
-                                usePosterCards = rowUsePosterCards,
+                                usePosterCards = rowUsePosterCards || historyRow,
                                 startPadding = contentStartPadding,
                                 categoryHasMore = rowHasMore,
                                 smoothScrolling = smoothScrolling,
@@ -616,25 +453,23 @@ private fun NetflixBillboard(
     autoplayEnabled: Boolean,
     isFocused: Boolean,
     focusedButton: Int,
-    horizontalPadding: Dp,
+    dotsFocused: Boolean,
+    rank: Int,
+    quality: String,
+    slideCount: Int,
+    slideIndex: Int,
+    inWatchlist: Boolean,
+    contentStartPadding: Dp,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val shape = RoundedCornerShape(16.dp)
-    val borderAlpha by animateFloatAsState(
-        targetValue = if (isFocused) 0.85f else 0.12f,
-        animationSpec = tween(160),
-        label = "netflix-billboard-border"
-    )
-    Box(modifier = modifier.padding(horizontal = horizontalPadding).testTag("netflix_billboard")) {
+    // LITE hardware: no crossfade between slides, the picture just swaps.
+    val crossfadeMs = if (com.arflix.tv.util.PerformanceMode.isLite) 0 else 250
+    Box(modifier = modifier.testTag("netflix_billboard")) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .border(2.dp, Color.White.copy(alpha = borderAlpha), shape)
-                // The border stays outside the media, which must not be covered.
-                .padding(3.dp)
-                .clip(RoundedCornerShape(13.dp))
                 .background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
@@ -650,7 +485,7 @@ private fun NetflixBillboard(
                         .data(TmdbImageSizing.forSlot(it, widthPx, heightPx, TmdbImageSizing.Kind.BACKDROP))
                         .size(widthPx, heightPx)
                         .precision(Precision.INEXACT)
-                        .crossfade(250)
+                        .crossfade(crossfadeMs)
                         .build()
                 }
             }
@@ -686,9 +521,11 @@ private fun NetflixBillboard(
                                 startX = start,
                                 endX = end
                             )
+                            // The picture fades into the page below it.
                             val bottomScrim = Brush.verticalGradient(
-                                0.55f to Color.Transparent,
-                                1f to Color.Black.copy(alpha = 0.7f),
+                                0.45f to Color.Transparent,
+                                0.8f to Color.Black.copy(alpha = 0.7f),
+                                1f to Color.Black,
                                 startY = 0f,
                                 endY = size.height
                             )
@@ -701,13 +538,26 @@ private fun NetflixBillboard(
                 NetflixBillboardInfo(
                     item = item,
                     logoUrl = logoUrl,
-                    isFocused = isFocused,
+                    isFocused = isFocused && !dotsFocused,
                     focusedButton = focusedButton,
+                    rank = rank,
+                    quality = quality,
+                    inWatchlist = inWatchlist,
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(0.58f)
-                        .padding(start = 36.dp, bottom = 30.dp)
+                        .padding(start = contentStartPadding, bottom = if (slideCount > 1) 52.dp else 30.dp)
                 )
+                if (slideCount > 1) {
+                    HeroSlideDots(
+                        count = slideCount,
+                        selected = slideIndex,
+                        focused = isFocused && dotsFocused,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = contentStartPadding, bottom = 22.dp)
+                    )
+                }
             }
         }
     }
@@ -725,10 +575,33 @@ private fun NetflixBillboardInfo(
     logoUrl: String?,
     isFocused: Boolean,
     focusedButton: Int,
+    rank: Int = 0,
+    quality: String = "",
+    inWatchlist: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (rank > 0) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "TOP 10",
+                    style = ArflixTypography.label.copy(fontSize = 11.sp, fontWeight = FontWeight.Black),
+                    color = Color.White,
+                    modifier = Modifier
+                        .background(Color(0xFFE50914), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                )
+                Text(
+                    text = stringResource(
+                        if (item.mediaType == MediaType.TV) R.string.hero_rank_series else R.string.hero_rank_movies,
+                        rank
+                    ),
+                    style = ArflixTypography.label.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold, shadow = NetflixTextShadow),
+                    color = Color.White
+                )
+            }
+        }
         if (!logoUrl.isNullOrBlank()) {
             AsyncImage(
                 model = logoUrl,
@@ -753,7 +626,19 @@ private fun NetflixBillboardInfo(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        NetflixMetaLine(item = item, fontSize = 15)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (quality.isNotEmpty()) {
+                Text(
+                    text = quality,
+                    style = ArflixTypography.label.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                    color = Color.White,
+                    modifier = Modifier
+                        .border(1.dp, Color.White.copy(alpha = 0.7f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+            NetflixMetaLine(item = item, fontSize = 15, genreCount = 2)
+        }
         val overview = remember(item.overview, context) {
             netflixShortOverview(context.cleanOverviewText(item.overview))
         }
@@ -770,20 +655,66 @@ private fun NetflixBillboardInfo(
         )
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            // With focus elsewhere (the top bar), Play keeps the resting highlight.
+            val isSeries = item.mediaType == MediaType.TV
+            // With focus elsewhere (the side navigation), the first button keeps the resting highlight.
             NetflixBillboardButton(
-                label = stringResource(R.string.play),
+                label = stringResource(if (isSeries) R.string.hero_open_episodes else R.string.play),
                 icon = { tint ->
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+                    Icon(
+                        if (isSeries) Icons.Filled.VideoLibrary else Icons.Filled.PlayArrow,
+                        contentDescription = null, tint = tint, modifier = Modifier.size(24.dp)
+                    )
                 },
                 highlighted = if (isFocused) focusedButton == 0 else true
             )
             NetflixBillboardButton(
-                label = stringResource(R.string.home_more_info),
+                label = stringResource(R.string.hero_versions),
                 icon = { tint ->
-                    Icon(Icons.Filled.Info, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Filled.HighQuality, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
                 },
                 highlighted = isFocused && focusedButton == 1
+            )
+            NetflixBillboardButton(
+                label = stringResource(R.string.hero_favorite),
+                icon = { tint ->
+                    Icon(
+                        if (inWatchlist) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = null, tint = tint, modifier = Modifier.size(22.dp)
+                    )
+                },
+                highlighted = isFocused && focusedButton == 2
+            )
+        }
+    }
+}
+
+/** The carousel's slide indicators: one dash per slide, the current one long and bright. */
+@Composable
+private fun HeroSlideDots(count: Int, selected: Int, focused: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .testTag("hero_slide_dots")
+            .background(if (focused) Color.White.copy(alpha = 0.16f) else Color.Transparent, RoundedCornerShape(50))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val description = stringResource(R.string.hero_slide, selected + 1, count)
+        repeat(count) { index ->
+            val current = index == selected
+            Box(
+                modifier = Modifier
+                    .width(if (current) 26.dp else 10.dp)
+                    .height(if (current && focused) 5.dp else 4.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        when {
+                            current && focused -> Color.White
+                            current -> Color.White.copy(alpha = 0.85f)
+                            else -> Color.White.copy(alpha = 0.35f)
+                        }
+                    )
+                    .then(if (current) Modifier.testTag(description) else Modifier)
             )
         }
     }
@@ -816,12 +747,12 @@ private fun NetflixBillboardButton(
 
 /** "Series • Drama • 2026 • 16+": the Netflix metadata line. */
 @Composable
-private fun NetflixMetaLine(item: MediaItem, fontSize: Int, upcomingDate: String? = null) {
+private fun NetflixMetaLine(item: MediaItem, fontSize: Int, upcomingDate: String? = null, genreCount: Int = 1) {
     val context = LocalContext.current
-    val parts = remember(item.id, item.mediaType, item.genreIds, item.year, item.duration, item.contentRating, context, upcomingDate) {
+    val parts = remember(item.id, item.mediaType, item.genreIds, item.year, item.duration, item.contentRating, context, upcomingDate, genreCount) {
         buildList {
             add(context.getString(if (item.mediaType == MediaType.TV) R.string.series else R.string.movie))
-            context.genreNames(item.mediaType, item.genreIds).firstOrNull()?.let(::add)
+            addAll(context.genreNames(item.mediaType, item.genreIds).take(genreCount))
             (upcomingDate ?: item.year).takeIf { it.isNotBlank() }?.let(::add)
             item.duration.takeIf { it.isNotBlank() && it != "0m" }?.let(::add)
             item.contentRating?.takeIf { it.isNotBlank() }?.let(::add)

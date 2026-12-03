@@ -315,10 +315,10 @@ fun WatchlistScreen(
                             Key.DirectionRight -> { topIndex = (topIndex + 1).coerceAtMost(topBarMaxIndex(currentProfile != null)); true }
                             Key.DirectionDown -> { firstTab.requestFocus(); true }
                             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> {
-                                when(topBarFocusedItem(topIndex, currentProfile != null)) {
+                                when (val navItem = topBarFocusedItem(topIndex, currentProfile != null)) {
                                     SidebarItem.HOME -> onNavigateToHome(); SidebarItem.SEARCH -> onNavigateToSearch()
-                                    SidebarItem.TV -> onNavigateToTv(); SidebarItem.NEWS -> com.arflix.tv.ui.components.NewsNavigation.open(); SidebarItem.SETTINGS -> onNavigateToSettings(null)
-                                    SidebarItem.WATCHLIST -> firstTab.requestFocus(); null -> onSwitchProfile()
+                                    SidebarItem.TV -> onNavigateToTv(); SidebarItem.SETTINGS -> onNavigateToSettings(null)
+                                    SidebarItem.WATCHLIST -> firstTab.requestFocus(); SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem); null -> onSwitchProfile()
                                 }; true
                             }
                             else -> false

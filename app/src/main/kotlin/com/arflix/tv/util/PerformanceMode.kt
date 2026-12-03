@@ -10,9 +10,8 @@ import com.arflix.tv.R
 
 /** Hardware tier and what each one allows. One APK; the tier only changes limits. */
 enum class PerformanceTier(
-    /** Smart sections: 0 = removed, 1 = "Now" only, 2 = "Now" + "Next". */
+    /** Smart sections (Arvio guide grid, programmes on air now): 0 = removed. */
     val liveNowRows: Int,
-    val liveNowCardsPerRow: Int,
     val externalArtwork: Boolean,
     val artworkDebounceMs: Long,
     val artworkConcurrency: Int,
@@ -24,9 +23,9 @@ enum class PerformanceTier(
     val searchDebounceMs: Long,
     val focusZoom: Boolean,
 ) {
-    LITE(0, 0, false, 0L, 1, 0.10f, 30L * MB, 2, 15, 450L, false),
-    BALANCED(1, 20, true, 250L, 2, 0.15f, 60L * MB, 4, 25, 300L, true),
-    FULL(2, 40, true, 180L, 3, 0.20f, 100L * MB, 7, 30, 350L, true),
+    LITE(0, false, 0L, 1, 0.10f, 30L * MB, 2, 15, 450L, false),
+    BALANCED(1, true, 250L, 2, 0.15f, 60L * MB, 4, 25, 300L, true),
+    FULL(1, true, 180L, 3, 0.20f, 100L * MB, 7, 30, 350L, true),
 }
 
 private const val MB = 1024L * 1024L

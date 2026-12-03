@@ -239,14 +239,20 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
     }
 
     /** Sequential metadata scan without decoding stream headers, DRM or channel objects. */
-    fun visitLabels(sourceKey: String, playlistId: String?, visitor: (String, String, String) -> Unit) {
+    fun visitLabels(sourceKey: String, playlistId: String?, visitor: (String, String, String) -> Unit) =
+        visitLabelsWithEpgId(sourceKey, playlistId) { id, name, group, _ -> visitor(id, name, group) }
+
+    /** Same walk as [visitLabels], plus the channel's tvg-id (auto sort rules match on it). */
+    fun visitLabelsWithEpgId(sourceKey: String, playlistId: String?, visitor: (String, String, String, String?) -> Unit) {
         if (sourceKey.isBlank()) return
         val scoped = !playlistId.isNullOrBlank()
-        val sql = "SELECT id,name,group_title FROM channels WHERE source_key = ?" +
+        val sql = "SELECT id,name,group_title,epg_id FROM channels WHERE source_key = ?" +
             (if (scoped) " AND (id LIKE ? OR id LIKE ?)" else "") + " ORDER BY ord"
         val args = if (scoped) arrayOf(sourceKey, "$playlistId:%", "stalker:$playlistId:%") else arrayOf(sourceKey)
         readableDatabase.rawQuery(sql, args).use { cursor ->
-            while (cursor.moveToNext()) visitor(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            while (cursor.moveToNext()) {
+                visitor(cursor.getString(0), cursor.getString(1), cursor.getString(2), cursor.getString(3))
+            }
         }
     }
 
@@ -701,8 +707,22 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
         if (value == null) statement.bindNull(index) else statement.bindString(index, value)
     }
 
-    private companion object {
+    companion object {
         const val DATABASE_NAME = "arvio_iptv_channels.db"
+        private const val PREFS = "arvio_iptv_channel_store"
+        private const val KEY_VOD_PURGED = "vod_purged_v1"
+
+        /**
+         * Stores written before the VOD filter hold Xtream films/series (380k+ rows). Deleting the
+         * file is instant; deleting those rows at open held the helper lock for seconds while the
+         * UI thread waited on it (ANR, then the rollback repeated on every launch). Runs once.
+         */
+        fun purgeVodStoreOnce(context: Context) {
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (prefs.getBoolean(KEY_VOD_PURGED, false)) return
+            context.deleteDatabase(DATABASE_NAME)
+            prefs.edit().putBoolean(KEY_VOD_PURGED, true).apply()
+        }
         // v3 rebuilds snapshots created before provider-order imports became canonical.
         // v4 stores the provider/category summary next to the snapshot.
         // v5 indexes channel ids so focus/EPG actions never scan a 50k-row table.

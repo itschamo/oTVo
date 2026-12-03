@@ -1,0 +1,102 @@
+# ArvioTV v2 — contexte projet
+
+Fork Android TV/mobile d'ARVIO (Kotlin, Jetpack Compose + tv-material3, Hilt, Media3/ExoPlayer, Coil).
+Branche de travail `refonte-ui`. Installé en parallèle : `applicationId = com.arvio.tv.v2`, APK `ArvioTV.apk`.
+Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/main/kotlin/com/arflix/tv/`.
+
+## Architecture
+- `MainActivity.kt` : `dispatchKeyEvent` (mappe Haut/Bas sur la navigation latérale quand `SideNavigation.focusOwner` est posé).
+- `navigation/AppNavigation.kt` : routes. `ui/components/` : `Sidebar`, `AppTopBar`, `NavigationVisibility.kt` (`SideNavigation`, `pendingSports`).
+- `data/repository/IptvRepository.kt` (~13,6k lignes) : playlists, XMLTV, Xtream/Stalker, caches.
+  `IptvEpgIndex.kt` (SQLite, `replaceChannels`/`loadNowNext`) et `IptvChannelStore.kt` (chaînes paginées des grandes listes).
+- `ui/screens/tv/TvViewModel.kt` : état TV, synchro EPG (`startCompleteEpgBackfill`, `mergeNowNext`).
+- `ui/screens/tv/live/` : `LiveTvScreen.kt` (~6,4k lignes, écran TV + plein écran), `EpgGrid`, `MiniPlayer` (Hero), `LiveSidePanel`, `CategorySidebar`, `SportsGuidePane`, `LiveNowSections`.
+
+## Règles en place
+- **Paliers matériels** `util/PerformanceMode.kt` (`PerformanceTier` LITE/BALANCED/FULL, AUTO selon RAM/CPU/GPU) :
+  LITE = aucun appel externe d'illustration, sections dynamiques retirées ; BALANCED = concurrence 2 ; FULL = 3.
+  Toujours lire `PerformanceMode.tier` avant tout appel réseau/cache coûteux.
+- **Accès à la navigation latérale** : flèche gauche (DPAD_LEFT) depuis l'élément le plus à gauche d'une zone amène le focus sur la pilule
+  (Accueil : 1re affiche d'une rangée ; Films/Séries : d'abord le panneau Catégories (`focusCategoriesOrSidebar`), puis la pilule au 2e appui ; Réglages : liste des sections — on y arrive directement (`Zone.SECTION`), OK sur l'icône Réglages y renvoie, la pilule est dessinée après le contenu ;
+  TV : liste des catégories `CategorySidebar.onMoveLeft` ; fiche détail : `isAtLeftmost` → `isSidebarFocused`, l'index de section est conservé). Retour y mène toujours aussi (`EXIT_TV`). Haut dans la TV s'arrête à la recherche.
+  En plein écran TV, Gauche reste réservée au `LiveSidePanel` (replay).
+- **Barre latérale** (`AppTopBar.kt`) : pilule quasi opaque (~95 %, liseré + ombre hors LITE), toujours visible sur Accueil/Films/Séries,
+  dessinée après le contenu de chaque écran pour rester au premier plan. Le contenu TV commence à `SideNavContentStartPadding` (104 dp).
+- **Catalogues sans carrousel** : le billboard Netflix (Top 10 en carrousel) et le réglage « Netflix style » sont supprimés
+  (préférence `netflix_home_style`, état Settings/Home, synchro cloud, migration ; une clé `netflixHomeStyle` envoyée par un serveur partenaire est ignorée).
+  `NetflixHome.kt` ne sert plus qu'aux pages de service (`ServiceHomeScreen`). Pas de résumé sous les miniatures de l'Accueil.
+  L'Accueil TV utilise le Hero classique (`HomeHeroLayer`/`HeroSection`) qui suit l'affiche focalisée : fond, titre, année/durée/note, synopsis 2-3 lignes ;
+  il est dessiné sous les rangées et la barre ; en LITE, pas d'image de fond plein écran (Accueil et Films/Séries), seulement le dégradé. Rangées TV à 92 % (`HOME_TV_ROW_SCALE`). Scrims Hero (Brush simples, sans flou) : noir quasi opaque à gauche (~70 % de la largeur) et sur la moitié basse, fondu vers le haut/droite ; idem `BrowseHeroBackdrop`. Titre de secours : `heightIn(min)` + `lineHeight` explicite (pas de rognage). Films/Séries : Hero `BrowseHero` (debounce `HERO_DEBOUNCE_MS`).
+- **Sports** : onglet dédié (`SideNavigation.pendingSports` → `SPORTS_GUIDE_CATEGORY`), pas d'entrée « Sports » dans la barre de catégories TV.
+  `LiveNowSection.Sport` reste un classificateur caché (évite que le sport tombe en Divertissement).
+- **Sections dynamiques** (`LiveNowSections.kt`, `live:*`) : scan EPG « Maintenant » sur chaînes FHD/4K, rendu dans la grille Arvio standard
+  (`EpgGrid`), sans « Suivant » ni fanart. Les talk-shows/débats vont en Divertissement (`TALK_SHOW`).
+- **Hero** (`MiniPlayer.kt`, `GuideProgrammeSummary` + `ProgrammePoster`) : affiche EPG → `CardArtworkLookup` (respecte le palier) → logo chaîne ;
+  titre, horaire, progression, résumé de 3 lignes max masqué si vide. Ni casting ni budget.
+- **Plein écran, flèche gauche** : `LiveSidePanel` s'ouvre avec chaînes + replay de la chaîne active (replay mis à jour après 150 ms de pause sur Haut/Bas,
+  Droite = entrer dans les programmes).
+- **Retour long** (`LiveTvScreen.kt`, `BackHoldState`, `BackLongPressMs` = 500 ms) : minuteur coroutine sur l'appui ; à 500 ms → `resumeLiveFullscreen()`
+  (chaîne en cours ou dernière vue). Appui court → `onBackPressedDispatcher.onBackPressed()` au relâchement. Jamais de réinjection de KeyEvent.
+- **Fallback EPG free-epg.de** (`data/repository/FreeEpgFallback.kt` + `IptvRepository.fillMissingGuideFromFreeEpg`, déclenché par
+  `TvViewModel.scheduleFreeEpgFallback` 60 s après la synchro, jamais pendant un backfill) : seulement les chaînes sans programme aujourd'hui
+  avec préfixe pays ; correspondance stricte des noms normalisés ; flux `https://free-epg.de/api/epg/{cc}.xml.gz` en streaming ;
+  écrit dans `IptvEpgIndex` ; TTL 6 h par pays ; budget par palier (LITE 200 chaînes/1 pays, BALANCED 800/2, FULL 3000/3).
+
+- **Cache EPG / Sports** : les parseurs XMLTV (pull, SAX, free-epg) ignorent en streaming les programmes hors fenêtre avant de lire titre/desc.
+  `fetchAndParseEpg` ne retélécharge pas un flux parsé il y a moins de `XMLTV_FEED_TTL_MS` (3 h, clés `_parsed_at`/`_parsed_key`) : il lève
+  `EpgNotModifiedException` (traité comme un 304) ; un rechargement forcé passe `allowFreshSkip = false`.
+  Scan Sports : `IptvRepository.cachedSportsChannelIds(scope)` garde les chaînes sportives du dernier scan complet, invalidé par
+  `IptvEpgIndex.writeVersion` (bump à chaque transaction), le scope (fournisseur + groupes exclus) ou au bout d'1 h ; lots de 2k/4k/8k selon le palier.
+
+- **Pas de VOD dans la TV (critique)** : `get.php?type=m3u_plus` liste aussi films/séries (~380k entrées `/movie/`, `/series/` .mkv).
+  `isVodPlaylistEntry` (IptvRepository) les écarte dans `parseM3u` et des caches legacy ; `IptvChannelStore.purgeVodStoreOnce` supprime une fois le fichier de base (jamais de DELETE massif dans `onUpgrade` : verrou tenu → ANR du fil UI).
+  La VOD passe uniquement par les catalogues Xtream, jamais par la liste de chaînes ni l'index du guide.
+- **IDs Xtream stables (critique)** : si `get_live_streams` échoue et qu'on retombe sur le M3U, les chaînes gardent l'ID `xtream:<streamId>`
+  (`fetchChannelsForPlaylistWithRetries`). Sinon l'index EPG (clé `xtream:<id>`) ne correspond plus et les sections dynamiques
+  (Divertissement, Cinéma…) disparaissent faute de programme « Maintenant ».
+- **Sports = vue dédiée sur TV** : `sportsStandalone` (Sports choisi hors tactile) masque le tiroir de catégories et le Hero ; Gauche depuis
+  la 1re carte et Retour mènent à la barre latérale ; TV dans la barre rouvre les catégories. Données inchangées : calendrier natif
+  (TheSportsDB/add-ons) + événements EPG + chaînes IPTV, logo de chaîne en secours. Mobile : comportement inchangé.
+
+- **Films / Séries (TV, `SearchScreen`)** : plus de menu d'onglets (Films / Séries TV / Anime / Recherche) ni dans l'UI ni dans le code
+  (`BROWSE_TABS`, `browseBarIndex`, `searchOpen` supprimés) ; `BrowseBar` ne garde que l'icône Filtres à droite. La recherche n'existe que
+  sur la destination Recherche (`tvSearchMode` = type `ALL` ou requête non vide). Paramètres reste dans la pilule, heure/date en haut à droite.
+  Gauche depuis l'élément le plus à gauche (1re carte d'une rangée, icône Filtres, 1er filtre/recherche récente) → `FocusZone.CATEGORIES` :
+  `BrowseCategoryPanel` liste d'abord les rangées existantes (Nouveautés, New Releases, Trending…), puis les catégories VOD (Films) ou séries
+  (Séries) du fournisseur IPTV (`SearchUiState.iptvCategories`, ordre et libellés d'origine, jamais retriés) ; Haut/Bas choisit, Droite/OK ouvre la
+  rangée, Gauche → pilule, Retour → contenu. Une catégorie fournisseur se charge à la sélection seulement (`openIptvCategory`, 60 titres,
+  filtre exact par `categoryId` dans `getDelegatedVodCatalogSeeds`) et devient la 1re rangée ; le focus y passe une fois chargée (vide → le panneau reste). Indisponible en grille filtrée et en Recherche (Gauche → pilule directement).
+  Le panneau utilise `Modifier.sideNavSurface()` (AppTopBar.kt, même dégradé ~95 %, liseré, ombre hors LITE ; défilement sans animation en LITE).
+
+- **Tri automatique TV** (`ui/screens/tv/live/LiveAutoSort.kt`, préférence profil `iptv_auto_sort` via `IptvRepository.observeAutoSort/setAutoSort`) :
+  ligne bascule dans `CategorySidebar` (après les catégories du haut) : « Activer le tri automatique » / « Revenir au tri du fournisseur ».
+  Actif → la section `global` de l'arbre est remplacée par les groupes `auto:*` et `playlistSections` est vide : les groupes du fournisseur
+  sont masqués, jamais modifiés (désactiver les réaffiche). Favoris (`fav`), Récents, sections dynamiques `live:*` et l'onglet Sports restent inchangés.
+  Périmètre : chaînes live seulement (store sans VOD + `isVodPlaylistEntry`), langue système uniquement (`Locale.getDefault()` → préfixe pays
+  du groupe/nom, `autoSortLanguageCodes` ; sans préfixe = masqué), adultes/groupes masqués/verrouillés exclus. Ordre fixe : Généraliste (TNT, Canal+),
+  Cinéma (sans séries), Séries & Divertissement, Découverte, Anime, Infos (talk-shows inclus), Sports (`auto:sports`, exception voulue à « pas
+  d'entrée Sports »), Musique, Ultra HD / 4K+, Autres.
+  Classement `classifyAutoSort`, priorité stricte : qualité 4K+ → **signal 1** règles explicites sur le nom nettoyé
+  (`FreeEpgFallback.normalize` : sans préfixe pays/qualité, « + » → « plus ») puis le tvg-id (`classifyAutoSortExplicit`, listes de chaînes ;
+  seul « Canal+ » exact est Généraliste, ses déclinaisons vont en Cinéma/Séries/Sports ; Téva, Paris Première, RTL9, AB1, TV5 Monde, Comédie+… = Généraliste)
+  → **signal 2** mots-clés du groupe fournisseur d'origine puis de la `<category>` EPG du programme en cours (`classifyAutoSortText`)
+  → **signal 3** catégorie iptv-org (`IptvOrgCatalog`, `channels.json` lu en streaming, pays de la langue seulement, cache disque
+  `filesDir/iptv_org_*.json` TTL 7 j ; `refreshIptvOrgCategories` jamais en LITE, échec/hors ligne silencieux, puis `autoSortCatalogVersion++` relance
+  le tri ; le scan ne lit que le cache) → Autres. EPG et iptv-org ne sont consultés que pour les chaînes restées en Autres ; tout tourne sur IO.
+  Panneau TV (`CategorySidebar`) : « Actualiser EPG » = pilule à liseré accent (`SidebarRow(outlined = true)`), suivie du titre `EPG Dynamique` ;
+  titre `Tri automatique` au-dessus de la bascule (`SidebarTitle` : gras souligné, texte simple non focalisable) ; plus d'en-tête de section « AUTO ».
+  Doublons : clé `liveNowChannelKey`, une entrée par chaîne (FHD > HD > inconnu > SD), 4K+ jamais fusionnée ; Favoris fusionnés aussi
+  (`AutoSortRows.representative`). Lecture : après échec des relances live, `nextVariant` enchaîne FHD → HD → SD (jamais en replay).
+  Scan unique (IO, `visitStoredChannelLabels` + chaînes en mémoire) à l'activation ou au changement de périmètre. Test : `LiveAutoSortTest`.
+
+## Build & Déploiement Shield
+- `JAVA_HOME="%USERPROFILE%\.jdks\jdk-21.0.13.1+2"` (le JBR d'Android Studio est en Java 25, refusé par Gradle 8.13).
+- `./gradlew assemblePlayDebug --offline` sans `--no-daemon` : mémoire et cache réglés dans `gradle.properties`
+  (Gradle 3 Go, démon Kotlin 4 Go). Retirer `--offline` seulement si une dépendance manque.
+  APK : `app/build/outputs/apk/play/debug/app-play-debug.apk`.
+- Déploiement : `"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" connect <IP_SHIELD>:5555` puis `install -r -d <apk>`.
+  L'IP DHCP de la Shield change (vue en `<IP_SHIELD>`) : si elle ne répond pas, vérifier `adb devices`.
+
+## Conventions
+- Fichiers en CRLF ; garder les commentaires « pourquoi » d'une ligne ; réutiliser les helpers existants (`CardArtworkLookup`, `PerformanceMode`, `IptvEpgIndex`).
+- Tests unitaires : `app/src/test/kotlin/...` (JUnit4 + Truth), p. ex. `LiveNowSectionsTest`, `FreeEpgFallbackTest`.

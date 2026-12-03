@@ -130,8 +130,19 @@ internal fun LiveSidePanel(
     }
     val selectedChannel = channels.getOrNull(channelIndex)
 
-    // Guide of the selected channel, only needed once the EPG column is open.
-    val epgChannel = if (level == SidePanelLevel.Epg) selectedChannel else null
+    // The replay column follows the channel list as soon as the panel opens. Settled
+    // briefly so channels scrolled past with the D-pad do not each rebuild a week of guide.
+    var epgChannelId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(visible, selectedChannel?.id) {
+        if (!visible) { epgChannelId = null; return@LaunchedEffect }
+        val channel = selectedChannel ?: return@LaunchedEffect
+        if (epgChannelId != null) kotlinx.coroutines.delay(150L)
+        epgChannelId = channel.id
+        onEpgOpened(channel) // async, throttled, local archive first
+    }
+    val epgChannel = remember(epgChannelId, channels, level) {
+        if (level == SidePanelLevel.Groups) null else channels.firstOrNull { it.id == epgChannelId }
+    }
     // guideFor merges and sorts the whole week of programmes: run it only when the channel, the
     // clock or the guide data (a new guideFor from the parent) changes, not on every D-pad move.
     val guide = remember(epgChannel?.id, nowMillis, guideFor) { epgChannel?.let(guideFor) }
@@ -196,6 +207,7 @@ internal fun LiveSidePanel(
                                 if (channels.isNotEmpty()) {
                                     val step = if (key == Key.DirectionUp) -1 else 1
                                     selectedChannelId = channels[(channelIndex + step + channels.size) % channels.size].id
+                                    openDay(0)
                                 }
                                 true
                             }
@@ -206,9 +218,8 @@ internal fun LiveSidePanel(
                             Key.DirectionRight -> {
                                 selectedChannel?.let { channel ->
                                     selectedChannelId = channel.id
-                                    openDay(0)
+                                    epgChannelId = channel.id // skip the settle delay
                                     level = SidePanelLevel.Epg
-                                    onEpgOpened(channel)
                                 }
                                 true
                             }
@@ -240,7 +251,7 @@ internal fun LiveSidePanel(
                                 true
                             }
                             Key.DirectionCenter, Key.Enter -> {
-                                val channel = selectedChannel
+                                val channel = epgChannel
                                 val program = dayPrograms.getOrNull(programIndex)
                                 if (channel != null && program != null) {
                                     when (sidePanelProgramState(channel.source, program, nowMillis)) {
@@ -283,14 +294,14 @@ internal fun LiveSidePanel(
                     playingChannelId = currentChannel?.id,
                     nowNextMap = nowNextMap,
                     focused = level == SidePanelLevel.Channels,
-                    compact = level == SidePanelLevel.Epg,
+                    compact = epgChannel != null,
                     modifier = Modifier
-                        .width(if (level == SidePanelLevel.Epg) 300.dp else 400.dp)
+                        .width(if (epgChannel != null) 300.dp else 400.dp)
                         .fillMaxHeight()
                         .alpha(if (level == SidePanelLevel.Channels) 1f else 0.6f),
                 )
                 AnimatedVisibility(
-                    visible = level == SidePanelLevel.Epg && epgChannel != null,
+                    visible = epgChannel != null,
                     enter = expandHorizontally(tween(200)) + fadeIn(tween(160)),
                     exit = shrinkHorizontally(tween(180)) + fadeOut(tween(120)),
                 ) {
@@ -303,7 +314,8 @@ internal fun LiveSidePanel(
                             daysBack = daysBack,
                             maxDaysBack = maxDaysBack,
                             nowMillis = nowMillis,
-                            modifier = Modifier.width(460.dp).fillMaxHeight(),
+                            modifier = Modifier.width(460.dp).fillMaxHeight()
+                                .alpha(if (level == SidePanelLevel.Epg) 1f else 0.75f),
                         )
                     }
                 }

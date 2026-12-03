@@ -76,6 +76,8 @@ private const val EpgVodLookupTimeoutMs = 2_500L
 private const val LargeListCompleteGuideCoverageTarget = 0.75f
 private const val PlaybackEpgBackfillResumeDelayMs = 90_000L
 private const val LargeListCompleteEpgBackfillStartupDelayMs = 180_000L
+/** Quiet time before the free-epg.de fallback, so it never competes with startup or zapping. */
+private const val FreeEpgFallbackDelayMs = 60_000L
 
 data class TvUiState(
     val isLoading: Boolean = false,
@@ -278,6 +280,7 @@ class TvViewModel @Inject constructor(
     private var fullEpgWarmupJob: Job? = null
     private var lastFullEpgWarmupKey: String? = null
     private var completeEpgBackfillJob: Job? = null
+    private var freeEpgFallbackJob: Job? = null
     private var lastCompleteEpgBackfillKey: String? = null
     private var lastVisibleForcedCompleteEpgAt: Long = 0L
     private var lastCompleteEpgBackfillCompletedAt: Long = 0L
@@ -1184,6 +1187,27 @@ class TvViewModel @Inject constructor(
         startCompleteEpgBackfill(force = true, manual = true)
     }
 
+    /**
+     * free-epg.de for the channels the provider's guide leaves empty today. Runs after the
+     * provider guide (never alongside its backfill), in the background; budget, TTL and
+     * matching live in IptvRepository.fillMissingGuideFromFreeEpg.
+     */
+    private fun scheduleFreeEpgFallback() {
+        if (freeEpgFallbackJob?.isActive == true || !_uiState.value.isConfigured) return
+        freeEpgFallbackJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(FreeEpgFallbackDelayMs)
+            if (completeEpgBackfillJob?.isActive == true) return@launch // rescheduled when it completes
+            val filled = try {
+                iptvRepository.fillMissingGuideFromFreeEpg(_uiState.value.snapshot.channels)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                System.err.println("[EPG-FreeEpg] fallback failed: ${error.javaClass.simpleName}")
+                emptyMap()
+            }
+            if (filled.isNotEmpty()) withContext(Dispatchers.Main.immediate) { mergeNowNext(filled) }
+        }
+    }
+
     private fun startCompleteEpgBackfill(
         force: Boolean = false,
         priorityChannelIds: Collection<String> = emptyList(),
@@ -1193,6 +1217,9 @@ class TvViewModel @Inject constructor(
         val channels = state.snapshot.channels
         val largeList = isActiveLargeIptvList()
         if (!state.isConfigured || channels.isEmpty()) return
+        // Every path below either keeps the provider guide or refreshes it; the fallback then
+        // fills what is still empty (it waits while a backfill runs).
+        scheduleFreeEpgFallback()
         if (!hasNetworkEpgSource(state.config)) return
         if (!force && channels.size <= 1) {
             AppLogger.breadcrumb(
@@ -1424,11 +1451,12 @@ class TvViewModel @Inject constructor(
                 }
             }
         }.also { job ->
-            job.invokeOnCompletion {
+            job.invokeOnCompletion { cause ->
                 if (completeEpgBackfillJob === job) {
                     completeEpgBackfillJob = null
                     viewModelScope.launch {
                         setEpgBackfillInProgress(false)
+                        if (cause == null) scheduleFreeEpgFallback()
                     }
                 }
             }

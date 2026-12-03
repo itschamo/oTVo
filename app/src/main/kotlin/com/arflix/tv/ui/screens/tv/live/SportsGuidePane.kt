@@ -30,6 +30,10 @@ import androidx.compose.material.icons.filled.SportsGolf
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.PlayArrow
@@ -97,22 +101,22 @@ internal const val SPORTS_GUIDE_CATEGORY = "sports-hub"
 internal object SportsPresentationCache {
     @Volatile private var key: List<String>? = null
     @Volatile private var rows: List<SportsGuideRow>? = null
-    @Volatile private var hidden: Set<GuideSport> = emptySet()
+    @Volatile private var options: SportsViewOptions = SportsViewOptions()
 
     internal fun keyOf(events: List<SportsGuideEvent>): List<String> =
         events.map { it.id + "@" + it.programme.startUtcMillis }
 
-    fun rowsFor(events: List<SportsGuideEvent>, hiddenSports: Set<GuideSport> = emptySet()): List<SportsGuideRow>? {
+    fun rowsFor(events: List<SportsGuideEvent>, view: SportsViewOptions = SportsViewOptions()): List<SportsGuideRow>? {
         if (events.isEmpty()) return null
         val cached = rows ?: return null
-        return cached.takeIf { key == keyOf(events) && hidden == hiddenSports }
+        return cached.takeIf { key == keyOf(events) && options == view }
     }
 
-    fun store(events: List<SportsGuideEvent>, built: List<SportsGuideRow>, hiddenSports: Set<GuideSport> = emptySet()) {
+    fun store(events: List<SportsGuideEvent>, built: List<SportsGuideRow>, view: SportsViewOptions = SportsViewOptions()) {
         if (events.isEmpty() || built.isEmpty()) return
         rows = built
         key = keyOf(events)
-        hidden = hiddenSports
+        options = view
     }
 
     internal fun clear() { key = null; rows = null }
@@ -217,21 +221,33 @@ internal fun SportsGuidePane(
     val prefsContext = LocalContext.current.applicationContext
     var hiddenSports by remember { mutableStateOf(SportsHiddenPrefs.load(prefsContext)) }
     var showSportsFilter by remember { mutableStateOf(false) }
+    var selectedLeagues by remember { mutableStateOf(SportsViewPrefs.leagues(prefsContext)) }
+    var calendarView by remember { mutableStateOf(SportsViewPrefs.calendar(prefsContext)) }
+    val viewOptions = SportsViewOptions(hiddenSports, selectedLeagues, calendarView)
+    val calendarLabels = SportsCalendarLabels(
+        live = stringResource(R.string.live_badge_live),
+        today = stringResource(R.string.live_label_today),
+        tomorrow = stringResource(R.string.live_label_tomorrow),
+    )
     // The process-wide cache holds only the Sports rows; smart sections rebuild cheaply instead.
-    val cachedPresentation = remember(events, hiddenSports) {
-        if (rowBuilder == null) SportsPresentationCache.rowsFor(events, hiddenSports) else null
+    val cachedPresentation = remember(events, viewOptions) {
+        if (rowBuilder == null) SportsPresentationCache.rowsFor(events, viewOptions) else null
     }
     var presentationRows by remember { mutableStateOf(cachedPresentation.orEmpty()) }
     var presentationLoading by remember { mutableStateOf(cachedPresentation == null) }
-    LaunchedEffect(events, now, hiddenSports) {
+    LaunchedEffect(events, now, viewOptions) {
         if (presentationRows.isEmpty()) presentationLoading = true
         try {
-            val hidden = hiddenSports
+            val view = viewOptions
             val built = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                // Picked championships all show in their sport's section; no per-championship menu.
+                val picked = events.filter { sportsLeagueAllowed(it, view.leagues) }
                 // An image failure must not remove/reparent the focused lazy item.
-                rowBuilder?.invoke(events, now) ?: sportsPresentationRows(events, now, emptySet(), hidden)
+                rowBuilder?.invoke(events, now)
+                    ?: if (view.calendar) sportsCalendarRows(picked, now, view.hidden, calendarLabels)
+                    else sportsPresentationRows(picked, now, emptySet(), view.hidden)
             }
-            if (rowBuilder == null) SportsPresentationCache.store(events, built, hidden)
+            if (rowBuilder == null) SportsPresentationCache.store(events, built, view)
             if (built != presentationRows) presentationRows = built
         } finally {
             presentationLoading = false
@@ -412,11 +428,32 @@ internal fun SportsGuidePane(
                                 .clickable(onClick = onOpenSearch),
                         )
                     }
+                    var calendarFocused by remember { mutableStateOf(false) }
+                    Icon(
+                        imageVector = if (calendarView) Icons.Default.ViewList else Icons.Default.CalendarMonth,
+                        contentDescription = stringResource(if (calendarView) R.string.live_sports_by_sport else R.string.live_sports_calendar),
+                        tint = if (calendarFocused) Color.Black else if (calendarView) liveAccent() else TextPrimary,
+                        modifier = Modifier
+                            .padding(start = 16.dp)
+                            .onFocusChanged { calendarFocused = it.isFocused }
+                            .onPreviewKeyEvent { key ->
+                                if (key.key == Key.DirectionDown && key.type == KeyEventType.KeyDown) {
+                                    moveTo(0, 0); true
+                                } else false
+                            }
+                            .background(if (calendarFocused) Color.White else Color.Transparent, RoundedCornerShape(50))
+                            .clickable {
+                                calendarView = !calendarView
+                                SportsViewPrefs.saveCalendar(prefsContext, calendarView)
+                            }
+                            .padding(4.dp)
+                            .size(24.dp),
+                    )
                     var filterFocused by remember { mutableStateOf(false) }
                     Icon(
                         imageVector = Icons.Default.Tune,
                         contentDescription = stringResource(R.string.live_sports_hide_sports),
-                        tint = if (filterFocused) Color.Black else if (hiddenSports.isNotEmpty()) liveAccent() else TextPrimary,
+                        tint = if (filterFocused) Color.Black else if (hiddenSports.isNotEmpty() || selectedLeagues.isNotEmpty()) liveAccent() else TextPrimary,
                         modifier = Modifier
                             .padding(start = 16.dp)
                             .focusRequester(sportsFilterFocus)
@@ -450,6 +487,11 @@ internal fun SportsGuidePane(
             onToggle = { sport ->
                 hiddenSports = if (sport in hiddenSports) hiddenSports - sport else hiddenSports + sport
                 SportsHiddenPrefs.save(prefsContext, hiddenSports)
+            },
+            selectedLeagues = selectedLeagues,
+            onToggleLeague = { league ->
+                selectedLeagues = if (league.key in selectedLeagues) selectedLeagues - league.key else selectedLeagues + league.key
+                SportsViewPrefs.saveLeagues(prefsContext, selectedLeagues)
             },
             onDismiss = {
                 showSportsFilter = false
@@ -732,12 +774,14 @@ private fun SportsHideDialog(
     hidden: Set<GuideSport>,
     onToggle: (GuideSport) -> Unit,
     onDismiss: () -> Unit,
+    selectedLeagues: Set<String> = emptySet(),
+    onToggleLeague: (SportsLeague) -> Unit = {},
 ) {
     Dialog(onDismissRequest = onDismiss) {
         val firstFocus = remember { FocusRequester() }
         LaunchedEffect(Unit) { withFrameNanos { }; runCatching { firstFocus.requestFocus() } }
         Column(
-            Modifier.width(340.dp).heightIn(max = 420.dp).background(LiveColors.Panel, RoundedCornerShape(10.dp))
+            Modifier.width(360.dp).heightIn(max = 520.dp).background(LiveColors.Panel, RoundedCornerShape(10.dp))
                 .border(1.dp, LiveColors.DividerStrong, RoundedCornerShape(10.dp)).padding(12.dp)
         ) {
             Text(stringResource(R.string.live_sports_hide_sports), color = LiveColors.Fg, fontSize = 16.sp,
@@ -746,6 +790,7 @@ private fun SportsHideDialog(
                 itemsIndexed(sports, key = { _, sport -> sport.name }) { index, sport ->
                     var focused by remember { mutableStateOf(false) }
                     val visible = sport !in hidden
+                    Column {
                     Row(
                         Modifier.fillMaxWidth()
                             .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
@@ -763,6 +808,30 @@ private fun SportsHideDialog(
                             tint = if (focused) Color.Black else if (visible) LiveColors.Fg else LiveColors.FgDim,
                             modifier = Modifier.size(20.dp),
                         )
+                    }
+                    // The sport's championships, picked right here: every picked one shows in the
+                    // sport's section; none picked shows them all.
+                    if (visible) sportsLeaguesFor(sport).forEach { league ->
+                        var leagueFocused by remember { mutableStateOf(false) }
+                        val picked = league.key in selectedLeagues
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .onFocusChanged { leagueFocused = it.isFocused }
+                                .background(if (leagueFocused) Color.White else Color.Transparent, RoundedCornerShape(6.dp))
+                                .clickable { onToggleLeague(league) }
+                                .padding(start = 28.dp, end = 10.dp, top = 7.dp, bottom = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(league.name, color = if (leagueFocused) Color.Black else LiveColors.FgDim, fontSize = 13.sp,
+                                modifier = Modifier.weight(1f))
+                            Icon(
+                                if (picked) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                                contentDescription = null,
+                                tint = if (leagueFocused) Color.Black else if (picked) liveAccent() else LiveColors.FgDim,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                     }
                 }
             }
@@ -948,10 +1017,13 @@ private fun EventFallbackArt(
     val base = remember(seed) {
         Color.hsv(((seed.lowercase().hashCode() and 0x7fffffff) % 360).toFloat(), 0.55f, 0.42f)
     }
-    val channel = remember(event.channels.firstOrNull()?.id) { event.channels.firstOrNull()?.enrich(0) }
+    val broadcaster = event.channels.firstOrNull() ?: event.possibleChannels.firstOrNull()
+    val channel = remember(broadcaster?.id) { broadcaster?.enrich(0) }
+    // No event picture: the broadcasting channel's logo comes first, the generated art is the last resort.
+    val channelLogo = remember(channel?.logo) { safeChannelLogoUrl(channel?.logo) }
     val context = LocalContext.current
-    // Looked up only while this card is composed (on screen); the generated art stays underneath.
-    val needsLookup = event.artwork.isNullOrBlank() && event.teamArtwork == null
+    // Looked up only while this card is composed (on screen), and only when no channel logo stands in.
+    val needsLookup = event.artwork.isNullOrBlank() && event.teamArtwork == null && channelLogo == null
     val externalUrl by produceState<String?>(null, event.title, event.lookupSection, needsLookup) {
         if (!needsLookup) return@produceState
         // Skip cards that only flash past during fast D-pad scrolling (250 ms balanced, 180 ms full).
@@ -972,7 +1044,11 @@ private fun EventFallbackArt(
             Text(event.title, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (channel != null) ChannelLogo(channel, size = 26.dp, modifier = Modifier.align(Alignment.TopStart), showPlaceholder = false)
+        if (channel != null && channelLogo != null) {
+            ChannelLogo(channel, size = 72.dp, modifier = Modifier.align(Alignment.Center).padding(bottom = 18.dp), showPlaceholder = false)
+        } else if (channel != null) {
+            ChannelLogo(channel, size = 26.dp, modifier = Modifier.align(Alignment.TopStart), showPlaceholder = false)
+        }
     }
     externalUrl?.takeUnless { externalFailed }?.let { url ->
         AsyncImage(
