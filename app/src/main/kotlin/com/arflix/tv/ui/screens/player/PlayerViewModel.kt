@@ -333,7 +333,8 @@ class PlayerViewModel @Inject constructor(
     private val streamIntegrationRepository: StreamIntegrationRepository,
     private val recentPlayedSourceRepository: RecentPlayedSourceRepository,
     private val kidsContentFilter: KidsContentFilter,
-    val idleReturnCoordinator: com.arflix.tv.data.repository.IdleReturnCoordinator
+    val idleReturnCoordinator: com.arflix.tv.data.repository.IdleReturnCoordinator,
+    private val viewingHistoryRepository: com.arflix.tv.data.repository.ViewingHistoryRepository? = null
 ) : ViewModel() {
 
     /** Whether the active profile may play this title; always true outside a kids profile. */
@@ -381,6 +382,8 @@ class PlayerViewModel @Inject constructor(
     private var autoPlayLimits = com.arflix.tv.data.model.AutoplayLimits()
     private var lastScrobbleTime: Long = 0
     private var lastWatchHistorySaveTime: Long = 0
+    /** The title last written to the Films/Series history, so a session records it once. */
+    private var viewingHistoryRecordedKey: String? = null
     private var lastWatchHistorySavedPositionSeconds: Long = -1L
     private var lastIsPlaying: Boolean = false
     private var hasMarkedWatched: Boolean = false
@@ -8141,6 +8144,22 @@ class PlayerViewModel @Inject constructor(
                 addons = currentInstalledAddons,
                 isAddonNative = mediaRepository.isAddonNative(currentMediaId)
             )
+            // A minute of real viewing puts the title at the top of the Films/Series history.
+            val historyKey = "$currentMediaType:$currentMediaId"
+            if (!isLiveStreamOrSports && currentMediaId > 0 && position >= 60_000L && viewingHistoryRecordedKey != historyKey) {
+                viewingHistoryRecordedKey = historyKey
+                val cached = mediaRepository.getCachedItem(currentMediaType, currentMediaId)
+                try {
+                    viewingHistoryRepository?.record(com.arflix.tv.data.repository.ViewingHistoryEntry(
+                        id = currentMediaId, mediaType = currentMediaType,
+                        title = currentItemTitle.ifEmpty { cached?.title ?: currentTitle },
+                        poster = cached?.image?.takeIf { it.isNotBlank() } ?: currentPoster,
+                        backdrop = cached?.backdrop ?: currentBackdrop, year = cached?.year,
+                        watchedAt = currentTime))
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                }
+            }
 
             // Scrobble start/pause/updates with debounce
             if (!isLiveStreamOrSports && closing) {

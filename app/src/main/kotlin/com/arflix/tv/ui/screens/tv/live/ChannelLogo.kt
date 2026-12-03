@@ -214,20 +214,3 @@ private fun decodeLegacyLogoUrl(value: String): String? {
                 decoded.startsWith("https://", ignoreCase = true)
         }
 }
-
-/** Small dot + label pair used in EPG rows. */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-fun SmallTag(text: String, color: Color = LiveColors.FgDim) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(LiveColors.Panel),
-    ) {
-        Text(
-            text = text,
-            style = LiveType.Badge.copy(color = color),
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)),
-        )
-    }
-}

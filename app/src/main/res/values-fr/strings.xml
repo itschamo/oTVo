@@ -151,8 +151,6 @@
     <string name="trending_in_shows">Séries tendances</string>
     <string name="add_addon">Ajouter un addon</string>
     <string name="trakt_account">Compte Trakt</string>
-    <string name="cloud_account">Compte Cloud</string>
-    <string name="force_cloud_sync">Forcer la synchronisation Cloud</string>
     <string name="switch_profile">Changer de profil</string>
     <string name="app_version">Version de l’app</string>
 
@@ -360,7 +358,6 @@
     <string name="settings_section_categories">CATÉGORIES</string>
     <string name="settings_section_languages">LANGUES</string>
     <string name="settings_section_user_account">INFOS ET COMPTE</string>
-    <string name="settings_force_sync">Forcer la sync</string>
     <string name="settings_disconnect">Déconnecter</string>
     <string name="settings_open">Ouvrir</string>
     <string name="settings_update_available">Mise à jour disponible</string>
@@ -419,11 +416,8 @@
     <string name="settings_working">En cours</string>
     <string name="settings_idle">Inactif</string>
     <string name="settings_pill_catalogs">%1$d catalogues</string>
-    <string name="settings_cloud_synced">Synchro Cloud</string>
     <string name="settings_pill_installed">%1$d installé</string>
     <string name="settings_profile_scoped">Limité au profil</string>
-    <string name="settings_cloud_connected">Cloud connecté</string>
-    <string name="settings_cloud_off">Cloud désactivé</string>
     <string name="settings_trakt_connected">Trakt connecté</string>
     <string name="settings_trakt_off">Trakt désactivé</string>
     <string name="settings_fact_app_language">Langue de l’app</string>
@@ -456,7 +450,6 @@
     <string name="settings_searching">Recherche</string>
     <string name="settings_fact_scope">Portée</string>
     <string name="settings_current_profile">Profil actuel</string>
-    <string name="settings_fact_cloud">Cloud</string>
     <string name="settings_disconnected">Déconnecté</string>
     <string name="settings_fact_trakt">Trakt</string>
     <string name="settings_fact_updates">Mises à jour</string>
@@ -497,14 +490,10 @@
     <string name="settings_help_catalog_row_desc">Renommez, réordonnez, changez la disposition ou supprimez ce catalogue.</string>
     <string name="settings_help_addon">Addon</string>
     <string name="settings_help_addon_desc">Activez, désactivez, ajoutez ou supprimez des sources d’addons tiers.</string>
-    <string name="settings_help_cloud_account_desc">Connectez ou déconnectez la sync Cloud d’ARVIO.</string>
     <string name="settings_help_trakt">Trakt</string>
     <string name="settings_help_trakt_desc">Connectez ou déconnectez l’historique et les listes Trakt.</string>
-    <string name="settings_help_force_sync_desc">Envoie/récupère maintenant les dernières données de profil synchronisées.</string>
     <string name="settings_help_app_updates">Mises à jour de l’appli</string>
     <string name="settings_help_app_updates_desc">Vérifiez les mises à jour en sideload ou installez une mise à jour téléchargée.</string>
-    <string name="settings_help_account_data">Données du compte</string>
-    <string name="settings_help_account_data_desc">Ouvrez les informations sur le compte et la suppression des données.</string>
     <string name="settings_help_setting">Réglage</string>
     <string name="settings_help_setting_desc">Appuyez sur OK pour changer cette option.</string>
     <string name="settings_media_server">Serveur multimédia</string>
@@ -592,13 +581,9 @@
     <string name="settings_section_stremio_addons">ADDONS STREMIO</string>
     <string name="settings_status_installed">Installé</string>
     <string name="settings_disabled">Désactivé</string>
-    <string name="settings_cloud_account_desc">Compte optionnel pour synchroniser les profils, addons, catalogues et réglages IPTV</string>
     <string name="settings_trakt_desc">Synchronise l’historique de visionnage, la progression et la liste</string>
     <string name="settings_telegram_desc">Recherche des fichiers vidéo dans vos chaînes et groupes</string>
     <string name="settings_badge_open">OUVRIR</string>
-    <string name="settings_sync_local_cloud_now">Synchronisation de l’état local et Cloud en cours</string>
-    <string name="settings_upload_restore_now">Envoie l’état local, puis restaure depuis le Cloud maintenant</string>
-    <string name="settings_signin_to_force_sync">Connectez-vous à ARVIO Cloud pour forcer la sync</string>
     <string name="settings_badge_syncing">SYNCHRO</string>
     <string name="settings_badge_sync">SYNC</string>
     <string name="settings_update_managed_play">Cette installation est gérée par le Play Store</string>
@@ -954,14 +939,8 @@
     <!-- Extracted from code: SettingsViewModel -->
     <string name="addon_failed_add">Échec de l’ajout de l’addon</string>
     <string name="cloud_login_failed_start">Échec du démarrage de la connexion Cloud</string>
-    <string name="cloud_signin_failed_start">Échec du démarrage de la connexion Cloud</string>
-    <string name="cloud_signin_could_not_start">La connexion Cloud n’a pas pu démarrer. Réessayez.</string>
     <string name="tv_link_approved_no_tokens">Approuvé, mais des jetons manquaient. Réessayez.</string>
-    <string name="cloud_failed_import_tokens">Échec de l’import des jetons de session</string>
-    <string name="cloud_signin_expired">Connexion Cloud expirée. Réessayez.</string>
-    <string name="cloud_signin_failed">Échec de la connexion Cloud. Réessayez.</string>
     <string name="cloud_sync_failed">Échec de la synchronisation Cloud</string>
-    <string name="cloud_sync_failed_upload">Échec de la synchronisation Cloud lors de l’envoi</string>
 
     <!-- Extracted from code: DetailsViewModel -->
     <string name="details_no_episodes_season">Aucun épisode trouvé pour la saison %1$d</string>
@@ -1211,7 +1190,6 @@
     <string name="live_now_entertainment">Divertissement</string>
     <string name="live_auto_sort_enable">Activer le tri automatique</string>
     <string name="live_auto_sort_disable">Revenir au tri du fournisseur</string>
-    <string name="live_section_auto_sort">TRI AUTOMATIQUE</string>
     <string name="live_section_dynamic_epg">EPG Dynamique</string>
     <string name="live_section_auto_sort_title">Tri automatique</string>
     <string name="live_auto_general">Généraliste</string>
@@ -1256,4 +1234,13 @@
     <string name="hero_rank_movies">N° %1$d des films aujourd’hui</string>
     <string name="hero_rank_series">N° %1$d des séries aujourd’hui</string>
     <string name="hero_slide">Présentation %1$d sur %2$d</string>
+    <string name="browse_history">Historique</string>
+    <string name="browse_history_empty">Historique · vide</string>
+    <string name="browse_history_remove">Retirer de l’historique</string>
+    <string name="browse_history_select">Sélectionner plusieurs</string>
+    <string name="browse_history_select_all">Tout sélectionner</string>
+    <string name="browse_history_remove_selected">Retirer la sélection (%1$d)</string>
+    <string name="browse_history_cancel_selection">Annuler la sélection</string>
+    <string name="browse_history_hint">OK : ouvrir · Maintenir OK : retirer ou sélectionner plusieurs</string>
+    <string name="browse_history_selection_hint">%1$d sélectionné(s) · OK : cocher · Maintenir OK : retirer · Retour : annuler</string>
 </resources>

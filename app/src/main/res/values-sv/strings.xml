@@ -61,4 +61,18 @@
     <string name="add_later">Lägg till filmer och serier att se senare</string>
     <string name="sources_available">källor tillgängliga</string>
     <string name="ends_at">Slutar kl.</string>
+    <string name="live_auto_sort_enable">Aktivera automatisk sortering</string>
+    <string name="live_auto_sort_disable">Tillbaka till leverantörens ordning</string>
+    <string name="live_section_dynamic_epg">Dynamisk EPG</string>
+    <string name="live_section_auto_sort_title">Automatisk sortering</string>
+    <string name="live_auto_general">Allmänt</string>
+    <string name="live_auto_cinema">Film</string>
+    <string name="live_auto_series">Serier &amp; underhållning</string>
+    <string name="live_auto_discovery">Upptäck</string>
+    <string name="live_auto_anime">Anime</string>
+    <string name="live_auto_news">Nyheter</string>
+    <string name="live_auto_sports">Sport</string>
+    <string name="live_auto_music">Musik</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">Övrigt</string>
 </resources>

@@ -56,6 +56,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextFieldDefaults
@@ -177,13 +179,6 @@ fun SearchScreen(
         viewModel.applyKidsFilter(rawUiState, kidsFilterState)
     }
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
-    // Opened from the side navigation's Movies or Series tab: browse that type.
-    val pendingDiscoverType = com.arflix.tv.ui.components.SideNavigation.pendingDiscoverType
-    LaunchedEffect(pendingDiscoverType) {
-        pendingDiscoverType ?: return@LaunchedEffect
-        com.arflix.tv.ui.components.SideNavigation.pendingDiscoverType = null
-        viewModel.selectType(pendingDiscoverType)
-    }
     val aiUsePosterCards = rememberCatalogueRowLayoutMode("search:ai") == CardLayoutMode.POSTER
     val configuration = LocalConfiguration.current
     val isCompactHeight = configuration.screenHeightDp <= 780
@@ -210,6 +205,13 @@ fun SearchScreen(
         hasSearchResults = hasSearchResults
     )
 
+    // "Historique" opened from the categories panel: the profile's played titles, first row.
+    var historyOpen by rememberSaveable(uiState.selectedType) { mutableStateOf(false) }
+    val historyTitle = stringResource(R.string.browse_history)
+    val historyRow = if (historyOpen && uiState.query.isEmpty() && uiState.historyItems.isNotEmpty()) {
+        Category(HISTORY_ROW_ID, historyTitle, uiState.historyItems)
+    } else null
+
     // Determine which categories to show in rows (filter out empty ones)
     val activeCategories: List<Category> = when {
         hasSearchResults || youTubeRow != null -> {
@@ -224,7 +226,7 @@ fun SearchScreen(
         }
         // The IPTV "Nouveautés" row leads every tab, then New Releases and the other rows.
         // A provider category opened from the categories panel goes first.
-        uiState.query.isEmpty() -> (listOfNotNull(uiState.iptvCategoryRow, uiState.iptvNewRow) + uiState.discoverCategories)
+        uiState.query.isEmpty() -> (listOfNotNull(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow) + uiState.discoverCategories)
             .filter { it.items.isNotEmpty() }
         else -> emptyList()
     }
@@ -240,7 +242,7 @@ fun SearchScreen(
     val tvBrowse = !isTouchDevice
     // On TV the search bar exists only on the Search destination (or while a query is shown).
     val tvSearchMode = uiState.selectedType == DiscoverType.ALL || uiState.query.isNotEmpty()
-    var focusZone by rememberSaveable { mutableStateOf(if (tvBrowse && !tvSearchMode) FocusZone.BROWSE_BAR else FocusZone.SEARCH_INPUT) }
+    var focusZone by rememberSaveable { mutableStateOf(if (tvBrowse && !tvSearchMode) FocusZone.RESULTS else FocusZone.SEARCH_INPUT) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     // Row highlighted in the Films/Series categories panel (FocusZone.CATEGORIES).
     var categoryFocusIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -283,6 +285,22 @@ fun SearchScreen(
     var resultsLastNavEventTime by remember { mutableLongStateOf(0L) }
     var isSearchEditing by remember { mutableStateOf(false) }
     var searchEditRequestNonce by remember { mutableIntStateOf(0) }
+    // Opened from the side navigation's Movies or Series tab: browse that type. Like Settings,
+    // the side navigation closes and the focus lands on the first title (not the Filters icon).
+    val pendingDiscoverType = com.arflix.tv.ui.components.SideNavigation.pendingDiscoverType
+    LaunchedEffect(pendingDiscoverType) {
+        pendingDiscoverType ?: return@LaunchedEffect
+        com.arflix.tv.ui.components.SideNavigation.pendingDiscoverType = null
+        viewModel.selectType(pendingDiscoverType)
+        if (!isTouchDevice && pendingDiscoverType != DiscoverType.ALL) {
+            filtersOpen = false
+            rowPositions.clear()
+            currentRowIndex = 0
+            currentItemIndex = 0
+            resultsLastNavEventTime = SystemClock.elapsedRealtime()
+            focusZone = FocusZone.RESULTS
+        }
+    }
 
     val searchFocusRequester = remember { FocusRequester() }
     val filtersFocusRequester = remember { FocusRequester() }
@@ -403,7 +421,9 @@ fun SearchScreen(
         // the screen is composed then immediately navigated away). Swallow that
         // specific case so it doesn't surface to the user as a crash — TalkBack
         // focus will re-claim on next frame.
-        if (!isTouchDevice && focusZone != FocusZone.RESULTS) try {
+        // Rows still loading: the bar holds the native focus (keys reach the handler) and the
+        // results effect takes it over once the first row is composed.
+        if (!isTouchDevice && !(focusZone == FocusZone.RESULTS && activeCategories.isNotEmpty())) try {
             val onSearchBar = focusZone == FocusZone.SEARCH_INPUT || focusZone == FocusZone.RECENT
             (if (tvSearchMode && onSearchBar) searchFocusRequester else browseBarFocusRequester).requestFocus()
         } catch (_: Exception) {}
@@ -439,6 +459,7 @@ fun SearchScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 // Back from a title's page: whatever was watched there gets its tick here too.
                 viewModel.refreshWatchedMarks()
+                viewModel.refreshHistory()
                 isSearchEditing = false
                 keyboardController?.hide()
                 suppressSelectUntilMs = SystemClock.elapsedRealtime() + SEARCH_SELECT_SUPPRESS_MS
@@ -554,17 +575,24 @@ fun SearchScreen(
     // Films/Series rows (no query, no filter grid): Left from the leftmost element opens the
     // categories panel first; a second Left goes on to the side navigation.
     val categoriesAvailable = tvBrowse && !tvSearchMode && !showGrid && activeCategories.isNotEmpty()
-    // Panel entries: the existing rows (minus an opened provider row), then the IPTV provider's
-    // categories for this type, in the provider's order with its own labels.
+    // Panel entries: "Historique" first (Films and Series), the existing rows (minus an opened
+    // history or provider row), then the IPTV provider's categories for this type, in the
+    // provider's order with its own labels.
+    val historyEntries = if (categoriesAvailable && (uiState.selectedType == DiscoverType.MOVIES || uiState.selectedType == DiscoverType.TV_SHOWS)) 1 else 0
+    val historyRowShown = historyRow != null && activeCategories.firstOrNull()?.id == HISTORY_ROW_ID
     val providerRowShown = uiState.iptvCategoryRow != null && activeCategories.firstOrNull()?.id == uiState.iptvCategoryRow?.id
-    val rowOffset = if (providerRowShown) 1 else 0
+    val rowOffset = if (historyRowShown || providerRowShown) 1 else 0
     val baseRowCount = activeCategories.size - rowOffset
     val providerCategories = if (categoriesAvailable) uiState.iptvCategories else emptyList()
-    val panelEntryCount = baseRowCount + providerCategories.size
+    val panelEntryCount = historyEntries + baseRowCount + providerCategories.size
     fun providerEntryIndex(): Int = uiState.iptvCategoryRow?.id?.substringAfter("_iptvcat_")
         ?.let { id -> providerCategories.indexOfFirst { it.first == id } }?.takeIf { it >= 0 }
-        ?.let { baseRowCount + it } ?: 0
-    val panelSelectedIndex = if (providerRowShown && currentRowIndex == 0) providerEntryIndex() else currentRowIndex - rowOffset
+        ?.let { historyEntries + baseRowCount + it } ?: historyEntries
+    val panelSelectedIndex = when {
+        historyRowShown && currentRowIndex == 0 -> 0
+        providerRowShown && currentRowIndex == 0 -> providerEntryIndex()
+        else -> historyEntries + currentRowIndex - rowOffset
+    }
     // The provider category waiting for its titles; the focus moves into it once they are there.
     var pendingProviderCategory by remember { mutableStateOf<String?>(null) }
     fun focusCategoriesOrSidebar() {
@@ -577,12 +605,65 @@ fun SearchScreen(
         moveResultRow(index.coerceIn(0, activeCategories.lastIndex) - currentRowIndex)
         focusZone = FocusZone.RESULTS
     }
+    fun openHistory() {
+        if (historyRowShown) return openCategoryRow(0)
+        // An empty history has no row: the panel stays open on it.
+        if (uiState.historyItems.isEmpty()) return
+        if (uiState.iptvCategoryRow != null) viewModel.closeIptvCategory()
+        pendingProviderCategory = null
+        historyOpen = true
+        rowPositions.remove(HISTORY_ROW_ID)
+        currentRowIndex = 0
+        currentItemIndex = 0
+        resultsLastNavEventTime = SystemClock.elapsedRealtime()
+        focusZone = FocusZone.RESULTS
+    }
     fun openPanelEntry(index: Int) {
-        if (index < baseRowCount) return openCategoryRow(index + rowOffset)
-        val (id, label) = providerCategories.getOrNull(index - baseRowCount) ?: return
+        if (historyEntries == 1 && index == 0) return openHistory()
+        val entry = index - historyEntries
+        if (entry < baseRowCount) return openCategoryRow(entry + rowOffset)
+        val (id, label) = providerCategories.getOrNull(entry - baseRowCount) ?: return
         if (providerRowShown && uiState.iptvCategoryRow?.id?.endsWith("_iptvcat_$id") == true) return openCategoryRow(0)
+        historyOpen = false
         pendingProviderCategory = id
         viewModel.openIptvCategory(id, label)
+    }
+    // History row: a short OK opens the title (or ticks it while selecting); holding OK, or Menu,
+    // opens its actions. OK therefore acts on release there.
+    var historySelection by remember { mutableStateOf<Set<String>?>(null) }
+    var historyMenuIndex by remember { mutableIntStateOf(-1) }
+    var historyOkHeld by remember { mutableStateOf(false) }
+    val onHistoryRow = tvBrowse && focusZone == FocusZone.RESULTS && !hasGridResults && !hasAiResults &&
+        activeCategories.getOrNull(currentRowIndex)?.id == HISTORY_ROW_ID
+    val focusedHistoryItem = if (onHistoryRow) activeCategories.getOrNull(currentRowIndex)?.items?.getOrNull(currentItemIndex) else null
+    fun historyKey(item: MediaItem) = "${item.mediaType}_${item.id}"
+    LaunchedEffect(onHistoryRow) {
+        if (!onHistoryRow) { historySelection = null; historyMenuIndex = -1; historyOkHeld = false }
+    }
+    fun removeHistoryItems(items: List<MediaItem>) {
+        if (items.isEmpty()) return
+        val remaining = uiState.historyItems.size - items.size
+        viewModel.removeFromHistory(items)
+        if (remaining <= 0) historyOpen = false
+        else currentItemIndex = currentItemIndex.coerceAtMost(remaining - 1)
+    }
+    val historySelectionNow = historySelection
+    val historyMenu: List<Pair<String, () -> Unit>> = if (historySelectionNow == null) listOf(
+        stringResource(R.string.browse_history_remove) to { focusedHistoryItem?.let { removeHistoryItems(listOf(it)) }; Unit },
+        stringResource(R.string.browse_history_select) to { focusedHistoryItem?.let { historySelection = setOf(historyKey(it)) }; Unit },
+        stringResource(R.string.cancel) to {},
+    ) else listOfNotNull(
+        (stringResource(R.string.browse_history_remove_selected, historySelectionNow.size) to {
+            removeHistoryItems(uiState.historyItems.filter { historyKey(it) in historySelectionNow })
+            historySelection = null
+        }).takeIf { historySelectionNow.isNotEmpty() },
+        stringResource(R.string.browse_history_select_all) to { historySelection = uiState.historyItems.mapTo(HashSet()) { historyKey(it) } },
+        stringResource(R.string.browse_history_cancel_selection) to { historySelection = null },
+    )
+    val historyHint = when {
+        !onHistoryRow -> null
+        historySelectionNow != null -> stringResource(R.string.browse_history_selection_hint, historySelectionNow.size)
+        else -> stringResource(R.string.browse_history_hint)
     }
     LaunchedEffect(uiState.iptvCategoryRow) {
         val row = uiState.iptvCategoryRow ?: return@LaunchedEffect
@@ -682,6 +763,16 @@ fun SearchScreen(
     // One D-pad handler owns zone transitions and filter selection.
     val dpadModifier = if (!isTouchDevice) {
         Modifier.onPreviewKeyEvent { event ->
+            if (event.type == KeyEventType.KeyUp && historyOkHeld && (event.key == Key.Enter || event.key == Key.DirectionCenter)) {
+                historyOkHeld = false
+                val item = focusedHistoryItem
+                val selection = historySelection
+                if (item != null) {
+                    if (selection == null) openSearchResult(item)
+                    else historySelection = if (historyKey(item) in selection) selection - historyKey(item) else selection + historyKey(item)
+                }
+                return@onPreviewKeyEvent true
+            }
             if (event.type == KeyEventType.KeyUp && consumedDpadKey == event.key) {
                 consumedDpadKey = null
                 return@onPreviewKeyEvent true
@@ -699,6 +790,46 @@ fun SearchScreen(
                 return@onPreviewKeyEvent true
             }
             if (isSearchEditing) return@onPreviewKeyEvent false
+            // The History actions menu owns every key while it is open.
+            if (historyMenuIndex >= 0) {
+                when (event.key) {
+                    Key.DirectionUp -> historyMenuIndex = (historyMenuIndex - 1).coerceAtLeast(0)
+                    Key.DirectionDown -> historyMenuIndex = (historyMenuIndex + 1).coerceAtMost(historyMenu.lastIndex)
+                    // The repeats of the press that opened the menu must not pick an action.
+                    Key.Enter, Key.DirectionCenter -> if (event.nativeKeyEvent.repeatCount == 0) {
+                        val action = historyMenu.getOrNull(historyMenuIndex)?.second
+                        historyMenuIndex = -1
+                        action?.invoke()
+                    }
+                    Key.Back, Key.Escape, Key.Menu -> historyMenuIndex = -1
+                    else -> Unit
+                }
+                consumedDpadKey = event.key
+                return@onPreviewKeyEvent true
+            }
+            if (onHistoryRow) {
+                when {
+                    event.key == Key.Enter || event.key == Key.DirectionCenter -> {
+                        if (event.nativeKeyEvent.repeatCount == 0) historyOkHeld = true
+                        else if (historyOkHeld) {
+                            historyOkHeld = false
+                            historyMenuIndex = 0
+                            consumedDpadKey = event.key
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    event.key == Key.Menu -> {
+                        historyMenuIndex = 0
+                        consumedDpadKey = event.key
+                        return@onPreviewKeyEvent true
+                    }
+                    (event.key == Key.Back || event.key == Key.Escape) && historySelection != null -> {
+                        historySelection = null
+                        consumedDpadKey = event.key
+                        return@onPreviewKeyEvent true
+                    }
+                }
+            }
             // An open panel owns every key until it is closed. Without this the chip row would
             // move at the same time and the panel would end up describing a different chip.
             if (focusZone == FocusZone.PANEL) {
@@ -1264,6 +1395,8 @@ fun SearchScreen(
                         isFocused = focusZone == FocusZone.RESULTS,
                         isTouchDevice = isTouchDevice,
                         modifier = if (isTouchDevice) Modifier else Modifier.focusRequester(resultsFocusRequester).focusable(),
+                        selectedKeys = historySelectionNow.orEmpty(),
+                        currentRowHint = historyHint,
                         onItemClick = openSearchResult
                     ) }
                 }
@@ -1272,11 +1405,17 @@ fun SearchScreen(
 
         // Drawn after the content so the side navigation always stays in front of it.
         if (tvBrowse && focusZone == FocusZone.CATEGORIES) BrowseCategoryPanel(
-            titles = activeCategories.drop(rowOffset).map { localizedDiscoverRowTitle(it) } + providerCategories.map { it.second },
+            titles = (if (historyEntries == 1) listOf(if (uiState.historyItems.isEmpty()) stringResource(R.string.browse_history_empty) else historyTitle) else emptyList()) +
+                activeCategories.drop(rowOffset).map { localizedDiscoverRowTitle(it) } + providerCategories.map { it.second },
             focusedIndex = categoryFocusIndex,
             selectedIndex = panelSelectedIndex,
             // Just right of the collapsed side navigation pill (16 + 60 dp).
             modifier = Modifier.align(Alignment.CenterStart).padding(start = 88.dp)
+        )
+        if (tvBrowse && historyMenuIndex >= 0) HistoryActionsMenu(
+            labels = historyMenu.map { it.first },
+            focusedIndex = historyMenuIndex,
+            modifier = Modifier.align(Alignment.Center)
         )
         if (!isTouchDevice) AppTopBar(selectedItem = sideNavItem, isFocused = focusZone == FocusZone.SIDEBAR, focusedIndex = sidebarFocusIndex, profile = currentProfile)
 
@@ -1532,6 +1671,10 @@ private fun RowsLayer(
     modifier: Modifier = Modifier,
     /** TV browse: poster cards without a caption (the hero shows it), rating badge, "i / n" counter. */
     heroMode: Boolean = false,
+    /** Cards ticked in the History selection ("type_id"). */
+    selectedKeys: Set<String> = emptySet(),
+    /** Key help shown after the current row's title (History row). */
+    currentRowHint: String? = null,
     onItemClick: (MediaItem) -> Unit
 ) {
     val configuration = LocalConfiguration.current
@@ -1645,6 +1788,15 @@ private fun RowsLayer(
                                     color = Color.White.copy(alpha = 0.55f)
                                 )
                             }
+                            if (isCurrentRow && currentRowHint != null) {
+                                Text(
+                                    currentRowHint,
+                                    style = ArvioSkin.typography.sectionTitle.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
 
                         // The keyed lazy item saves this state across disposal and navigation.
@@ -1718,6 +1870,13 @@ private fun RowsLayer(
                                 )
                                 if (heroMode && item.tmdbRating.isNotBlank()) {
                                     PosterRatingBadge(item.tmdbRating, Modifier.align(Alignment.TopStart).padding(6.dp))
+                                }
+                                if ("${item.mediaType}_${item.id}" in selectedKeys) {
+                                    Icon(
+                                        Icons.Default.CheckCircle, contentDescription = null, tint = Pink,
+                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
+                                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                                    )
                                 }
                                 }
                             }
@@ -1895,6 +2054,8 @@ private fun buildCardSubtitle(item: MediaItem): String {
 }
 
 internal const val SEARCH_LIVE_ROW_ID = "s_live"
+/** The Films/Series history row opened from the categories panel. */
+internal const val HISTORY_ROW_ID = "browse_history"
 internal const val SEARCH_REPLAY_ROW_ID = "s_replay"
 private const val SEARCH_RESULT_ROW_LIMIT = 30
 

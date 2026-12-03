@@ -91,5 +91,7 @@ class LiveAutoSortTest {
         assertThat(rows.nextVariant("hd")).isEqualTo("sd")
         assertThat(rows.nextVariant("sd")).isNull()
         assertThat(rows.nextVariant("uhd")).isNull()
+        assertThat(rows.representativeId("sd")).isEqualTo("fhd")
+        assertThat(rows.representativeId("uhd")).isEqualTo("uhd")
     }
 }

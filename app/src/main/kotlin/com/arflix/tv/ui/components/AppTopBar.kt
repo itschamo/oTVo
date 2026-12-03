@@ -62,10 +62,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 val AppTopBarHeight = 82.dp
-val AppTopBarTopPadding = 0.dp
 val AppTopBarContentTopInset = 98.dp
-/** On mobile/tablet where the topbar is hidden, use a small status-bar-like inset instead. */
-val MobileContentTopInset = 16.dp
 val AppTopBarHorizontalPadding = 28.dp
 /** TV content start margin: the collapsed side navigation pill (16 + 60 dp) plus room for the focused card's zoom. */
 val SideNavContentStartPadding = 104.dp
@@ -167,8 +164,8 @@ fun AppTopBar(
         }
 
         // ── Left: floating navigation pill ──
-        // Always shown on the catalogue screens (their content starts after SideNavContentStartPadding).
-        val catalogue = selectedItem == SidebarItem.HOME || selectedItem == SidebarItem.MOVIES || selectedItem == SidebarItem.SERIES
+        // Always shown on Home; Films/Series hide it like Settings until Left brings the focus to it.
+        val catalogue = selectedItem == SidebarItem.HOME
         if (isFocused || catalogue) Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)

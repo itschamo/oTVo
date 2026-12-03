@@ -143,6 +143,22 @@ internal fun guideIdentityKeys(vararg values: String?): Set<String> = values
     }
     .toSet()
 
+/**
+ * [primary] over [fallback], without copying either. Live TV only reads it by key; equality is
+ * identity so passing it to a composable never walks 10k+ entries.
+ */
+internal class GuideOverlay(
+    private val primary: Map<String, IptvNowNext>,
+    private val fallback: Map<String, IptvNowNext>,
+) : AbstractMap<String, IptvNowNext>() {
+    override fun get(key: String): IptvNowNext? = primary[key] ?: fallback[key]
+    override fun containsKey(key: String): Boolean = key in primary || key in fallback
+    // Iteration is not used by Live TV; built on demand if ever needed.
+    override val entries: Set<Map.Entry<String, IptvNowNext>> by lazy { (fallback + primary).entries }
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = System.identityHashCode(this)
+}
+
 internal fun guideProgramForAction(
     channelId: String,
     guideIdentityKeys: Set<String>,

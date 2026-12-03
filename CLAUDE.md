@@ -20,7 +20,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   (Accueil : 1re affiche d'une rangée ; Films/Séries : d'abord le panneau Catégories (`focusCategoriesOrSidebar`), puis la pilule au 2e appui ; Réglages : liste des sections — on y arrive directement (`Zone.SECTION`), OK sur l'icône Réglages y renvoie, la pilule est dessinée après le contenu ;
   TV : liste des catégories `CategorySidebar.onMoveLeft` ; fiche détail : `isAtLeftmost` → `isSidebarFocused`, l'index de section est conservé). Retour y mène toujours aussi (`EXIT_TV`). Haut dans la TV s'arrête à la recherche.
   En plein écran TV, Gauche reste réservée au `LiveSidePanel` (replay).
-- **Barre latérale** (`AppTopBar.kt`) : pilule quasi opaque (~95 %, liseré + ombre hors LITE), toujours visible sur Accueil/Films/Séries,
+- **Barre latérale** (`AppTopBar.kt`) : pilule quasi opaque (~95 %, liseré + ombre hors LITE), toujours visible sur l'Accueil seulement (Films/Séries la masquent comme Réglages tant qu'elle n'a pas le focus),
   dessinée après le contenu de chaque écran pour rester au premier plan. Le contenu TV commence à `SideNavContentStartPadding` (104 dp).
 - **Catalogues sans carrousel** : le billboard Netflix (Top 10 en carrousel) et le réglage « Netflix style » sont supprimés
   (préférence `netflix_home_style`, état Settings/Home, synchro cloud, migration ; une clé `netflixHomeStyle` envoyée par un serveur partenaire est ignorée).
@@ -68,6 +68,17 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   filtre exact par `categoryId` dans `getDelegatedVodCatalogSeeds`) et devient la 1re rangée ; le focus y passe une fois chargée (vide → le panneau reste). Indisponible en grille filtrée et en Recherche (Gauche → pilule directement).
   Le panneau utilise `Modifier.sideNavSurface()` (AppTopBar.kt, même dégradé ~95 %, liseré, ombre hors LITE ; défilement sans animation en LITE).
 
+- **Entrée Films / Séries (TV)** : comme Réglages, ouvrir Films ou Séries (pilule ou `SideNavigation.pendingDiscoverType`) masque la pilule et met le focus
+  sur la 1re affiche de la 1re rangée (`FocusZone.RESULTS`, jamais l'icône Filtres) ; tant que les rangées chargent, la barre garde le focus natif.
+  Gauche depuis le bord → panneau Catégories, Gauche encore → pilule (inchangé).
+- **Historique Films / Séries** : `ViewingHistoryRepository` (local, par profil, DataStore `viewing_history_v1`, 300 titres max, une entrée par film/série)
+  alimenté par `PlayerViewModel.saveProgress` après 60 s de lecture (jamais live/sport) ; indépendant de Trakt/Simkl/cloud (retirer n'efface aucune marque « vu »).
+  1re entrée du panneau Catégories (`historyEntries`, avant Nouveautés / New Releases / catégories fournisseur) ; ouverte, elle devient la 1re rangée
+  (`HISTORY_ROW_ID`, exclusive avec une catégorie fournisseur ; vide → « Historique · vide », le panneau reste).
+  Rangée Historique : OK court (au relâchement) = ouvrir, ou cocher en mode sélection ; OK maintenu ou Menu = `HistoryActionsMenu`
+  (Retirer / Sélectionner plusieurs, puis Retirer la sélection (N) / Tout sélectionner / Annuler) ; Retour annule la sélection.
+- **Sports, Golf ≠ Rugby** : `GuideSport.GOLF` passe avant `RUGBY` (« champions cup » nomme aussi du golf) ; `sportsChannelSport(group, name)` donne
+  la priorité au nom de la chaîne (« Golf Channel ») sur son groupe fournisseur. Test : `SportsGuideTest.golfIsNeverClassifiedAsRugby`.
 - **Tri automatique TV** (`ui/screens/tv/live/LiveAutoSort.kt`, préférence profil `iptv_auto_sort` via `IptvRepository.observeAutoSort/setAutoSort`) :
   ligne bascule dans `CategorySidebar` (après les catégories du haut) : « Activer le tri automatique » / « Revenir au tri du fournisseur ».
   Actif → la section `global` de l'arbre est remplacée par les groupes `auto:*` et `playlistSections` est vide : les groupes du fournisseur
@@ -86,8 +97,15 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   Panneau TV (`CategorySidebar`) : « Actualiser EPG » = pilule à liseré accent (`SidebarRow(outlined = true)`), suivie du titre `EPG Dynamique` ;
   titre `Tri automatique` au-dessus de la bascule (`SidebarTitle` : gras souligné, texte simple non focalisable) ; plus d'en-tête de section « AUTO ».
   Doublons : clé `liveNowChannelKey`, une entrée par chaîne (FHD > HD > inconnu > SD), 4K+ jamais fusionnée ; Favoris fusionnés aussi
-  (`AutoSortRows.representative`). Lecture : après échec des relances live, `nextVariant` enchaîne FHD → HD → SD (jamais en replay).
-  Scan unique (IO, `visitStoredChannelLabels` + chaînes en mémoire) à l'activation ou au changement de périmètre. Test : `LiveAutoSortTest`.
+  (`AutoSortRows.representativeId` + `autoSortRepresentatives`). Lecture : après échec des relances live, `nextVariant` enchaîne FHD → HD → SD (jamais en replay).
+  Scan unique (IO, `visitStoredChannelLabels` + chaînes en mémoire) à l'activation ou au changement de ses entrées. Test : `LiveAutoSortTest`.
+  `AutoSortRows` ne garde que des **ids** par groupe (+ chaînes déjà en mémoire) : le groupe ouvert est lu dans le store à la sélection
+  (`loadAutoSortChannels`), jamais toute la langue. Résultat gardé dans `TvViewModel.cachedAutoSortRows` (comme `cachedLiveNowRows`) ;
+  `inputKey` (périmètre, filtres, version iptv-org `TvViewModel.autoSortCatalogVersion`, nombre de chaînes, langue) : mêmes entrées → pas de nouveau scan,
+  un simple rechargement du snapshot n'en relance pas. Préférence lue en `Boolean?` (`autoSortPref`) : tant qu'elle vaut `null`, une catégorie
+  `auto:*` restaurée n'est pas ramenée à « all » et le cache n'est pas vidé.
+- **Guide des actions TV** (`LiveTvScreen`) : `actionGuideNowNext` est un `GuideOverlay` (EpgProgramActions.kt, lecture par clé, égalité
+  par identité), jamais une copie de `snapshot.nowNext` ; la table des clés d'identité EPG n'est construite (lazy) qu'à la première action.
 
 ## Build & Déploiement Shield
 - `JAVA_HOME="%USERPROFILE%\.jdks\jdk-21.0.13.1+2"` (le JBR d'Android Studio est en Java 25, refusé par Gradle 8.13).
@@ -100,3 +118,9 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 ## Conventions
 - Fichiers en CRLF ; garder les commentaires « pourquoi » d'une ligne ; réutiliser les helpers existants (`CardArtworkLookup`, `PerformanceMode`, `IptvEpgIndex`).
 - Tests unitaires : `app/src/test/kotlin/...` (JUnit4 + Truth), p. ex. `LiveNowSectionsTest`, `FreeEpgFallbackTest`.
+- Navigation : `Sidebar.kt` ne contient plus que l'enum `SidebarItem` (l'ancien composable `Sidebar` est supprimé ; la pilule est `AppTopBar`).
+- Code mort retiré après l'audit du 2026-12-03 (tag de sauvegarde `backup/avant-audit-2026-12-03`) : ne pas recréer `TopBarClock`,
+  `PremiumEffects`, `PlayerLoadingScreen`, `ArvioTvPlayer`, `TouchCategoryRail`, `FullscreenSourcesDialog`, etc. sans usage réel.
+- **ARVIO Cloud retiré des Réglages** : plus de ligne/carte/dialogue Cloud dans Paramètres > Compte (TV : index 0..18 dans `AccountsSettings` et le `when` des touches, max `"accounts" -> 18` ; mobile : plus de sous-page « Cloud Sync & Account ») ni `autoCloudAuth` dans la route Réglages. Le moteur (CloudSyncRepository, AuthRepository, synchro, appairage TV/profils) reste ; la connexion Cloud ne passe plus que par la sélection de profil.
+- Chaînes `live_auto_*` / `live_section_*` : traduites en de, es, it, nl, pt, pt-rPT, pt-rBR, sv, da, el, cs, ja, ko, zh-rCN, zh-rTW, iw (+ fr) ;
+  toute nouvelle chaîne du tri auto doit suivre ces langues.

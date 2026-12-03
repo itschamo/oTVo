@@ -411,55 +411,6 @@ fun ProviderSelector(
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-fun EpgStatusStrip(
-    isLoading: Boolean,
-    warning: String?,
-    matchedCount: Int,
-    totalChannels: Int,
-    hasGuideSource: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val visible = isLoading ||
-        !warning.isNullOrBlank() ||
-        (!hasGuideSource && totalChannels > 0)
-    if (!visible) return
-    val text = when {
-        !warning.isNullOrBlank() -> warning
-        isLoading -> stringResource(R.string.live_status_loading_guide)
-        !hasGuideSource -> stringResource(R.string.live_status_no_epg_source)
-        else -> stringResource(R.string.live_status_guide_pending)
-    }
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 10.dp, end = 14.dp, top = 2.dp, bottom = 4.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(LiveColors.PanelDeep)
-            .border(1.dp, LiveColors.Divider, RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Info,
-                contentDescription = null,
-                tint = if (warning.isNullOrBlank()) liveAccent() else WarningOrange,
-                modifier = Modifier.size(14.dp),
-            )
-            Text(
-                text = stringResource(R.string.live_status_matched, text ?: "", matchedCount, totalChannels),
-                style = LiveType.SectionTag.copy(color = LiveColors.FgDim),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
 fun ChannelNumberOverlay(
     buffer: String,
     matchCount: Int,

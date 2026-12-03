@@ -187,6 +187,10 @@ class TvViewModel @Inject constructor(
     internal var cachedSportsSchedule: com.arflix.tv.ui.screens.tv.live.SportsScanResult? = null
     /** Last live-now scan ("live:sport" -> rows), shown at once when Live TV reopens. */
     internal var cachedLiveNowRows: com.arflix.tv.ui.screens.tv.live.LiveNowRows? = null
+    /** Last auto sort pass (ids only), shown at once when Live TV reopens; rescanned when its inputs change. */
+    internal var cachedAutoSortRows: com.arflix.tv.ui.screens.tv.live.AutoSortRows? = null
+    /** iptv-org refreshes seen this session, part of the auto sort inputs. */
+    internal var autoSortCatalogVersion: Int = 0
     internal var cachedSportsCatalogue: com.arflix.tv.ui.screens.tv.live.SportsScheduleSnapshot? = null
     private var sportsBroadcasterIndexLoad: Pair<SportsBroadcasterIndexKey, Deferred<SportsBroadcasterIndex>>? = null
 

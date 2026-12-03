@@ -176,8 +176,6 @@
     <string name="trending_in_shows">סדרות פופולריות</string>
     <string name="add_addon">הוספת תוסף</string>
     <string name="trakt_account">חשבון Trakt</string>
-    <string name="cloud_account">חשבון ענן</string>
-    <string name="force_cloud_sync">אילוץ סנכרון ענן</string>
     <string name="switch_profile">החלפת פרופיל</string>
     <string name="app_version">גרסת האפליקציה</string>
 
@@ -481,13 +479,10 @@
     <string name="settings_section_categories">קטגוריות</string>
     <string name="settings_section_languages">שפות</string>
     <string name="settings_section_user_account">פרטי משתמש וחשבון</string>
-    <string name="settings_force_sync">אילוץ סנכרון</string>
     <string name="settings_force_trakt_sync" tools:ignore="MissingTranslation">אילוץ סנכרון Trakt</string>
     <string name="settings_force_trakt_sync_desc" tools:ignore="MissingTranslation">הורדת היסטוריית צפייה מלאה, התקדמות הפעלה והמשך צפייה מ-Trakt.tv</string>
     <string name="settings_syncing_trakt_now" tools:ignore="MissingTranslation">מסנכרן נתוני Trakt עכשיו…</string>
     <string name="settings_disconnect">ניתוק</string>
-    <string name="settings_cloud_disconnect_confirm_title">לנתק את ARVIO Cloud?</string>
-    <string name="settings_cloud_disconnect_confirm_desc">יהיה צורך להתחבר שוב כדי לסנכרן את ההגדרות שלך.</string>
     <string name="settings_trakt_disconnect_confirm_title">לנתק את Trakt.tv?</string>
     <string name="settings_trakt_disconnect_confirm_desc">היסטוריית הצפייה והרשימות שלך לא יסונכרנו עוד.</string>
     <string name="settings_open">פתוח</string>
@@ -547,11 +542,8 @@
     <string name="settings_working">פועל</string>
     <string name="settings_idle">במצב סרק</string>
     <string name="settings_pill_catalogs">%1$d קטלוגים</string>
-    <string name="settings_cloud_synced">סונכרן בענן</string>
     <string name="settings_pill_installed">%1$d מותקנים</string>
     <string name="settings_profile_scoped">לפי פרופיל</string>
-    <string name="settings_cloud_connected">הענן מחובר</string>
-    <string name="settings_cloud_off">הענן כבוי</string>
     <string name="settings_trakt_connected">Trakt מחובר</string>
     <string name="settings_trakt_off">Trakt כבוי</string>
     <string name="mdblist_account">MDBList</string>
@@ -633,7 +625,6 @@
     <string name="settings_searching">מחפש</string>
     <string name="settings_fact_scope">היקף</string>
     <string name="settings_current_profile">הפרופיל הנוכחי</string>
-    <string name="settings_fact_cloud">ענן</string>
     <string name="settings_disconnected">מנותק</string>
     <string name="settings_fact_trakt">Trakt</string>
     <string name="settings_fact_updates">עדכונים</string>
@@ -674,14 +665,10 @@
     <string name="settings_help_catalog_row_desc">שינוי שם, סדר או פריסה של קטלוג זה, או הסרתו.</string>
     <string name="settings_help_addon">תוסף</string>
     <string name="settings_help_addon_desc">הפעלה, השבתה, הוספה או הסרה של מקורות של תוספי צד שלישי.</string>
-    <string name="settings_help_cloud_account_desc">חיבור או ניתוק של סנכרון הענן של ARVIO.</string>
     <string name="settings_help_trakt">Trakt</string>
     <string name="settings_help_trakt_desc">חיבור או ניתוק של היסטוריית הצפייה והרשימות ב-Trakt.</string>
-    <string name="settings_help_force_sync_desc">דחיפה או משיכה של נתוני הפרופיל המסונכרנים העדכניים ביותר עכשיו.</string>
     <string name="settings_help_app_updates">עדכוני אפליקציה</string>
     <string name="settings_help_app_updates_desc">בדיקת עדכוני אפליקציה בהתקנה ידנית או התקנת עדכון שהורד.</string>
-    <string name="settings_help_account_data">נתוני חשבון</string>
-    <string name="settings_help_account_data_desc">פתיחת מידע על חשבון ומחיקת נתונים.</string>
     <string name="settings_help_setting">הגדרה</string>
     <string name="settings_help_setting_desc">יש ללחוץ על אישור כדי לשנות אפשרות זו.</string>
     <string name="settings_media_server">שרת מדיה</string>
@@ -823,14 +810,9 @@
     <string name="settings_section_stremio_addons">תוספי Stremio</string>
     <string name="settings_status_installed">מותקן</string>
     <string name="settings_disabled">מושבת</string>
-    <string name="settings_arvio_cloud">ARVIO Cloud</string>
-    <string name="settings_cloud_account_desc">חשבון אופציונלי לסנכרון פרופילים, תוספים, קטלוגים והגדרות IPTV</string>
     <string name="settings_trakt_desc">סנכרון היסטוריית צפייה, התקדמות ורשימת צפייה</string>
     <string name="settings_telegram_desc">חיפוש קובצי וידאו בערוצים ובקבוצות שלך</string>
     <string name="settings_badge_open">פתיחה</string>
-    <string name="settings_sync_local_cloud_now">מסנכרן עכשיו את המצב המקומי ואת מצב הענן</string>
-    <string name="settings_upload_restore_now">העלאת המצב המקומי ואז שחזור מהענן עכשיו</string>
-    <string name="settings_signin_to_force_sync">יש להתחבר ל-ARVIO Cloud כדי לאלץ סנכרון</string>
     <string name="settings_badge_syncing">מסנכרן</string>
     <string name="settings_badge_sync">סנכרון</string>
     <string name="settings_update_managed_play">התקנה זו מנוהלת על ידי חנות Play</string>
@@ -854,51 +836,15 @@
     <string name="settings_usage_statistics_desc">Firebase Analytics אופציונלי לשימוש במסכים ולאמינות הפעלה. ללא כותרות, חיפושים או כתובות ספקים. כבוי כברירת מחדל; תכונות פרסום נשארות מושבתות.</string>
     <string name="settings_privacy_policy">מדיניות פרטיות</string>
     <string name="settings_privacy_policy_desc">מידע על אופן עיבוד הנתונים ב-ARVIO, מדיניות שמירה, ספקי נתונים וזכויות הפרטיות שלך</string>
-    <string name="settings_account_data_deletion">מחיקת חשבון ענן ונתונים</string>
-    <string name="settings_account_data_deletion_desc">פתיחת דף מחיקת החשבון המאובטח של ARVIO Cloud</string>
     <string name="settings_privacy_data_deletion">פרטיות ומחיקת נתונים</string>
     <string name="settings_privacy_data_deletion_desc">פתיחת מדיניות הפרטיות ודף מחיקת חשבון הענן</string>
     <string name="settings_privacy_data_title">פרטיות ונתונים</string>
     <string name="settings_privacy_data_sub_desc">שיתוף אבחון, מדיניות פרטיות ותיעוד משפטי</string>
-    <string name="settings_cloud_account_sub_title">סנכרון ענן וחשבון</string>
-    <string name="settings_cloud_account_sub_desc">מצב חשבון, סטטיסטיקות סנכרון, גיבוי ושחזור ידניים</string>
     <string name="settings_stats_addons">%1$d תוספי Stremio</string>
     <string name="settings_stats_plugins">%1$d הרחבות ופלאגינים</string>
     <string name="settings_stats_catalogs">%1$d קטלוגים מוגדרים</string>
-    <string name="settings_force_push">אילוץ דחיפה לענן</string>
-    <string name="settings_force_push_desc">העלאת הגדרות מקומיות, תוספים ורשימת צפייה אל ARVIO Cloud</string>
-    <string name="settings_force_pull">אילוץ משיכה מהענן</string>
-    <string name="settings_force_pull_desc">דריסת הנתונים המקומיים בתמונת המצב האחרונה מ-ARVIO Cloud</string>
-    <string name="settings_section_sync_stats">סטטיסטיקות סנכרון</string>
-    <string name="settings_section_cloud_actions">פעולות ענן ידניות</string>
-    <string name="settings_section_account_security">אבטחת חשבון ומחיקה</string>
-    <string name="settings_sign_out">התנתקות</string>
-    <string name="settings_sign_out_desc">ניתוק מכשיר זה מחשבון ARVIO Cloud שלך</string>
-    <string name="settings_cloud_pull_confirm_title">לאלץ משיכה מהענן?</string>
-    <string name="settings_cloud_pull_confirm_desc">שחזור תמונת המצב מהענן ידרוס את ההגדרות, התוספים, הקטלוגים ומצב הצפייה המקומיים בנתונים השמורים ב-ARVIO Cloud. האם להמשיך?</string>
-    <string name="settings_cloud_restore">שחזור</string>
-    <string name="settings_action_push">דחיפה</string>
-    <string name="settings_action_pull">משיכה</string>
-    <string name="settings_cloud_active">ARVIO Cloud פעיל</string>
     <string name="settings_cloud_not_signed_in">לא מחוברים</string>
-    <string name="settings_cloud_signin_sub">יש להתחבר כדי לגבות הגדרות, תוספים ורשימת צפייה בין מכשירים</string>
-    <string name="settings_cloud_manual_sync_sub">סנכרון דו-כיווני (דחיפת המצב המקומי ומשיכת תמונת המצב מהענן)</string>
-    <string name="settings_cloud_push_status_uploading">מעלה תמונת מצב מקומית לענן…</string>
-    <string name="settings_cloud_push_toast_uploading">דוחף נתונים מקומיים לענן…</string>
-    <string name="settings_cloud_session_expired_status">תוקף ההפעלה בענן פג. יש לחבר מחדש את ARVIO Cloud.</string>
-    <string name="settings_cloud_session_expired_push_toast">יש לחבר מחדש את ARVIO Cloud כדי לדחוף</string>
-    <string name="settings_cloud_session_expired_pull_toast">יש לחבר מחדש את ARVIO Cloud כדי למשוך</string>
-    <string name="settings_cloud_push_failed_status">הדחיפה נכשלה: %1$s</string>
-    <string name="settings_cloud_push_success_status">הנתונים המקומיים נדחפו לענן בהצלחה</string>
-    <string name="settings_cloud_push_success_toast">הדחיפה לענן הושלמה</string>
-    <string name="settings_cloud_pull_status_pulling">מושך תמונת מצב מהענן…</string>
-    <string name="settings_cloud_pull_toast_pulling">מושך גיבוי מהענן…</string>
-    <string name="settings_cloud_pull_restored_status">המשיכה מהענן הושלמה והוחלה</string>
-    <string name="settings_cloud_pull_no_backup_status">לא נמצא גיבוי בענן לשחזור</string>
-    <string name="settings_cloud_pull_failed_status">המשיכה מהענן נכשלה</string>
-    <string name="settings_cloud_pull_restored_toast">המשיכה מהענן הושלמה</string>
     <string name="settings_cloud_pull_no_backup_toast">לא נמצא גיבוי בענן</string>
-    <string name="settings_cloud_pull_upload_error_default">ההעלאה נכשלה או שחלף הזמן המוקצב</string>
     <string name="settings_go_to">יש לעבור אל: %1$s</string>
     <string name="settings_cd_paste">הדבקה</string>
     <string name="settings_paste_from_clipboard">הדבקה מהמקלדת</string>
@@ -1608,14 +1554,8 @@
     <!-- Extracted from code: SettingsViewModel -->
     <string name="addon_failed_add">הוספת התוסף נכשלה</string>
     <string name="cloud_login_failed_start">התחלת ההתחברות לענן נכשלה</string>
-    <string name="cloud_signin_failed_start">התחלת ההתחברות לענן נכשלה</string>
-    <string name="cloud_signin_could_not_start">לא ניתן היה להתחיל את ההתחברות לענן. יש לנסות שוב.</string>
     <string name="tv_link_approved_no_tokens">אושר, אך האסימונים חסרים. יש לנסות שוב.</string>
-    <string name="cloud_failed_import_tokens">ייבוא אסימוני ההפעלה נכשל</string>
-    <string name="cloud_signin_expired">תוקף ההתחברות לענן פג. יש לנסות שוב.</string>
-    <string name="cloud_signin_failed">ההתחברות לענן נכשלה. יש לנסות שוב.</string>
     <string name="cloud_sync_failed">סנכרון הענן נכשל</string>
-    <string name="cloud_sync_failed_upload">סנכרון הענן נכשל בזמן ההעלאה</string>
 
     <!-- SettingsViewModel messages: tracking sync, addons, catalog packs -->
     <string name="settings_sync_summary">סונכרנו %1$d סרטים ו-%2$d פרקים</string>
@@ -1698,22 +1638,9 @@
 
     <!-- SettingsViewModel messages: ARVIO Cloud sign-in and sync -->
     <string name="settings_cloud_password_required">נדרשת סיסמה</string>
-    <string name="settings_cloud_session_unavailable">הפעלת ההתחברות לענן לא הייתה זמינה. יש לנסות שוב.</string>
-    <string name="settings_cloud_signed_in_restored">התחברות ושחזור מהענן הושלמו</string>
-    <string name="settings_cloud_signed_in">ההתחברות הצליחה</string>
     <string name="settings_cloud_signed_in_restore_failed">ההתחברות הושלמה, אך שחזור הענן נכשל</string>
     <string name="settings_cloud_signin_incomplete">ההתחברות לא הושלמה. יש לנסות שוב.</string>
     <string name="settings_cloud_sync_complete">סנכרון הענן הושלם</string>
-    <string name="settings_cloud_upload_starting_status">מתחיל העלאה לענן...</string>
-    <string name="settings_cloud_force_sync_toast">מאלץ סנכרון ענן...</string>
-    <string name="settings_cloud_session_expired_sync_status">תוקף ההפעלה בענן פג. יש לחבר מחדש את ARVIO Cloud ואז לסנכרן שוב.</string>
-    <string name="settings_cloud_session_expired_sync_toast">יש לחבר מחדש את ARVIO Cloud כדי לסנכרן</string>
-    <string name="settings_cloud_upload_timeout_status">חלף הזמן המוקצב להעלאה לפני שהענן אישר אותה</string>
-    <string name="settings_cloud_upload_timeout_toast">חלף הזמן המוקצב להעלאת סנכרון הענן - יש לנסות שוב</string>
-    <string name="settings_cloud_upload_failed_status">ההעלאה נכשלה: %1$s</string>
-    <string name="settings_cloud_sync_verified_status">סנכרון הענן הושלם ואומת</string>
-    <string name="settings_cloud_sync_no_restore_status">ההעלאה לענן הושלמה; לא נדרש שחזור מרוחק</string>
-    <string name="settings_cloud_sync_restore_failed_status">ההעלאה הושלמה, אך השחזור נכשל</string>
     <string name="settings_cloud_sync_complete_no_backup_toast">סנכרון הענן הושלם (אין גיבוי לשחזור)</string>
     <string name="settings_cloud_restore_complete">שחזור הענן הושלם</string>
     <string name="settings_cloud_restore_failed">שחזור הענן נכשל</string>
@@ -1746,8 +1673,6 @@
     <string name="settings_simkl_connected">החיבור ל-Simkl הושלם!</string>
     <string name="settings_simkl_timed_out">חלף הזמן המוקצב לאימות של Simkl</string>
     <string name="settings_simkl_disconnected">מנותק מ-Simkl</string>
-    <string name="settings_signing_out">מתנתק...</string>
-    <string name="settings_signed_out">נותק</string>
 
     <!-- Extracted from code: DetailsViewModel -->
     <string name="details_no_episodes_season">לא נמצאו פרקים בעונה %1$d</string>
@@ -2187,4 +2112,18 @@
     <string name="tv_text_size_medium">בינוני</string>
     <string name="tv_text_size_large">גדול</string>
     <string name="tv_text_size_xlarge">גדול מאוד</string>
+    <string name="live_auto_sort_enable">הפעלת מיון אוטומטי</string>
+    <string name="live_auto_sort_disable">חזרה לסדר של הספק</string>
+    <string name="live_section_dynamic_epg">EPG דינמי</string>
+    <string name="live_section_auto_sort_title">מיון אוטומטי</string>
+    <string name="live_auto_general">כללי</string>
+    <string name="live_auto_cinema">קולנוע</string>
+    <string name="live_auto_series">סדרות ובידור</string>
+    <string name="live_auto_discovery">תגליות</string>
+    <string name="live_auto_anime">אנימה</string>
+    <string name="live_auto_news">חדשות</string>
+    <string name="live_auto_sports">ספורט</string>
+    <string name="live_auto_music">מוזיקה</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">אחר</string>
 </resources>

@@ -176,8 +176,6 @@
     <string name="trending_in_shows">Series en tendencia</string>
     <string name="add_addon">Añadir addon</string>
     <string name="trakt_account">Cuenta de Trakt</string>
-    <string name="cloud_account">Cuenta en la nube (Cloud)</string>
-    <string name="force_cloud_sync">Forzar sincronización en la nube</string>
     <string name="switch_profile">Cambiar de perfil</string>
     <string name="app_version">Versión de la app</string>
 
@@ -485,13 +483,10 @@
     <string name="settings_section_categories">CATEGORÍAS</string>
     <string name="settings_section_languages">IDIOMAS</string>
     <string name="settings_section_user_account">INFO DE USUARIO Y CUENTA</string>
-    <string name="settings_force_sync">Forzar sincronización</string>
     <string name="settings_force_trakt_sync">Forzar sincronización de Trakt</string>
     <string name="settings_force_trakt_sync_desc">Descarga el historial de visionado, progreso de reproducción y continuar viendo desde Trakt.tv</string>
     <string name="settings_syncing_trakt_now">Sincronizando datos de Trakt ahora…</string>
     <string name="settings_disconnect">Desconectar</string>
-    <string name="settings_cloud_disconnect_confirm_title">¿Desconectar ARVIO Cloud?</string>
-    <string name="settings_cloud_disconnect_confirm_desc">Tendrás que volver a iniciar sesión para sincronizar tus ajustes.</string>
     <string name="settings_trakt_disconnect_confirm_title">¿Desconectar Trakt.tv?</string>
     <string name="settings_trakt_disconnect_confirm_desc">Tu historial de visionado y listas ya no se sincronizarán.</string>
     <string name="settings_open">Abrir</string>
@@ -551,11 +546,8 @@
     <string name="settings_working">Trabajando</string>
     <string name="settings_idle">Inactivo</string>
     <string name="settings_pill_catalogs">%1$d catálogos</string>
-    <string name="settings_cloud_synced">Sincronizado</string>
     <string name="settings_pill_installed">%1$d instalados</string>
     <string name="settings_profile_scoped">Ámbito de perfil</string>
-    <string name="settings_cloud_connected">Conectado a la nube</string>
-    <string name="settings_cloud_off">Nube desactivada</string>
     <string name="settings_trakt_connected">Trakt conectado</string>
     <string name="settings_trakt_off">Trakt desactivado</string>
     <string name="mdblist_account">MDBList</string>
@@ -637,7 +629,6 @@
     <string name="settings_searching">Buscando</string>
     <string name="settings_fact_scope">Ámbito</string>
     <string name="settings_current_profile">Perfil actual</string>
-    <string name="settings_fact_cloud">Nube</string>
     <string name="settings_disconnected">Desconectado</string>
     <string name="settings_fact_trakt">Trakt</string>
     <string name="settings_fact_updates">Actualizaciones</string>
@@ -678,14 +669,10 @@
     <string name="settings_help_catalog_row_desc">Renombra, reordena, cambia el diseño o elimina este catálogo.</string>
     <string name="settings_help_addon">Addon</string>
     <string name="settings_help_addon_desc">Activa, desactiva, añade o elimina fuentes de addons de terceros.</string>
-    <string name="settings_help_cloud_account_desc">Conecta o desconecta la sincronización con ARVIO Cloud.</string>
     <string name="settings_help_trakt">Trakt</string>
     <string name="settings_help_trakt_desc">Conecta o desconecta el historial de visionado y listas de Trakt.</string>
-    <string name="settings_help_force_sync_desc">Sincroniza los últimos datos del perfil ahora mismo.</string>
     <string name="settings_help_app_updates">Actualizaciones de la app</string>
     <string name="settings_help_app_updates_desc">Busca actualizaciones de la app o instala una descargada.</string>
-    <string name="settings_help_account_data">Datos de la cuenta</string>
-    <string name="settings_help_account_data_desc">Abre la información sobre privacidad y eliminación de datos.</string>
     <string name="settings_help_setting">Ajuste</string>
     <string name="settings_help_setting_desc">Usa OK para cambiar esta opción.</string>
     <string name="settings_media_server">Servidor de Medios</string>
@@ -827,14 +814,9 @@
     <string name="settings_section_stremio_addons">ADDONS STREMIO</string>
     <string name="settings_status_installed">Instalado</string>
     <string name="settings_disabled">Desactivado</string>
-    <string name="settings_arvio_cloud">ARVIO Cloud</string>
-    <string name="settings_cloud_account_desc">Cuenta opcional para sincronizar perfiles, addons, catálogos y ajustes IPTV</string>
     <string name="settings_trakt_desc">Sincroniza historial de visionado, progreso y tu lista</string>
     <string name="settings_telegram_desc">Busca archivos de vídeo en tus canales y grupos</string>
     <string name="settings_badge_open">ABRIR</string>
-    <string name="settings_sync_local_cloud_now">Sincronizando estado local y en la nube ahora</string>
-    <string name="settings_upload_restore_now">Subir estado local y luego restaurar desde la nube ahora</string>
-    <string name="settings_signin_to_force_sync">Inicia sesión en ARVIO Cloud para forzar la sincronización</string>
     <string name="settings_badge_syncing">SINCRONIZANDO</string>
     <string name="settings_badge_sync">SINCRONIZAR</string>
     <string name="settings_update_managed_play">Esta instalación está gestionada por la Play Store</string>
@@ -858,51 +840,15 @@
     <string name="settings_usage_statistics_desc">Firebase Analytics opcional para el uso de las pantallas y la fiabilidad de la reproducción. Sin títulos, búsquedas ni URLs de proveedores. Desactivado por defecto; las funciones publicitarias siguen desactivadas.</string>
     <string name="settings_privacy_policy">Política de privacidad</string>
     <string name="settings_privacy_policy_desc">Lee cómo ARVIO procesa los datos, las políticas de retención, los proveedores de datos y tus derechos de privacidad</string>
-    <string name="settings_account_data_deletion">Eliminar cuenta en la nube y datos</string>
-    <string name="settings_account_data_deletion_desc">Abre la página segura de eliminación de la cuenta de ARVIO Cloud</string>
     <string name="settings_privacy_data_deletion">Privacidad y eliminación de datos</string>
     <string name="settings_privacy_data_deletion_desc">Abre la política de privacidad y la página de eliminación de la cuenta en la nube</string>
     <string name="settings_privacy_data_title">Privacidad y Datos</string>
     <string name="settings_privacy_data_sub_desc">Uso compartido de diagnósticos, política de privacidad y documentación legal</string>
-    <string name="settings_cloud_account_sub_title">Sincronización en la nube y Cuenta</string>
-    <string name="settings_cloud_account_sub_desc">Estado de la cuenta, estadísticas de sincronización, copia de seguridad y restauración manual</string>
     <string name="settings_stats_addons">%1$d Addons de Stremio</string>
     <string name="settings_stats_plugins">%1$d Extensiones y Plugins</string>
     <string name="settings_stats_catalogs">%1$d Catálogos Configurados</string>
-    <string name="settings_force_push">Forzar subida a la nube (Push)</string>
-    <string name="settings_force_push_desc">Subir ajustes locales, addons y lista de seguimiento a ARVIO Cloud</string>
-    <string name="settings_force_pull">Forzar descarga desde la nube (Pull)</string>
-    <string name="settings_force_pull_desc">Sobrescribir los datos locales con la última copia de seguridad de ARVIO Cloud</string>
-    <string name="settings_section_sync_stats">ESTADÍSTICAS DE SINCRONIZACIÓN</string>
-    <string name="settings_section_cloud_actions">OPERACIONES MANUALES EN LA NUBE</string>
-    <string name="settings_section_account_security">SEGURIDAD Y ELIMINACIÓN DE CUENTA</string>
-    <string name="settings_sign_out">Cerrar Sesión</string>
-    <string name="settings_sign_out_desc">Desconectar este dispositivo de tu cuenta de ARVIO Cloud</string>
-    <string name="settings_cloud_pull_confirm_title">¿Forzar descarga de la nube?</string>
-    <string name="settings_cloud_pull_confirm_desc">Restaurar la copia de seguridad de la nube sobrescribirá tus ajustes locales, addons, catálogos y estado de visionado con los datos almacenados en ARVIO Cloud. ¿Estás seguro de que deseas continuar?</string>
-    <string name="settings_cloud_restore">Restaurar</string>
-    <string name="settings_action_push">Subir (Push)</string>
-    <string name="settings_action_pull">Descargar (Pull)</string>
-    <string name="settings_cloud_active">ARVIO Cloud Activo</string>
     <string name="settings_cloud_not_signed_in">No has iniciado sesión</string>
-    <string name="settings_cloud_signin_sub">Inicia sesión para respaldar ajustes, addons y listas entre dispositivos</string>
-    <string name="settings_cloud_manual_sync_sub">Sincronización bidireccional (subir estado local y descargar copia de la nube)</string>
-    <string name="settings_cloud_push_status_uploading">Subiendo copia local a la nube…</string>
-    <string name="settings_cloud_push_toast_uploading">Subiendo datos locales a la nube…</string>
-    <string name="settings_cloud_session_expired_status">La sesión en la nube ha caducado. Vuelve a conectar ARVIO Cloud.</string>
-    <string name="settings_cloud_session_expired_push_toast">Vuelve a conectar ARVIO Cloud para subir</string>
-    <string name="settings_cloud_session_expired_pull_toast">Vuelve a conectar ARVIO Cloud para descargar</string>
-    <string name="settings_cloud_push_failed_status">Error al subir: %1$s</string>
-    <string name="settings_cloud_push_success_status">Datos locales subidos a la nube con éxito</string>
-    <string name="settings_cloud_push_success_toast">Subida a la nube completada</string>
-    <string name="settings_cloud_pull_status_pulling">Descargando copia de seguridad de la nube…</string>
-    <string name="settings_cloud_pull_toast_pulling">Descargando respaldo de la nube…</string>
-    <string name="settings_cloud_pull_restored_status">Descarga de la nube completada y aplicada</string>
-    <string name="settings_cloud_pull_no_backup_status">No se encontró copia de seguridad en la nube para restaurar</string>
-    <string name="settings_cloud_pull_failed_status">Error al descargar de la nube</string>
-    <string name="settings_cloud_pull_restored_toast">Descarga de la nube completada</string>
     <string name="settings_cloud_pull_no_backup_toast">No se encontró copia de seguridad en la nube</string>
-    <string name="settings_cloud_pull_upload_error_default">Error al subir o tiempo de espera agotado</string>
     <string name="settings_go_to">Ir a: %1$s</string>
     <string name="settings_cd_paste">Pegar</string>
     <string name="settings_paste_from_clipboard">Pegar del portapapeles</string>
@@ -1610,14 +1556,8 @@
     <!-- Extracted from code: SettingsViewModel -->
     <string name="addon_failed_add">Error al añadir el addon</string>
     <string name="cloud_login_failed_start">Error al iniciar el login en la nube</string>
-    <string name="cloud_signin_failed_start">Error al iniciar sesión en la nube</string>
-    <string name="cloud_signin_could_not_start">No se pudo iniciar sesión en la nube. Inténtalo de nuevo.</string>
     <string name="tv_link_approved_no_tokens">Aprobado, pero faltan tokens. Inténtalo de nuevo.</string>
-    <string name="cloud_failed_import_tokens">Error al importar los tokens de sesión</string>
-    <string name="cloud_signin_expired">El inicio de sesión en la nube ha expirado. Inténtalo de nuevo.</string>
-    <string name="cloud_signin_failed">Error al iniciar sesión en la nube. Inténtalo de nuevo.</string>
     <string name="cloud_sync_failed">Error en la sincronización en la nube</string>
-    <string name="cloud_sync_failed_upload">Error en la sincronización en la nube al subir los datos</string>
 
     <!-- SettingsViewModel messages: tracking sync, addons, catalog packs -->
     <string name="settings_sync_summary">Sincronizados %1$d películas y %2$d episodios</string>
@@ -1715,22 +1655,9 @@
 
     <!-- SettingsViewModel messages: ARVIO Cloud sign-in and sync -->
     <string name="settings_cloud_password_required">La contraseña es obligatoria</string>
-    <string name="settings_cloud_session_unavailable">La sesión en la nube no estaba disponible. Inténtalo de nuevo.</string>
-    <string name="settings_cloud_signed_in_restored">Sesión iniciada y restaurado desde la nube</string>
-    <string name="settings_cloud_signed_in">Sesión iniciada correctamente</string>
     <string name="settings_cloud_signed_in_restore_failed">Sesión iniciada, pero la restauración de la nube falló</string>
     <string name="settings_cloud_signin_incomplete">El inicio de sesión no se completó. Inténtalo de nuevo.</string>
     <string name="settings_cloud_sync_complete">Sincronización en la nube completada</string>
-    <string name="settings_cloud_upload_starting_status">Iniciando subida a la nube...</string>
-    <string name="settings_cloud_force_sync_toast">Forzando sincronización en la nube...</string>
-    <string name="settings_cloud_session_expired_sync_status">Sesión en la nube caducada. Reconecta ARVIO Cloud y luego sincroniza de nuevo.</string>
-    <string name="settings_cloud_session_expired_sync_toast">Reconecta ARVIO Cloud para sincronizar</string>
-    <string name="settings_cloud_upload_timeout_status">La subida agotó el tiempo de espera antes de que la nube la confirmara</string>
-    <string name="settings_cloud_upload_timeout_toast">La subida a la nube agotó el tiempo de espera - inténtalo de nuevo</string>
-    <string name="settings_cloud_upload_failed_status">Error al subir: %1$s</string>
-    <string name="settings_cloud_sync_verified_status">Sincronización en la nube completada y verificada</string>
-    <string name="settings_cloud_sync_no_restore_status">Subida a la nube completada; no fue necesaria una restauración remota</string>
-    <string name="settings_cloud_sync_restore_failed_status">Subida completada, pero la restauración falló</string>
     <string name="settings_cloud_sync_complete_no_backup_toast">Sincronización completada (sin copia de seguridad para restaurar)</string>
     <string name="settings_cloud_restore_complete">Restauración en la nube completada</string>
     <string name="settings_cloud_restore_failed">Error en la restauración en la nube</string>
@@ -1763,8 +1690,6 @@
     <string name="settings_simkl_connected">¡Conectado a Simkl!</string>
     <string name="settings_simkl_timed_out">La autenticación de Simkl agotó el tiempo de espera</string>
     <string name="settings_simkl_disconnected">Desconectado de Simkl</string>
-    <string name="settings_signing_out">Cerrando sesión...</string>
-    <string name="settings_signed_out">Sesión cerrada</string>
 
     <!-- Extracted from code: DetailsViewModel -->
     <string name="details_no_episodes_season">No se encontraron episodios para la Temporada %1$d</string>
@@ -2211,4 +2136,18 @@
     <string name="tv_text_size_medium">Mediano</string>
     <string name="tv_text_size_large">Grande</string>
     <string name="tv_text_size_xlarge">Muy grande</string>
+    <string name="live_auto_sort_enable">Activar el orden automático</string>
+    <string name="live_auto_sort_disable">Volver al orden del proveedor</string>
+    <string name="live_section_dynamic_epg">EPG dinámica</string>
+    <string name="live_section_auto_sort_title">Orden automático</string>
+    <string name="live_auto_general">Generalistas</string>
+    <string name="live_auto_cinema">Cine</string>
+    <string name="live_auto_series">Series y entretenimiento</string>
+    <string name="live_auto_discovery">Descubrimiento</string>
+    <string name="live_auto_anime">Anime</string>
+    <string name="live_auto_news">Noticias</string>
+    <string name="live_auto_sports">Deportes</string>
+    <string name="live_auto_music">Música</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">Otros</string>
 </resources>

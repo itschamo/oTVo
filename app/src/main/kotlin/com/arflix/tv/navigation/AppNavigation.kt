@@ -130,10 +130,9 @@ sealed class Screen(val route: String) {
         }
     }
     data object Settings : Screen("settings") {
-        fun createRoute(autoCloudAuth: Boolean = false, initialSection: String? = null): String {
+        fun createRoute(initialSection: String? = null): String {
             val base = "settings"
             val params = mutableListOf<String>()
-            if (autoCloudAuth) params.add("autoCloudAuth=true")
             initialSection?.let { params.add("initialSection=$it") }
             return if (params.isNotEmpty()) "$base?${params.joinToString("&")}" else base
         }
@@ -555,12 +554,8 @@ fun AppNavigation(
 
         // Settings screen
         composable(
-            route = "settings?autoCloudAuth={autoCloudAuth}&initialSection={initialSection}&installPackUrl={installPackUrl}&installAddonUrl={installAddonUrl}",
+            route = "settings?initialSection={initialSection}&installPackUrl={installPackUrl}&installAddonUrl={installAddonUrl}",
             arguments = listOf(
-                navArgument("autoCloudAuth") {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
                 navArgument("initialSection") {
                     type = NavType.StringType
                     nullable = true
@@ -580,13 +575,11 @@ fun AppNavigation(
         ) { backStackEntry ->
             var settingsHasSubPage by remember { mutableStateOf(false) }
             NavigationRailScreen(navigationRailInset, showRail = !settingsHasSubPage, bottomInset = navigationRailBottomInset) {
-                val autoCloudAuth = backStackEntry.arguments?.getBoolean("autoCloudAuth") ?: false
                 val initialSection = backStackEntry.arguments?.getString("initialSection")
                 val installPackUrl = backStackEntry.arguments?.getString("installPackUrl")
                 val installAddonUrl = backStackEntry.arguments?.getString("installAddonUrl")
                 SettingsScreen(
                     currentProfile = currentProfile,
-                    autoStartCloudAuth = autoCloudAuth,
                     initialSection = initialSection,
                     installPackUrl = installPackUrl,
                     installAddonUrl = installAddonUrl,

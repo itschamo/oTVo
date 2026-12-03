@@ -48,6 +48,27 @@ class SearchViewModelTest {
         }
     }
 
+    @Test fun historyFollowsTheTypeAndRemovesOneOrSeveralTitles() = runBlocking {
+        val history = mockk<com.arflix.tv.data.repository.ViewingHistoryRepository>(relaxed = true)
+        val dune = MediaItem(id = 7, title = "Dune", mediaType = MediaType.MOVIE)
+        val alien = MediaItem(id = 8, title = "Alien", mediaType = MediaType.MOVIE)
+        val heat = MediaItem(id = 9, title = "Heat", mediaType = MediaType.MOVIE)
+        coEvery { history.items(MediaType.MOVIE) } returns listOf(dune, alien, heat)
+        coEvery { history.items(MediaType.TV) } returns listOf(loki)
+        val local = SearchViewModel(repository, trakt, mockk(relaxed = true), mockk(relaxed = true), viewingHistory = history)
+        store.put("history", local)
+        local.selectType(DiscoverType.MOVIES)
+        withTimeout(5_000) { local.uiState.first { it.historyItems.size == 3 } }
+        local.removeFromHistory(listOf(alien))
+        assertEquals(listOf(7, 9), local.uiState.value.historyItems.map { it.id })
+        local.removeFromHistory(listOf(dune, heat))
+        assertTrue(local.uiState.value.historyItems.isEmpty())
+        coVerify { history.remove(MediaType.MOVIE, setOf(8)) }
+        coVerify { history.remove(MediaType.MOVIE, setOf(7, 9)) }
+        local.selectType(DiscoverType.TV_SHOWS)
+        assertEquals(listOf(2), withTimeout(5_000) { local.uiState.first { it.historyItems.isNotEmpty() } }.historyItems.map { it.id })
+    }
+
     @Test fun iptvNewRowKeepsProviderOrderAndAnimeAsksTheAnimeCategoryOnly() = runBlocking {
         val first = MediaItem(id = 9, title = "B", mediaType = MediaType.TV)
         val second = MediaItem(id = 3, title = "A", mediaType = MediaType.TV)

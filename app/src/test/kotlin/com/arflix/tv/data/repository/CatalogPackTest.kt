@@ -71,7 +71,7 @@ class CatalogPackTest {
 
         val addedCatalogs = mutableListOf<CatalogConfig>()
         coEvery { repository.getCatalogs() } returns emptyList()
-        coEvery { repository["saveCatalogs"](any<List<CatalogConfig>>(), any<androidx.datastore.preferences.core.Preferences>(), any<String>()) } answers {
+        coEvery { repository["saveCatalogs"](any<List<CatalogConfig>>(), any<androidx.datastore.preferences.core.Preferences>(), any<String>(), any<List<String>>()) } answers {
             addedCatalogs.addAll(firstArg<List<CatalogConfig>>())
             true
         }
@@ -119,7 +119,7 @@ class CatalogPackTest {
         val repository = spyk(CatalogRepository(context, profileManager, traktApi, okHttpClient, invalidationBus))
 
         coEvery { repository.getCatalogs() } returns emptyList()
-        coEvery { repository["saveCatalogs"](any<List<CatalogConfig>>(), any<androidx.datastore.preferences.core.Preferences>(), any<String>()) } returns true
+        coEvery { repository["saveCatalogs"](any<List<CatalogConfig>>(), any<androidx.datastore.preferences.core.Preferences>(), any<String>(), any<List<String>>()) } returns true
 
         coEvery { repository.validateCatalogUrl(any()) } returns CatalogValidationResult(
             isValid = true,

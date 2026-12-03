@@ -61,4 +61,18 @@
     <string name="add_later">新增電影與節目稍後觀看</string>
     <string name="sources_available">個來源可用</string>
     <string name="ends_at">結束於</string>
+    <string name="live_auto_sort_enable">開啟自動排序</string>
+    <string name="live_auto_sort_disable">恢復供應商排序</string>
+    <string name="live_section_dynamic_epg">動態 EPG</string>
+    <string name="live_section_auto_sort_title">自動排序</string>
+    <string name="live_auto_general">綜合</string>
+    <string name="live_auto_cinema">電影</string>
+    <string name="live_auto_series">影集與娛樂</string>
+    <string name="live_auto_discovery">紀實探索</string>
+    <string name="live_auto_anime">動漫</string>
+    <string name="live_auto_news">新聞</string>
+    <string name="live_auto_sports">體育</string>
+    <string name="live_auto_music">音樂</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">其他</string>
 </resources>

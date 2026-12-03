@@ -128,6 +128,13 @@ class SportsGuideTest {
         assertEquals(GuideSport.MMA, GuideSport.fromText("UFC 310"))
         assertNull(GuideSport.fromText("Generic event"))
     }
+    @Test fun golfIsNeverClassifiedAsRugby() {
+        assertEquals(GuideSport.GOLF, GuideSport.fromText("Golf Channel"))
+        assertEquals(GuideSport.GOLF, GuideSport.fromText("PGA Tour Champions Cup"))
+        assertEquals(GuideSport.GOLF, sportsChannelSport("UK | Rugby & More", "Golf Channel HD"))
+        assertEquals(GuideSport.RUGBY, sportsChannelSport("UK | Rugby", "Sky Sports Action"))
+        assertEquals(GuideSport.RUGBY, GuideSport.fromText("Champions Cup: Toulouse v Leinster"))
+    }
     @Test fun midnightWindowUsesDeviceZoneNotUtcAndDoesNotInventLiveStatus() {
         val start = Instant.parse("2026-09-11T01:00:00Z").toEpochMilli()
         val p = programme(start = start, end = start + 60_000)

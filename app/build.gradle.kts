@@ -546,6 +546,8 @@ ksp {
     testImplementation("app.cash.turbine:turbine:1.0.0")  // Flow testing
     testImplementation("com.google.truth:truth:1.1.5")    // Better assertions
     testImplementation("org.robolectric:robolectric:4.11.1")  // Android mocking
+    // Real org.json on the JVM: android.jar only has "not mocked" stubs (MDBList lists, custom AI providers).
+    testImplementation("org.json:json:20250517")
     // Compose UI tests on the JVM (Robolectric) for D-pad focus and scrolling.
     testImplementation(platform("androidx.compose:compose-bom:2026.05.01"))
     testImplementation("androidx.compose.ui:ui-test-junit4")

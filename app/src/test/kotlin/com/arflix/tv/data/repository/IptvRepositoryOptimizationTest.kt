@@ -274,13 +274,15 @@ class IptvRepositoryOptimizationTest {
 
         val repository = IptvRepository(context, okHttpClient, profileManager, invalidationBus)
         val method = IptvRepository::class.java.getDeclaredMethod(
-            "fetchAndParseEpg", String::class.java, List::class.java, List::class.java, Function0::class.java,
+            "fetchAndParseEpg", String::class.java, List::class.java, List::class.java,
+            Boolean::class.javaPrimitiveType, Function0::class.java,
         )
         method.isAccessible = true
 
         try {
             val noChannels = emptyList<com.arflix.tv.data.model.IptvChannel>()
-            method.invoke(repository, "http://example.com/epg.xml", noChannels, noChannels, {})
+            // allowFreshSkip = false: exercise the HTTP 304 path, not the XMLTV_FEED_TTL_MS shortcut.
+            method.invoke(repository, "http://example.com/epg.xml", noChannels, noChannels, false, {})
             fail("Expected EpgNotModifiedException to be thrown")
         } catch (e: java.lang.reflect.InvocationTargetException) {
             val cause = e.cause

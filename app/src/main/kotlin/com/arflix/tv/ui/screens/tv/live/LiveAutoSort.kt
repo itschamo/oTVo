@@ -77,7 +77,6 @@ private val GENERAL_NAMES = words(
     "tv5 monde", "tv5monde", "tv5", "comedie plus", "comedie", "novelas tv", "novelas", "tv breizh", "t18", "novo19",
 )
 private val CANAL_PLUS_MAIN = Regex("^canal plus(?: france)?$")
-private val TVG_ID_SUFFIX = Regex("\\.[a-z]{2,3}$|@.*$")
 
 private val NAME_RULES = listOf(
     AutoSortGroup.Sports to SPORTS_NAMES,
@@ -99,7 +98,7 @@ private fun explicitRule(clean: String): AutoSortGroup? {
 /** Signal 1: the channel's own name, then its tvg-id ("TF1.fr"). */
 internal fun classifyAutoSortExplicit(name: String, tvgId: String?): AutoSortGroup? =
     explicitRule(FreeEpgFallback.normalize(name))
-        ?: tvgId?.lowercase(Locale.ROOT)?.replace(TVG_ID_SUFFIX, "")?.let { explicitRule(FreeEpgFallback.normalize(it)) }
+        ?: tvgId?.lowercase(Locale.ROOT)?.replace(FreeEpgFallback.XML_ID_SUFFIX, "")?.let { explicitRule(FreeEpgFallback.normalize(it)) }
 
 // ── Signal 2: provider group name and XMLTV <category> keywords ──────────
 
@@ -255,14 +254,16 @@ internal fun groupAutoSortCandidates(
 @Immutable
 data class AutoSortRows(
     val scopeKey: String,
-    val rows: Map<String, List<EnrichedChannel>>,
+    /** Group id -> channel ids, playlist order. Only ids: the group on screen is loaded on demand. */
+    val ids: Map<String, List<String>>,
     val variants: Map<String, List<String>>,
+    /** Grouped channels already in memory (small playlists), never read again from the store. */
+    val inMemory: Map<String, EnrichedChannel> = emptyMap(),
+    /** Inputs of the pass (scope, filters, catalogue, channel count): the same inputs never scan again. */
+    val inputKey: String = "",
 ) {
-    private val byId: Map<String, EnrichedChannel> by lazy { rows.values.flatten().associateBy { it.id } }
-
-    /** The merged entry of [channel] (its FHD variant when known), so favourites show each channel once. */
-    fun representative(channel: EnrichedChannel): EnrichedChannel =
-        variants[channel.id]?.firstOrNull()?.let(byId::get) ?: channel
+    /** The merged entry of [channelId] (its FHD variant when known), so favourites show each channel once. */
+    fun representativeId(channelId: String): String = variants[channelId]?.firstOrNull() ?: channelId
 
     /** Next stream to try after [channelId] failed: FHD → HD → SD. */
     fun nextVariant(channelId: String?): String? {
@@ -276,15 +277,41 @@ data class AutoSortRows(
 }
 
 /** Sidebar rows, fixed order; empty groups are left out. */
-internal fun autoSortCategories(rows: Map<String, List<EnrichedChannel>>): List<LiveCategory> =
+internal fun autoSortCategories(ids: Map<String, List<String>>): List<LiveCategory> =
     AutoSortGroup.entries.mapNotNull { group ->
-        val count = rows[group.id]?.size ?: 0
+        val count = ids[group.id]?.size ?: 0
         if (count == 0) null else LiveCategory(id = group.id, label = group.id, count = count, iconToken = group.icon)
     }
 
+/** Channels of [ids] in that order (IO): in-memory ones as they are, the rest from the store in one query. */
+internal fun loadAutoSortChannels(repository: IptvRepository, rows: AutoSortRows, ids: List<String>): List<EnrichedChannel> {
+    val missing = ids.filterNot { it in rows.inMemory }
+    val loaded = if (missing.isEmpty()) emptyMap() else {
+        repository.pagedChannelsByIds(missing)
+            .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
+            .associateBy { it.id }
+    }
+    return ids.mapNotNull { id -> rows.inMemory[id] ?: loaded[id] }
+        .filterNot { it.isAdult || isVodPlaylistEntry(it.streamUrl, null) }
+}
+
+/** [channels] (favourites) with each one replaced by its best variant, once per channel (IO). */
+internal fun autoSortRepresentatives(
+    repository: IptvRepository,
+    rows: AutoSortRows,
+    channels: List<EnrichedChannel>,
+): List<EnrichedChannel> {
+    val byId = channels.associateBy { it.id }
+    val missing = channels.map { rows.representativeId(it.id) }.filterNot { it in byId }.distinct()
+    val loaded = if (missing.isEmpty()) emptyMap() else loadAutoSortChannels(repository, rows, missing).associateBy { it.id }
+    return channels.map { channel -> rows.representativeId(channel.id).let { byId[it] ?: loaded[it] } ?: channel }
+        .distinctBy { it.id }
+}
+
 /** Shows the auto groups in place of the provider's groups (which stay in the channel tree). */
 internal fun LiveCategoryTree.withAutoSortSection(categories: List<LiveCategory>): LiveCategoryTree =
-    copy(global = LiveSection("auto", "AUTO", categories))
+    // No label: the sidebar shows these under the "Tri automatique" title, not a section header.
+    copy(global = LiveSection("auto", "", categories))
 
 /**
  * Streams the channel store (big playlists are never materialised) plus the in-memory
@@ -305,6 +332,7 @@ internal suspend fun loadAutoSortRows(
     /** In-memory now/next, for channels the EPG index does not hold (signal 2). */
     guide: Map<String, IptvNowNext>,
     nowMs: Long,
+    inputKey: String = "",
 ): AutoSortRows {
     val context = currentCoroutineContext()
     val codes = autoSortLanguageCodes(language)
@@ -363,15 +391,13 @@ internal suspend fun loadAutoSortRows(
         }
         classifyAutoSort(c.name, c.group, c.quality, c.tvgId, epgCategories[c.id], orgCategory)
     }
-    val storedToLoad = grouping.groups.values.flatten().filterNot { it in memoryById }
-    val loaded = if (storedToLoad.isEmpty()) emptyMap() else {
-        repository.pagedChannelsByIds(storedToLoad)
-            .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
-            .associateBy { it.id }
-    }
-    val rows = grouping.groups.entries.associate { (group, ids) ->
-        group.id to ids.mapNotNull { id -> memoryById[id] ?: loaded[id] }
-            .filterNot { it.isAdult || isVodPlaylistEntry(it.streamUrl, null) }
-    }.filterValues { it.isNotEmpty() }
-    return AutoSortRows(scopeKey, rows, grouping.variants)
+    // Ids only: the channels of a group are read from the store when it is opened (loadAutoSortChannels).
+    val grouped = grouping.groups.values.flatMapTo(HashSet()) { it }
+    return AutoSortRows(
+        scopeKey = scopeKey,
+        ids = grouping.groups.entries.associate { (group, ids) -> group.id to ids },
+        variants = grouping.variants,
+        inMemory = memoryById.filterKeys { it in grouped },
+        inputKey = inputKey,
+    )
 }

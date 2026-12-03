@@ -65,4 +65,18 @@
     <string name="ends_at">Eindigt om</string>
     <string name="watchlist_on_home">Watchlist op startscherm</string>
     <string name="watchlist_on_home_desc">Toon je watchlist onder Verder kijken.</string>
+    <string name="live_auto_sort_enable">Automatisch sorteren inschakelen</string>
+    <string name="live_auto_sort_disable">Terug naar volgorde van provider</string>
+    <string name="live_section_dynamic_epg">Dynamische EPG</string>
+    <string name="live_section_auto_sort_title">Automatisch sorteren</string>
+    <string name="live_auto_general">Algemeen</string>
+    <string name="live_auto_cinema">Film</string>
+    <string name="live_auto_series">Series &amp; entertainment</string>
+    <string name="live_auto_discovery">Ontdekken</string>
+    <string name="live_auto_anime">Anime</string>
+    <string name="live_auto_news">Nieuws</string>
+    <string name="live_auto_sports">Sport</string>
+    <string name="live_auto_music">Muziek</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">Overig</string>
 </resources>

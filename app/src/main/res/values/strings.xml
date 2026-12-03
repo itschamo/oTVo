@@ -176,8 +176,6 @@
     <string name="trending_in_shows">Trending Shows</string>
     <string name="add_addon">Add Addon</string>
     <string name="trakt_account">Trakt Account</string>
-    <string name="cloud_account">Cloud Account</string>
-    <string name="force_cloud_sync">Force Cloud Sync</string>
     <string name="switch_profile">Switch Profile</string>
     <string name="app_version">App Version</string>
 
@@ -497,13 +495,10 @@
     <string name="settings_section_categories">CATEGORIES</string>
     <string name="settings_section_languages">LANGUAGES</string>
     <string name="settings_section_user_account">USER INFO &amp; ACCOUNT</string>
-    <string name="settings_force_sync">Force Sync</string>
     <string name="settings_force_trakt_sync" tools:ignore="MissingTranslation">Force Trakt Sync</string>
     <string name="settings_force_trakt_sync_desc" tools:ignore="MissingTranslation">Download full watch history, playback progress and continue watching from Trakt.tv</string>
     <string name="settings_syncing_trakt_now" tools:ignore="MissingTranslation">Syncing Trakt data now…</string>
     <string name="settings_disconnect">Disconnect</string>
-    <string name="settings_cloud_disconnect_confirm_title">Disconnect ARVIO Cloud?</string>
-    <string name="settings_cloud_disconnect_confirm_desc">You\'ll need to sign in again to sync your settings.</string>
     <string name="settings_trakt_disconnect_confirm_title">Disconnect Trakt.tv?</string>
     <string name="settings_trakt_disconnect_confirm_desc">Your watch history and lists will no longer sync.</string>
     <string name="settings_open">Open</string>
@@ -563,11 +558,8 @@
     <string name="settings_working">Working</string>
     <string name="settings_idle">Idle</string>
     <string name="settings_pill_catalogs">%1$d catalogs</string>
-    <string name="settings_cloud_synced">Cloud synced</string>
     <string name="settings_pill_installed">%1$d installed</string>
     <string name="settings_profile_scoped">Profile scoped</string>
-    <string name="settings_cloud_connected">Cloud connected</string>
-    <string name="settings_cloud_off">Cloud off</string>
     <string name="settings_trakt_connected">Trakt connected</string>
     <string name="settings_trakt_off">Trakt off</string>
     <string name="mdblist_account">MDBList</string>
@@ -649,7 +641,6 @@
     <string name="settings_searching">Searching</string>
     <string name="settings_fact_scope">Scope</string>
     <string name="settings_current_profile">Current profile</string>
-    <string name="settings_fact_cloud">Cloud</string>
     <string name="settings_disconnected">Disconnected</string>
     <string name="settings_fact_trakt">Trakt</string>
     <string name="settings_fact_updates">Updates</string>
@@ -690,14 +681,10 @@
     <string name="settings_help_catalog_row_desc">Rename, reorder, change layout or remove this catalog.</string>
     <string name="settings_help_addon">Addon</string>
     <string name="settings_help_addon_desc">Enable, disable, add or remove third-party addon sources.</string>
-    <string name="settings_help_cloud_account_desc">Connect or disconnect ARVIO cloud sync.</string>
     <string name="settings_help_trakt">Trakt</string>
     <string name="settings_help_trakt_desc">Connect or disconnect Trakt watch history and lists.</string>
-    <string name="settings_help_force_sync_desc">Push/pull the latest synced profile data now.</string>
     <string name="settings_help_app_updates">App updates</string>
     <string name="settings_help_app_updates_desc">Check for sideload app updates or install a downloaded update.</string>
-    <string name="settings_help_account_data">Account data</string>
-    <string name="settings_help_account_data_desc">Open account and data deletion information.</string>
     <string name="settings_help_setting">Setting</string>
     <string name="settings_help_setting_desc">Use OK to change this option.</string>
     <string name="settings_media_server">Media Server</string>
@@ -839,14 +826,9 @@
     <string name="settings_section_stremio_addons">STREMIO ADDONS</string>
     <string name="settings_status_installed">Installed</string>
     <string name="settings_disabled">Disabled</string>
-    <string name="settings_arvio_cloud">ARVIO Cloud</string>
-    <string name="settings_cloud_account_desc">Optional account for syncing profiles, addons, catalogs and IPTV settings</string>
     <string name="settings_trakt_desc">Sync watch history, progress, and watchlist</string>
     <string name="settings_telegram_desc">Search your channels and groups for video files</string>
     <string name="settings_badge_open">OPEN</string>
-    <string name="settings_sync_local_cloud_now">Syncing local and cloud state now</string>
-    <string name="settings_upload_restore_now">Upload local state, then restore from cloud now</string>
-    <string name="settings_signin_to_force_sync">Sign in to ARVIO Cloud to force sync</string>
     <string name="settings_badge_syncing">SYNCING</string>
     <string name="settings_badge_sync">SYNC</string>
     <string name="settings_update_managed_play">This install is managed by the Play Store</string>
@@ -870,51 +852,15 @@
     <string name="settings_usage_statistics_desc">Optional Firebase Analytics for screen usage and playback reliability. No titles, searches or provider URLs. Off by default; advertising features stay disabled.</string>
     <string name="settings_privacy_policy">Privacy policy</string>
     <string name="settings_privacy_policy_desc">Read how ARVIO processes data, retention policies, data providers, and your privacy rights</string>
-    <string name="settings_account_data_deletion">Delete cloud account and data</string>
-    <string name="settings_account_data_deletion_desc">Open the secure ARVIO Cloud account deletion page</string>
     <string name="settings_privacy_data_deletion">Privacy and data deletion</string>
     <string name="settings_privacy_data_deletion_desc">Open privacy policy and cloud account deletion page</string>
     <string name="settings_privacy_data_title">Privacy &amp; Data</string>
     <string name="settings_privacy_data_sub_desc">Diagnostics sharing, privacy policy, and legal documentation</string>
-    <string name="settings_cloud_account_sub_title">Cloud Sync &amp; Account</string>
-    <string name="settings_cloud_account_sub_desc">Account status, sync stats, manual backup &amp; restore</string>
     <string name="settings_stats_addons">%1$d Stremio Addons</string>
     <string name="settings_stats_plugins">%1$d Extensions &amp; Plugins</string>
     <string name="settings_stats_catalogs">%1$d Configured Catalogs</string>
-    <string name="settings_force_push">Force Cloud Push</string>
-    <string name="settings_force_push_desc">Upload local settings, addons, and watchlist to ARVIO Cloud</string>
-    <string name="settings_force_pull">Force Cloud Pull</string>
-    <string name="settings_force_pull_desc">Overwrite local data with the latest snapshot from ARVIO Cloud</string>
-    <string name="settings_section_sync_stats">SYNC STATISTICS</string>
-    <string name="settings_section_cloud_actions">MANUAL CLOUD OPERATIONS</string>
-    <string name="settings_section_account_security">ACCOUNT SECURITY &amp; DELETION</string>
-    <string name="settings_sign_out">Sign Out</string>
-    <string name="settings_sign_out_desc">Disconnect this device from your ARVIO Cloud account</string>
-    <string name="settings_cloud_pull_confirm_title">Force Cloud Pull?</string>
-    <string name="settings_cloud_pull_confirm_desc">Restoring the cloud snapshot will overwrite your local settings, addons, catalogs, and watch state with the data stored on ARVIO Cloud. Are you sure you want to proceed?</string>
-    <string name="settings_cloud_restore">Restore</string>
-    <string name="settings_action_push">Push</string>
-    <string name="settings_action_pull">Pull</string>
-    <string name="settings_cloud_active">ARVIO Cloud Active</string>
     <string name="settings_cloud_not_signed_in">Not Signed In</string>
-    <string name="settings_cloud_signin_sub">Sign in to backup settings, addons, and watchlist across devices</string>
-    <string name="settings_cloud_manual_sync_sub">Bidirectional sync (push local state &amp; pull cloud snapshot)</string>
-    <string name="settings_cloud_push_status_uploading">Uploading local snapshot to cloud…</string>
-    <string name="settings_cloud_push_toast_uploading">Pushing local data to cloud…</string>
-    <string name="settings_cloud_session_expired_status">Cloud session expired. Reconnect ARVIO Cloud.</string>
-    <string name="settings_cloud_session_expired_push_toast">Reconnect ARVIO Cloud to push</string>
-    <string name="settings_cloud_session_expired_pull_toast">Reconnect ARVIO Cloud to pull</string>
-    <string name="settings_cloud_push_failed_status">Push failed: %1$s</string>
-    <string name="settings_cloud_push_success_status">Local data pushed to cloud successfully</string>
-    <string name="settings_cloud_push_success_toast">Cloud push complete</string>
-    <string name="settings_cloud_pull_status_pulling">Pulling snapshot from cloud…</string>
-    <string name="settings_cloud_pull_toast_pulling">Pulling cloud backup…</string>
-    <string name="settings_cloud_pull_restored_status">Cloud pull complete and applied</string>
-    <string name="settings_cloud_pull_no_backup_status">No cloud backup found to restore</string>
-    <string name="settings_cloud_pull_failed_status">Pull from cloud failed</string>
-    <string name="settings_cloud_pull_restored_toast">Cloud pull complete</string>
     <string name="settings_cloud_pull_no_backup_toast">No cloud backup found</string>
-    <string name="settings_cloud_pull_upload_error_default">Upload failed or timed out</string>
     <string name="settings_go_to">Go to: %1$s</string>
     <string name="settings_cd_paste">Paste</string>
     <string name="settings_paste_from_clipboard">Paste from Clipboard</string>
@@ -1646,14 +1592,8 @@
     <!-- Extracted from code: SettingsViewModel -->
     <string name="addon_failed_add">Failed to add addon</string>
     <string name="cloud_login_failed_start">Failed to start cloud login</string>
-    <string name="cloud_signin_failed_start">Failed to start cloud sign-in</string>
-    <string name="cloud_signin_could_not_start">Cloud sign-in could not start. Try again.</string>
     <string name="tv_link_approved_no_tokens">Approved, but tokens were missing. Try again.</string>
-    <string name="cloud_failed_import_tokens">Failed to import session tokens</string>
-    <string name="cloud_signin_expired">Cloud sign-in expired. Try again.</string>
-    <string name="cloud_signin_failed">Cloud sign-in failed. Try again.</string>
     <string name="cloud_sync_failed">Cloud sync failed</string>
-    <string name="cloud_sync_failed_upload">Cloud sync failed while uploading</string>
 
     <!-- SettingsViewModel messages: tracking sync, addons, catalog packs -->
     <string name="settings_sync_summary">Synced %1$d movies and %2$d episodes</string>
@@ -1751,22 +1691,9 @@
 
     <!-- SettingsViewModel messages: ARVIO Cloud sign-in and sync -->
     <string name="settings_cloud_password_required">Password is required</string>
-    <string name="settings_cloud_session_unavailable">Cloud sign-in session was unavailable. Try again.</string>
-    <string name="settings_cloud_signed_in_restored">Signed in and restored from cloud</string>
-    <string name="settings_cloud_signed_in">Signed in successfully</string>
     <string name="settings_cloud_signed_in_restore_failed">Signed in, but cloud restore failed</string>
     <string name="settings_cloud_signin_incomplete">Sign-in did not complete. Try again.</string>
     <string name="settings_cloud_sync_complete">Cloud sync complete</string>
-    <string name="settings_cloud_upload_starting_status">Starting cloud upload...</string>
-    <string name="settings_cloud_force_sync_toast">Forcing cloud sync...</string>
-    <string name="settings_cloud_session_expired_sync_status">Cloud session expired. Reconnect ARVIO Cloud, then sync again.</string>
-    <string name="settings_cloud_session_expired_sync_toast">Reconnect ARVIO Cloud to sync</string>
-    <string name="settings_cloud_upload_timeout_status">Upload timed out before cloud confirmed it</string>
-    <string name="settings_cloud_upload_timeout_toast">Cloud sync upload timed out - try again</string>
-    <string name="settings_cloud_upload_failed_status">Upload failed: %1$s</string>
-    <string name="settings_cloud_sync_verified_status">Cloud sync complete and verified</string>
-    <string name="settings_cloud_sync_no_restore_status">Cloud upload complete; no remote restore was needed</string>
-    <string name="settings_cloud_sync_restore_failed_status">Upload complete, but restore failed</string>
     <string name="settings_cloud_sync_complete_no_backup_toast">Cloud sync complete (no backup to restore)</string>
     <string name="settings_cloud_restore_complete">Cloud restore complete</string>
     <string name="settings_cloud_restore_failed">Cloud restore failed</string>
@@ -1799,8 +1726,6 @@
     <string name="settings_simkl_connected">Connected to Simkl!</string>
     <string name="settings_simkl_timed_out">Simkl authentication timed out</string>
     <string name="settings_simkl_disconnected">Disconnected from Simkl</string>
-    <string name="settings_signing_out">Signing out...</string>
-    <string name="settings_signed_out">Signed out</string>
 
     <!-- Extracted from code: DetailsViewModel -->
     <string name="details_no_episodes_season">No episodes found for Season %1$d</string>
@@ -2251,7 +2176,6 @@
     <string name="live_now_entertainment">Entertainment</string>
     <string name="live_auto_sort_enable">Turn on auto sort</string>
     <string name="live_auto_sort_disable">Back to provider order</string>
-    <string name="live_section_auto_sort">AUTO SORT</string>
     <string name="live_section_dynamic_epg">Dynamic EPG</string>
     <string name="live_section_auto_sort_title">Auto sort</string>
     <string name="live_auto_general">General</string>
@@ -2284,4 +2208,13 @@
     <string name="hero_rank_movies">No. %1$d in movies today</string>
     <string name="hero_rank_series">No. %1$d in series today</string>
     <string name="hero_slide">Slide %1$d of %2$d</string>
+    <string name="browse_history">History</string>
+    <string name="browse_history_empty">History · empty</string>
+    <string name="browse_history_remove">Remove from history</string>
+    <string name="browse_history_select">Select several</string>
+    <string name="browse_history_select_all">Select all</string>
+    <string name="browse_history_remove_selected">Remove selected (%1$d)</string>
+    <string name="browse_history_cancel_selection">Cancel selection</string>
+    <string name="browse_history_hint">OK: open · Hold OK: remove or select several</string>
+    <string name="browse_history_selection_hint">%1$d selected · OK: check · Hold OK: remove · Back: cancel</string>
 </resources>

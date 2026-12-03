@@ -207,7 +207,6 @@ private sealed interface LockedGroupPinAction {
 }
 
 private const val GuideInitialWindowRows = 128
-private const val GuideMaxWindowRows = 160
 private const val CategoryFullGuideThreshold = 350
 private const val ChannelInitialLoadedRows = 144
 private const val GuidePagedLoadStepRows = 192
@@ -227,7 +226,6 @@ private const val CatchupUrlAnchorGranularityMs = 60_000L
 private const val IptvPlaybackUserAgent = "VLC/3.0.20 LibVLC/3.0.20"
 private const val VisibleGuidePastWindowMs = 48L * 60L * 60_000L
 private const val VisibleGuideFutureWindowMs = 12L * 60L * 60_000L
-private const val EpgGuideLookupTimeoutMs = 2_500L
 
 private fun digitForTvKeyCode(keyCode: Int): Int? = when (keyCode) {
     AndroidKeyEvent.KEYCODE_0, AndroidKeyEvent.KEYCODE_NUMPAD_0 -> 0
@@ -436,37 +434,6 @@ private fun Map<String, String>.safePlaybackHeaders(): Map<String, String> {
         .mapValues { (_, value) -> value.trim() }
 }
 
-private fun EnrichedChannel.guideFallbackKeys(): List<String> {
-    val playlistId = StalkerPortalSupport.playlistIdFromChannelId(id)
-    val prefix = playlistId.ifBlank { "default" }
-    val keys = LinkedHashSet<String>()
-
-    fun addKey(kind: String, value: String?) {
-        val normalized = value
-            ?.trim()
-            ?.lowercase()
-            ?.takeIf { it.isNotBlank() }
-            ?: return
-        keys += "$prefix|$kind:$normalized"
-    }
-
-    addKey("epg", source.epgId)
-    addKey("tvg", source.tvgName)
-    source.variantKey
-        ?.takeIf { it != source.id }
-        ?.let { addKey("variant", it) }
-    addKey(
-        "name",
-        name
-            .substringAfter('|', missingDelimiterValue = name)
-            .replace(LiveTvScreenRegexes.QUALITY_REMOVAL, " ")
-            .replace(LiveTvScreenRegexes.MULTI_SPACE, " ")
-            .trim()
-    )
-
-    return keys.toList()
-}
-
 private fun looksLikeMpegTsUrl(url: String): Boolean {
     val lower = url.lowercase()
     val path = lower.substringBefore('?')
@@ -657,11 +624,14 @@ fun LiveTvScreen(
     }
     var liveNowRows by remember(viewModel) { mutableStateOf(viewModel.cachedLiveNowRows ?: LiveNowRows.Empty) }
     // "Tri automatique": auto groups replace the provider's in the sidebar; dynamic sections and Sports stay.
-    val autoSortEnabled by remember(viewModel) { viewModel.iptvRepository.observeAutoSort() }
-        .collectAsStateWithLifecycle(initialValue = false)
-    var autoSortRows by remember(viewModel) { mutableStateOf(AutoSortRows.Empty) }
+    // null until the preference is read: an "auto:*" category restored at startup must not fall back to "all" before.
+    val autoSortPref by remember(viewModel) { viewModel.iptvRepository.observeAutoSort() }
+        .collectAsStateWithLifecycle<Boolean?>(initialValue = null)
+    val autoSortEnabled = autoSortPref == true
+    // Kept in the ViewModel like liveNowRows: coming back to TV shows the auto groups at once.
+    var autoSortRows by remember(viewModel) { mutableStateOf(viewModel.cachedAutoSortRows ?: AutoSortRows.Empty) }
     // Bumped when the iptv-org cache (auto sort signal 3) was refreshed, to classify again.
-    var autoSortCatalogVersion by remember(viewModel) { mutableIntStateOf(0) }
+    var autoSortCatalogVersion by remember(viewModel) { mutableIntStateOf(viewModel.autoSortCatalogVersion) }
     var unlockedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
     val restrictedGroupSet = remember(lockedGroupSet, unlockedGroupKeys) {
         lockedGroupSet - unlockedGroupKeys
@@ -1064,7 +1034,7 @@ fun LiveTvScreen(
         }
         visibleEnrichedState.value = EnrichedChannels(all = visibleChannels, tree = tree, index = index)
     }
-    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections, autoSortEnabled) {
+    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections, autoSortPref) {
         val tree = visibleEnrichedState.value.tree
         if (selectedCategoryId == "fav" && favSet.isEmpty()) {
             selectedCategoryId = "all"
@@ -1073,7 +1043,7 @@ fun LiveTvScreen(
             val section = LiveNowSection.fromId(selectedCategoryId)
             if (section == null || section in hiddenLiveNowSections) selectedCategoryId = "all"
         } else if (isAutoSortCategoryId(selectedCategoryId)) {
-            if (!autoSortEnabled) selectedCategoryId = "all"
+            if (autoSortPref == false) selectedCategoryId = "all"
         } else if (tree.top.isNotEmpty() && selectedCategoryId != "all" &&
             (tree.byId(selectedCategoryId) == null || tree.hidden.categories.any { it.id == selectedCategoryId })
         ) {
@@ -1175,8 +1145,10 @@ fun LiveTvScreen(
     // Only the selected section's rows matter here; a rescan must not reload other categories.
     val selectedLiveNowRows = if (isLiveNowCategoryId(selectedCategoryId)) {
         liveNowRows.rows[selectedCategoryId].orEmpty()
-    } else if (isAutoSortCategoryId(selectedCategoryId)) {
-        autoSortRows.rows[selectedCategoryId].orEmpty()
+    } else null
+    // Auto groups keep ids only; the open group's channels are loaded below.
+    val selectedAutoSortIds = if (isAutoSortCategoryId(selectedCategoryId)) {
+        autoSortRows.ids[selectedCategoryId].orEmpty()
     } else null
     // Favourites merge FHD/HD/SD variants into one entry while the auto sort is on.
     val favoriteAutoSortRows = if (autoSortEnabled && selectedCategoryId == "fav") autoSortRows else null
@@ -1199,15 +1171,20 @@ fun LiveTvScreen(
         manualChannelOrder,
         hiddenChannelFilter,
         selectedLiveNowRows,
+        selectedAutoSortIds,
         favoriteAutoSortRows,
     ) {
-        if (selectedLiveNowRows != null) {
+        val sectionRows = selectedLiveNowRows ?: selectedAutoSortIds?.let { ids ->
+            val rows = autoSortRows
+            withContext(Dispatchers.IO) { loadAutoSortChannels(viewModel.iptvRepository, rows, ids) }
+        }
+        if (sectionRows != null) {
             // Rows come straight from the live scan, already in playlist order.
             filteredChannelsCategoryKey = selectedCategoryId
             filteredChannelsScopeKey = categoryScope
             filteredChannelsState.value = withContext(Dispatchers.Default) {
                 prepareGuideChannels(
-                    selectedLiveNowRows, selectedCategoryId, state.snapshot.sortOrder,
+                    sectionRows, selectedCategoryId, state.snapshot.sortOrder,
                     hiddenGroupSet, restrictedGroupSet, hiddenChannels = hiddenChannelFilter,
                 )
             }
@@ -1230,7 +1207,7 @@ fun LiveTvScreen(
             filteredChannelsScopeKey = categoryScope
             filteredChannelsState.value = quickGuideRows[selectedCategoryId].orEmpty().let { rows ->
                 if (favoriteAutoSortRows == null) rows
-                else rows.map(favoriteAutoSortRows::representative).distinctBy { it.id }
+                else withContext(Dispatchers.IO) { autoSortRepresentatives(viewModel.iptvRepository, favoriteAutoSortRows, rows) }
             }
             return@LaunchedEffect
         }
@@ -1755,17 +1732,22 @@ fun LiveTvScreen(
             else effectiveGuideNowNext[channel.id]?.atTime(guideClockMillis)
         return channel to guide
     }
+    // Read by key only: an overlay, not a copy of the whole snapshot guide every minute.
     val actionGuideNowNext = remember(state.snapshot.nowNext, effectiveGuideNowNext) {
-        HashMap(state.snapshot.nowNext).apply { putAll(effectiveGuideNowNext) }
+        GuideOverlay(primary = effectiveGuideNowNext, fallback = state.snapshot.nowNext)
     }
+    // Only an EPG action needs it: built at the first one, not on every channel list change.
     val guideIdentityKeysByChannelId = remember(enrichedState.value.all) {
-        enrichedState.value.all.associate { channel ->
-            channel.id to guideIdentityKeys(
-                channel.source.epgId,
-                channel.source.tvgName,
-                channel.source.rawTitle,
-                channel.name,
-            )
+        val channels = enrichedState.value.all
+        lazy(LazyThreadSafetyMode.NONE) {
+            channels.associate { channel ->
+                channel.id to guideIdentityKeys(
+                    channel.source.epgId,
+                    channel.source.tvgName,
+                    channel.source.rawTitle,
+                    channel.name,
+                )
+            }
         }
     }
     val currentActionGuideNowNext by rememberUpdatedState(actionGuideNowNext)
@@ -1779,7 +1761,7 @@ fun LiveTvScreen(
             channel.name,
         ),
         guideByChannelId = currentActionGuideNowNext,
-        guideIdentityKeysByChannelId = currentGuideIdentityKeysByChannelId,
+        guideIdentityKeysByChannelId = currentGuideIdentityKeysByChannelId.value,
     )
 
     val epgAnchorChannelId = epgPrefetchAnchorId
@@ -2246,23 +2228,29 @@ fun LiveTvScreen(
         val refreshed = runCatching { viewModel.iptvRepository.refreshIptvOrgCategories(countries) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             .getOrDefault(false)
-        if (refreshed) autoSortCatalogVersion++
-    }
-    // Auto sort: one pass over the store when it is turned on or the channel scope changes.
-    LaunchedEffect(
-        autoSortEnabled,
-        autoSortCatalogVersion,
-        liveNowScopeKey,
-        hiddenGroupSet,
-        restrictedGroupSet,
-        hiddenChannelFilter,
-        state.snapshot.loadedAt,
-        allDisplayChannels.isEmpty(),
-    ) {
-        if (!autoSortEnabled) {
-            autoSortRows = AutoSortRows.Empty
-            return@LaunchedEffect
+        if (refreshed) {
+            autoSortCatalogVersion++
+            viewModel.autoSortCatalogVersion = autoSortCatalogVersion
         }
+    }
+    // Auto sort: one pass over the store when it is turned on or its inputs change. A snapshot
+    // reload alone (same scope, filters and channel count) keeps the pass: rows hold ids only,
+    // and the store gives the current channels when a group is opened.
+    val autoSortChannelCount = maxOf(state.snapshot.totalChannelCount, state.snapshot.channels.size)
+    val autoSortInputKey = "$liveNowScopeKey|$autoSortCatalogVersion|${hiddenGroupSet.hashCode()}|" +
+        "${restrictedGroupSet.hashCode()}|${hiddenChannelFilter.hashCode()}|$autoSortChannelCount|" +
+        "${allDisplayChannels.isEmpty()}|${java.util.Locale.getDefault().language}"
+    LaunchedEffect(autoSortPref, autoSortInputKey, state.snapshot.loadedAt.toEpochMilli() > 0L) {
+        when (autoSortPref) {
+            null -> return@LaunchedEffect
+            false -> {
+                autoSortRows = AutoSortRows.Empty
+                viewModel.cachedAutoSortRows = null
+                return@LaunchedEffect
+            }
+            true -> Unit
+        }
+        if (autoSortRows.inputKey == autoSortInputKey) return@LaunchedEffect
         if (state.snapshot.loadedAt.toEpochMilli() <= 0L) return@LaunchedEffect
         delay(LiveNowSettleMs)
         val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -2281,6 +2269,7 @@ fun LiveTvScreen(
                     language = java.util.Locale.getDefault().language,
                     guide = state.snapshot.nowNext,
                     nowMs = System.currentTimeMillis(),
+                    inputKey = autoSortInputKey,
                 )
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -2291,8 +2280,9 @@ fun LiveTvScreen(
         }
         if (loaded == null) return@LaunchedEffect
         autoSortRows = loaded
+        viewModel.cachedAutoSortRows = loaded
         System.err.println(
-            "[AutoSort] groups=${loaded.rows.mapValues { it.value.size }} merged=${loaded.variants.size} " +
+            "[AutoSort] groups=${loaded.ids.mapValues { it.value.size }} merged=${loaded.variants.size} " +
                 "elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms"
         )
     }
@@ -2303,7 +2293,7 @@ fun LiveTvScreen(
         val tree = visibleEnrichedState.value.tree
             // No "Sports" row in TV: the dedicated Sports tab opens that guide.
             .withLiveNowSections(liveNowCategories(liveNowRows.rows, hiddenLiveNowSections, selectedCategoryId))
-            .let { if (autoSortEnabled) it.withAutoSortSection(autoSortCategories(autoSortRows.rows)) else it }
+            .let { if (autoSortEnabled) it.withAutoSortSection(autoSortCategories(autoSortRows.ids)) else it }
         tree.copy(top = tree.top.map { category ->
             quickGuideRows[category.id]?.let { category.copy(count = it.size) } ?: category
         })
@@ -2369,7 +2359,7 @@ fun LiveTvScreen(
                         val key = PlaylistGroupKey.build(channelPlaylistId(id), group.trim())
                         if (key !in excluded && group !in excluded && (id in indexedIds || id in guide)) {
                             if (!groupSports.containsKey(group)) groupSports[group] = sportsChannelSport(group)
-                            val sport = groupSports[group] ?: sportsChannelSport(name)
+                            val sport = sportsChannelSport(group, name, groupSports[group])
                             fallbacks[id] = sport
                             if (sport != null) candidateIds.add(id)
                             else generalIds.add(id)

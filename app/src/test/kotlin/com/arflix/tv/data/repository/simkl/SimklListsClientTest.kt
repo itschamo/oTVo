@@ -120,7 +120,7 @@ class SimklListsClientTest {
         }
     }
 
-    @Test fun `scrobble start and stop use the app 90 percent watched threshold but pause is unchanged`() = runTest {
+    @Test fun `scrobble start and stop use the app watched threshold but pause is unchanged`() = runTest {
         withServer { server, _ ->
             val api = Retrofit.Builder().baseUrl(server.url("/"))
                 .addConverterFactory(GsonConverterFactory.create()).build().create(SimklApi::class.java)
@@ -129,8 +129,9 @@ class SimklListsClientTest {
             api.scrobbleStart("Bearer test", "client", body)
             api.scrobbleStop("Bearer test", "client", body)
             api.scrobblePause("Bearer test", "client", body)
-            assertEquals("90", server.takeRequest().requestUrl!!.queryParameter("min_progress"))
-            assertEquals("90", server.takeRequest().requestUrl!!.queryParameter("min_progress"))
+            val threshold = com.arflix.tv.util.Constants.WATCHED_THRESHOLD.toString()
+            assertEquals(threshold, server.takeRequest().requestUrl!!.queryParameter("min_progress"))
+            assertEquals(threshold, server.takeRequest().requestUrl!!.queryParameter("min_progress"))
             assertNull(server.takeRequest().requestUrl!!.queryParameter("min_progress"))
         }
     }

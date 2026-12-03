@@ -61,4 +61,18 @@
     <string name="add_later">添加电影和剧集稍后观看</string>
     <string name="sources_available">个来源可用</string>
     <string name="ends_at">结束于</string>
+    <string name="live_auto_sort_enable">开启自动排序</string>
+    <string name="live_auto_sort_disable">恢复提供商排序</string>
+    <string name="live_section_dynamic_epg">动态 EPG</string>
+    <string name="live_section_auto_sort_title">自动排序</string>
+    <string name="live_auto_general">综合</string>
+    <string name="live_auto_cinema">电影</string>
+    <string name="live_auto_series">剧集与娱乐</string>
+    <string name="live_auto_discovery">纪实探索</string>
+    <string name="live_auto_anime">动漫</string>
+    <string name="live_auto_news">新闻</string>
+    <string name="live_auto_sports">体育</string>
+    <string name="live_auto_music">音乐</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">其他</string>
 </resources>

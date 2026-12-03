@@ -18,6 +18,7 @@ import com.arflix.tv.data.repository.MediaSearchResults
 import com.arflix.tv.data.repository.PersonMediaSearchResult
 import com.arflix.tv.data.repository.RecentSearchRepository
 import com.arflix.tv.data.repository.TraktRepository
+import com.arflix.tv.data.repository.ViewingHistoryRepository
 import com.arflix.tv.util.ContentRating
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -177,6 +178,8 @@ data class SearchUiState(
     val iptvCategories: List<Pair<String, String>> = emptyList(),
     /** The provider category opened from the panel; shown as the first row. */
     val iptvCategoryRow: Category? = null,
+    /** The profile's played titles of [selectedType], newest first: "Historique" in the categories panel. */
+    val historyItems: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     // Global search, IPTV side: live channels, replays and the provider's own films/series.
     val channelResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     val replayResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
@@ -215,7 +218,8 @@ class SearchViewModel @Inject constructor(
     private val recentSearchRepository: RecentSearchRepository,
     private val kidsContentFilter: KidsContentFilter,
     private val youTubeSearchApi: YouTubeSearchApi = YouTubeSearchApi(),
-    private val iptvRepository: IptvRepository? = null
+    private val iptvRepository: IptvRepository? = null,
+    private val viewingHistory: ViewingHistoryRepository? = null
 ) : ViewModel() {
 
     /** False in Play builds: the YouTube button never shows there. */
@@ -325,6 +329,7 @@ class SearchViewModel @Inject constructor(
     init {
         startDiscoverLoad()
         loadIptvNewRow(_uiState.value.selectedType)
+        refreshHistory()
     }
 
     // ── IPTV "Nouveautés" row (first row of each tab) ───────────────────
@@ -376,6 +381,45 @@ class SearchViewModel @Inject constructor(
             val row = Category(id = "${type}_iptvcat_$categoryId", title = label, items = items)
             _uiState.update { if (it.selectedType == type) it.copy(iptvCategoryRow = row) else it }
         }
+    }
+
+    /** Closes the opened provider category row (the history row takes the first place instead). */
+    fun closeIptvCategory() {
+        iptvCategoryJob?.cancel()
+        _uiState.update { it.copy(iptvCategoryRow = null) }
+    }
+
+    // ── Films/Series history (categories panel) ──────────────────────────
+
+    private fun historyMediaType(type: DiscoverType): MediaType? = when (type) {
+        DiscoverType.MOVIES -> MediaType.MOVIE
+        DiscoverType.TV_SHOWS -> MediaType.TV
+        else -> null
+    }
+
+    /** Local DataStore read: cheap enough to run on every type switch and screen resume. */
+    fun refreshHistory() {
+        val type = _uiState.value.selectedType
+        val mediaType = historyMediaType(type)
+        val repository = viewingHistory
+        if (mediaType == null || repository == null) {
+            _uiState.update { it.copy(historyItems = EMPTY_MEDIA_ITEMS) }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val items = repository.items(mediaType)
+            _uiState.update { if (it.selectedType == type) it.copy(historyItems = items) else it }
+        }
+    }
+
+    /** Removes one or several titles from the history of the current type. */
+    fun removeFromHistory(items: Collection<MediaItem>) {
+        val type = _uiState.value.selectedType
+        val mediaType = historyMediaType(type) ?: return
+        val ids = items.filter { it.mediaType == mediaType }.mapTo(HashSet()) { it.id }
+        if (ids.isEmpty()) return
+        _uiState.update { state -> state.copy(historyItems = state.historyItems.filterNot { it.mediaType == mediaType && it.id in ids }) }
+        viewModelScope.launch(Dispatchers.IO) { viewingHistory?.remove(mediaType, ids) }
     }
 
     // ── Hero details of the focused title (TV browse hero) ──────────────
@@ -907,6 +951,7 @@ class SearchViewModel @Inject constructor(
         )
         applyDiscoverSelection()
         loadIptvNewRow(type)
+        refreshHistory()
     }
 
     /** Adds or removes one genre — tapping a set genre again is how it is cleared. */

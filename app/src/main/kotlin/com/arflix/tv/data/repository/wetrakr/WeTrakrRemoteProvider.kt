@@ -126,7 +126,7 @@ class WeTrakrRemoteProvider @Inject constructor(private val api: WeTrakrReposito
     }
     private suspend fun scrobble(action: String, type: MediaType, id: Int, progress: Float, season: Int?, episode: Int?) {
         if (id <= 0 || !progress.isFinite() || type == MediaType.TV && (season == null || episode == null)) return
-        api.request("/scrobble/$action?min_progress=90", "POST", weTrakrPlaybackRef(type, id, season, episode) + mapOf("progress" to progress.coerceIn(0f, 100f), "app_version" to "2.0"))
+        api.request("/scrobble/$action?min_progress=${com.arflix.tv.util.Constants.WATCHED_THRESHOLD}", "POST", weTrakrPlaybackRef(type, id, season, episode) + mapOf("progress" to progress.coerceIn(0f, 100f), "app_version" to "2.0"))
         api.invalidate()
     }
     override suspend fun scrobbleStart(mediaType: MediaType, tmdbId: Int, progress: Float, season: Int?, episode: Int?, isAnime: Boolean) = scrobble("start", mediaType, tmdbId, progress, season, episode)

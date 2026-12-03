@@ -61,4 +61,18 @@
     <string name="add_later">後で見る映画や番組を追加</string>
     <string name="sources_available">件のソースが利用可能</string>
     <string name="ends_at">終了</string>
+    <string name="live_auto_sort_enable">自動並べ替えをオン</string>
+    <string name="live_auto_sort_disable">プロバイダーの順序に戻す</string>
+    <string name="live_section_dynamic_epg">ダイナミックEPG</string>
+    <string name="live_section_auto_sort_title">自動並べ替え</string>
+    <string name="live_auto_general">総合</string>
+    <string name="live_auto_cinema">映画</string>
+    <string name="live_auto_series">ドラマ・バラエティ</string>
+    <string name="live_auto_discovery">ドキュメンタリー</string>
+    <string name="live_auto_anime">アニメ</string>
+    <string name="live_auto_news">ニュース</string>
+    <string name="live_auto_sports">スポーツ</string>
+    <string name="live_auto_music">音楽</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">その他</string>
 </resources>

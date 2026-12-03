@@ -368,4 +368,17 @@ class EpgProgramActionsTest {
             )
         ).isNull()
     }
+
+    @Test
+    fun guideOverlayPrefersPrimaryAndFallsBack() {
+        val old = IptvNowNext(now = IptvProgram(title = "Old", startUtcMillis = 0L, endUtcMillis = 1L))
+        val fresh = IptvNowNext(now = IptvProgram(title = "Fresh", startUtcMillis = 0L, endUtcMillis = 1L))
+        val overlay = GuideOverlay(primary = mapOf("a" to fresh), fallback = mapOf("a" to old, "b" to old))
+
+        assertThat(overlay["a"]).isEqualTo(fresh)
+        assertThat(overlay["b"]).isEqualTo(old)
+        assertThat(overlay["c"]).isNull()
+        assertThat(overlay.containsKey("b")).isTrue()
+        assertThat(overlay.size).isEqualTo(2)
+    }
 }

@@ -652,19 +652,6 @@ private fun QualityBadge(q: Quality) {
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun LangBadge(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(LiveColors.Panel)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(text.uppercase(), style = LiveType.Badge.copy(color = LiveColors.FgDim))
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
 private fun NowCard(
     channel: EnrichedChannel?,
     clockTickMillis: Long,

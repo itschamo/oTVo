@@ -161,8 +161,6 @@ import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Icon
-import com.arflix.tv.ui.components.CloudEmailPasswordModal
-import com.arflix.tv.ui.components.CloudPairModal
 import com.arflix.tv.ui.components.LoadingIndicator
 import com.arflix.tv.ui.components.DragHandleReorderColumn
 import com.arflix.tv.ui.components.dragReorderItem
@@ -321,7 +319,6 @@ class SettingsFocusTracker {
 
 val LocalSettingsFocusTracker = compositionLocalOf<SettingsFocusTracker?> { null }
 
-private const val ACCOUNT_DELETION_URL = "https://auth.arvio.tv/delete"
 private const val PRIVACY_POLICY_URL = "https://arvio.tv/privacy"
 
 private fun isRepeatedSettingsSelect(event: androidx.compose.ui.input.key.KeyEvent): Boolean =
@@ -570,7 +567,6 @@ fun Modifier.settingsFocusSlot(index: Int): Modifier {
 fun SettingsScreen(
     viewModel: SettingsViewModel = hiltViewModel(),
     currentProfile: com.arflix.tv.data.model.Profile? = null,
-    autoStartCloudAuth: Boolean = false,
     initialSection: String? = null,
     installPackUrl: String? = null,
     installAddonUrl: String? = null,
@@ -621,17 +617,6 @@ fun SettingsScreen(
 
     val initialSectionIdx = remember(initialSection, sections) {
         initialSection?.let { sections.indexOf(it) }?.takeIf { it >= 0 }
-    }
-
-    // Auto-start cloud auth if requested (e.g. from profile selection page)
-    LaunchedEffect(autoStartCloudAuth) {
-        if (autoStartCloudAuth && !uiState.isLoggedIn) {
-            if (isTouchDevice) {
-                viewModel.openCloudEmailPasswordDialog()
-            } else {
-                viewModel.startCloudAuth()
-            }
-        }
     }
 
     var isSidebarFocused by remember { mutableStateOf(false) }
@@ -811,7 +796,7 @@ fun SettingsScreen(
             "catalogs" -> uiState.catalogs.size + 2 // Add + Import + Built-in collections toggle + catalogs
             "stremio" -> stremioAddons.size + 2 // rows + refresh + community + add button
             "plugins" -> pluginsMaxIndex
-            "accounts" -> 21 // Includes About & Credits and device-local usage opt-in.
+            "accounts" -> 18 // Includes About & Credits and device-local usage opt-in.
             else -> 0
         }
     }
@@ -1002,18 +987,8 @@ fun SettingsScreen(
         }
     }
 
-    var showCloudDisconnectConfirm by remember { mutableStateOf(false) }
     var showTraktDisconnectConfirm by remember { mutableStateOf(false) }
     var showMdbListDisconnectConfirm by remember { mutableStateOf(false) }
-    var cloudDialogEmail by remember { mutableStateOf("") }
-    var cloudDialogPassword by remember { mutableStateOf("") }
-
-    LaunchedEffect(uiState.showCloudEmailPasswordDialog) {
-        if (uiState.showCloudEmailPasswordDialog) {
-            cloudDialogEmail = ""
-            cloudDialogPassword = ""
-        }
-    }
 
     LaunchedEffect(uiState.shouldSwitchProfile) {
         if (uiState.shouldSwitchProfile) {
@@ -1065,8 +1040,6 @@ fun SettingsScreen(
         showCustomUserAgentDialog ||
         showCustomDnsDialog ||
         uiState.aiKeyServerState.isActive ||
-        uiState.showCloudPairDialog ||
-        uiState.showCloudEmailPasswordDialog ||
         uiState.traktCode != null ||
         uiState.weTrakrCode != null ||
         uiState.simklUserCode != null ||
@@ -1075,7 +1048,6 @@ fun SettingsScreen(
         uiState.plexHomeServerAuth != null ||
         uiState.showAppUpdateDialog ||
         uiState.showUnknownSourcesDialog ||
-        showCloudDisconnectConfirm ||
         showTraktDisconnectConfirm ||
         showMdbListDisconnectConfirm ||
         showCatalogPackInput ||
@@ -1847,13 +1819,6 @@ fun SettingsScreen(
                                         "accounts" -> {
                                             when (contentFocusIndex) {
                                                 0 -> {
-                                                    if (uiState.isLoggedIn) {
-                                                        showCloudDisconnectConfirm = true
-                                                    } else {
-                                                        viewModel.startCloudAuth()
-                                                    }
-                                                }
-                                                1 -> {
                                                     if (uiState.isTraktAuthenticated) {
                                                         showTraktDisconnectConfirm = true
                                                     } else if (uiState.isTraktPolling) {
@@ -1862,7 +1827,7 @@ fun SettingsScreen(
                                                         viewModel.startTraktAuth()
                                                     }
                                                 }
-                                                2 -> {
+                                                1 -> {
                                                     // A rejected connection is replaced by connecting again.
                                                     if (uiState.isMdbListConnected && !uiState.mdbListReconnectRequired) {
                                                         showMdbListDisconnectConfirm = true
@@ -1872,41 +1837,41 @@ fun SettingsScreen(
                                                         viewModel.startMdbListAuth()
                                                     }
                                                 }
-                                                3 -> {
+                                                2 -> {
                                                     if (uiState.isSimklConnected || uiState.isSimklPolling) {
                                                         viewModel.disconnectSimkl()
                                                     } else {
                                                         viewModel.startSimklAuth()
                                                     }
                                                 }
-                                                4 -> viewModel.toggleWeTrakr()
-                                                10 -> if (uiState.isWeTrakrConnected) viewModel.setTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.WETRAKR, !uiState.trackingWriteToWeTrakr)
-                                                5 -> viewModel.setTrackingReadMode(
+                                                3 -> viewModel.toggleWeTrakr()
+                                                9 -> if (uiState.isWeTrakrConnected) viewModel.setTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.WETRAKR, !uiState.trackingWriteToWeTrakr)
+                                                4 -> viewModel.setTrackingReadMode(
                                                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHLIST,
                                                     nextTrackingMode(uiState.trackingWatchlistReadMode, uiState)
                                                 )
-                                                6 -> viewModel.setTrackingReadMode(
+                                                5 -> viewModel.setTrackingReadMode(
                                                     com.arflix.tv.data.repository.sync.TrackingFeature.CONTINUE_WATCHING,
                                                     nextTrackingMode(uiState.trackingContinueReadMode, uiState)
                                                 )
-                                                7 -> viewModel.setTrackingReadMode(
+                                                6 -> viewModel.setTrackingReadMode(
                                                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHED,
                                                     nextTrackingMode(uiState.trackingWatchedReadMode, uiState)
                                                 )
-                                                8 -> if (uiState.isTraktAuthenticated) {
+                                                7 -> if (uiState.isTraktAuthenticated) {
                                                     viewModel.setTrackingWriteTarget(
                                                         com.arflix.tv.data.repository.sync.SyncProvider.TRAKT,
                                                         !uiState.trackingWriteToTrakt
                                                     )
                                                 }
-                                                9 -> if (uiState.isSimklConnected) {
+                                                8 -> if (uiState.isSimklConnected) {
                                                     viewModel.setTrackingWriteTarget(
                                                         com.arflix.tv.data.repository.sync.SyncProvider.SIMKL,
                                                         !uiState.trackingWriteToSimkl
                                                     )
                                                 }
-                                                11 -> onNavigateToTelegramSettings()
-                                                12 -> {
+                                                10 -> onNavigateToTelegramSettings()
+                                                11 -> {
                                                     if (com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.isSupported) {
                                                         if (com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.isLoggedInFlow.value) {
                                                             com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.logout()
@@ -1915,21 +1880,19 @@ fun SettingsScreen(
                                                         }
                                                     }
                                                 }
-                                                13 -> viewModel.forceCloudSyncNow()
-                                                14 -> viewModel.forceTraktSync()
-                                                15 -> {
+                                                12 -> viewModel.forceTraktSync()
+                                                13 -> {
                                                     if (uiState.updateStatus is com.arflix.tv.updater.UpdateStatus.ReadyToInstall) {
                                                         viewModel.installAppUpdateOrRequestPermission()
                                                     } else {
                                                         viewModel.checkForAppUpdates(force = true, showNoUpdateFeedback = true)
                                                     }
                                                 }
-                                                16 -> viewModel.setQuietUpdateNotifications(!uiState.quietUpdateNotifications)
-                                                17 -> viewModel.setDiagnosticsSharingEnabled(!uiState.diagnosticsSharingEnabled)
-                                                18 -> openExternalUrl(context, PRIVACY_POLICY_URL)
-                                                19 -> openExternalUrl(context, ACCOUNT_DELETION_URL)
-                                                20 -> showCredits = true
-                                                21 -> viewModel.setUsageStatisticsEnabled(!uiState.usageStatisticsEnabled)
+                                                14 -> viewModel.setQuietUpdateNotifications(!uiState.quietUpdateNotifications)
+                                                15 -> viewModel.setDiagnosticsSharingEnabled(!uiState.diagnosticsSharingEnabled)
+                                                16 -> openExternalUrl(context, PRIVACY_POLICY_URL)
+                                                17 -> showCredits = true
+                                                18 -> viewModel.setUsageStatisticsEnabled(!uiState.usageStatisticsEnabled)
                                             }
                                         }
                                         "plugins" -> {
@@ -2016,7 +1979,6 @@ fun SettingsScreen(
                 onBrowseCommunityAddonsClick = { showCommunityAddons = true },
                 openCustomUserAgentDialog = { showCustomUserAgentDialog = true },
                 onNavigateToTelegram = onNavigateToTelegramSettings,
-                onDisconnectCloud = { showCloudDisconnectConfirm = true },
                 onDisconnectTrakt = { showTraktDisconnectConfirm = true }
             )
         } else {
@@ -2567,25 +2529,12 @@ fun SettingsScreen(
                             )
                         }
                         "accounts" -> AccountsSettings(
-                            isCloudAuthenticated = uiState.isLoggedIn,
-                            cloudEmail = uiState.accountEmail,
-                            cloudHint = null,
                             isTraktAuthenticated = uiState.isTraktAuthenticated,
-                            isForceCloudSyncing = uiState.isForceCloudSyncing,
-                            lastCloudSyncStatus = uiState.lastCloudSyncStatus?.localizedText(),
                             diagnosticsSharingEnabled = uiState.diagnosticsSharingEnabled,
                             usageStatisticsEnabled = uiState.usageStatisticsEnabled,
                             isSelfUpdateSupported = uiState.isSelfUpdateSupported,
                             updateStatus = uiState.updateStatus,
                             focusedIndex = if (activeZone == Zone.CONTENT) contentFocusIndex else -1,
-                            onConnectCloud = {
-                                if (isTouchDevice) {
-                                    viewModel.openCloudEmailPasswordDialog()
-                                } else {
-                                    viewModel.startCloudAuth()
-                                }
-                            },
-                            onDisconnectCloud = { showCloudDisconnectConfirm = true },
                             onConnectTrakt = { viewModel.startTraktAuth() },
                             onCancelTrakt = { viewModel.cancelTraktAuth() },
                             onDisconnectTrakt = { showTraktDisconnectConfirm = true },
@@ -2601,7 +2550,6 @@ fun SettingsScreen(
                             trackingUiState = uiState,
                             onTrackingReadMode = viewModel::setTrackingReadMode,
                             onTrackingWriteTarget = viewModel::setTrackingWriteTarget,
-                            onForceCloudSync = { viewModel.forceCloudSyncNow() },
                             onForceTraktSync = { viewModel.forceTraktSync() },
                             onSwitchProfile = onSwitchProfile,
                             onCheckUpdates = { viewModel.checkForAppUpdates(force = true, showNoUpdateFeedback = true) },
@@ -2612,7 +2560,6 @@ fun SettingsScreen(
                             onUsageStatisticsToggle = viewModel::setUsageStatisticsEnabled,
                             onOpenPrivacy = { openExternalUrl(context, PRIVACY_POLICY_URL) },
                             onOpenCredits = { showCredits = true },
-                            onOpenDataDeletion = { openExternalUrl(context, ACCOUNT_DELETION_URL) },
                             onNavigateToTelegram = onNavigateToTelegramSettings
                         )
                     }
@@ -3370,18 +3317,6 @@ fun SettingsScreen(
             )
         }
 
-        if (showCloudDisconnectConfirm) {
-            AccountDisconnectConfirmDialog(
-                title = stringResource(R.string.settings_cloud_disconnect_confirm_title),
-                description = stringResource(R.string.settings_cloud_disconnect_confirm_desc),
-                onConfirm = {
-                    showCloudDisconnectConfirm = false
-                    viewModel.logout()
-                },
-                onDismiss = { showCloudDisconnectConfirm = false }
-            )
-        }
-
         if (showTraktDisconnectConfirm) {
             AccountDisconnectConfirmDialog(
                 title = stringResource(R.string.settings_trakt_disconnect_confirm_title),
@@ -3404,29 +3339,6 @@ fun SettingsScreen(
                     viewModel.disconnectMdbList()
                 },
                 onDismiss = { showMdbListDisconnectConfirm = false }
-            )
-        }
-
-        if (uiState.showCloudEmailPasswordDialog) {
-            CloudEmailPasswordModal(
-                email = cloudDialogEmail,
-                password = cloudDialogPassword,
-                onEmailChange = { cloudDialogEmail = it },
-                onPasswordChange = { cloudDialogPassword = it },
-                onDismiss = { viewModel.closeCloudEmailPasswordDialog() },
-                onSignIn = { viewModel.completeCloudAuthWithEmailPassword(cloudDialogEmail, cloudDialogPassword, createAccount = false) },
-                onCreateAccount = { viewModel.completeCloudAuthWithEmailPassword(cloudDialogEmail, cloudDialogPassword, createAccount = true) },
-                onOpenPrivacy = { openExternalUrl(context, PRIVACY_POLICY_URL) }
-            )
-        }
-
-        if (uiState.showCloudPairDialog) {
-            CloudPairModal(
-                verificationUrl = uiState.cloudVerificationUrl.orEmpty(),
-                userCode = uiState.cloudUserCode.orEmpty(),
-                isWorking = uiState.isCloudAuthWorking,
-                onDismiss = { viewModel.cancelCloudAuth() },
-                onUseEmailPassword = { viewModel.openCloudEmailPasswordDialog() }
             )
         }
 
@@ -4779,7 +4691,6 @@ private fun MobileSettingsLayout(
     onBrowseCommunityAddonsClick: () -> Unit,
     openCustomUserAgentDialog: () -> Unit = {},
     onNavigateToTelegram: () -> Unit = {},
-    onDisconnectCloud: () -> Unit = {},
     onDisconnectTrakt: () -> Unit = {}
 ) {
     // Every phone sub-page is opened from the main list and goes back to it. The
@@ -4915,18 +4826,6 @@ private fun MobileSettingsLayout(
                     color = TextPrimary,
                     modifier = Modifier.weight(1f)
                 )
-                if (uiState.isLoggedIn) {
-                    Text(
-                        text = stringResource(R.string.log_out),
-                        style = ArflixTypography.button,
-                        color = Pink,
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .widthIn(min = 72.dp)
-                            .clickable { onDisconnectCloud() }
-                            .padding(horizontal = 12.dp, vertical = 14.dp)
-                    )
-                }
             }
             MobileSettingsMainPage(
                 uiState = uiState,
@@ -5067,7 +4966,6 @@ private fun mobileCategoryTitle(page: String): String = when (page) {
     "Home Server" -> stringResource(R.string.settings_home_server)
     "Tracking Integrations" -> stringResource(R.string.settings_tracking_integrations)
     "Privacy & Data" -> stringResource(R.string.settings_privacy_data_title)
-    "Cloud Sync & Account" -> stringResource(R.string.settings_cloud_account_sub_title)
     "IPTV_CATEGORIES" -> stringResource(R.string.settings_iptv_categories)
     else -> page
 }
@@ -5178,14 +5076,6 @@ private fun MobileSettingsMainPage(
 
         item(contentType = "SettingsScreen.item3") {
             MobileSettingsCategory(title = stringResource(R.string.settings_section_user_account)) {
-                MobileSettingsRow(
-                    icon = Icons.Default.Person,
-                    title = stringResource(R.string.cloud_account),
-                    subtitle = if (uiState.isLoggedIn) (uiState.accountEmail ?: "") else stringResource(R.string.settings_cloud_account_sub_desc),
-                    value = "",
-                    isFocused = false,
-                    onClick = { onNavigate("Cloud Sync & Account") }
-                )
                 MobileSettingsRow(
                     icon = Icons.Default.Movie,
                     title = stringResource(R.string.settings_tracking_integrations),
@@ -6052,15 +5942,6 @@ private fun MobileSettingsSubPage(
                     viewModel = viewModel
                 )
             }
-            "Cloud Sync & Account" -> {
-                MobileCloudAccountSubPage(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    stremioAddons = stremioAddons,
-                    onSwitchProfile = onSwitchProfile,
-                    context = LocalContext.current
-                )
-            }
             "Telegram" -> {
                 com.arflix.tv.ui.screens.settings.telegram.TelegramSettingsScreen(
                     onBack = { onNavigate("MAIN") },
@@ -6128,190 +6009,6 @@ private fun MobilePrivacySubPage(
             isFocused = false,
             showDivider = false,
             onClick = { openExternalUrl(context, PRIVACY_POLICY_URL) }
-        )
-    }
-}
-
-@Composable
-private fun MobileCloudAccountSubPage(
-    uiState: SettingsUiState,
-    viewModel: SettingsViewModel,
-    stremioAddons: List<com.arflix.tv.data.model.Addon>,
-    onSwitchProfile: () -> Unit,
-    context: android.content.Context
-) {
-    val catalogsCount = uiState.catalogs.size
-    val addonsCount = stremioAddons.size
-    var showSignOutConfirmDialog by remember { mutableStateOf(false) }
-
-    // Section 1: SYNC STATS (2x2 chip grid like Tracking Integrations)
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.settings_section_sync_stats),
-            style = ArflixTypography.caption.copy(fontSize = 12.sp, letterSpacing = 1.sp),
-            color = TextSecondary,
-            modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TrackingStatChip(
-                    label = stringResource(R.string.watchlist),
-                    value = uiState.watchlistCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-                TrackingStatChip(
-                    label = stringResource(R.string.continue_watching),
-                    value = uiState.historyCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TrackingStatChip(
-                    label = stringResource(R.string.addons),
-                    value = addonsCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-                TrackingStatChip(
-                    label = stringResource(R.string.catalogs),
-                    value = catalogsCount.toString(),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-
-    var showForcePullConfirmDialog by remember { mutableStateOf(false) }
-
-    if (showForcePullConfirmDialog) {
-        AccountDisconnectConfirmDialog(
-            title = stringResource(R.string.settings_cloud_pull_confirm_title),
-            description = stringResource(R.string.settings_cloud_pull_confirm_desc),
-            confirmLabel = stringResource(R.string.settings_cloud_restore),
-            onConfirm = {
-                showForcePullConfirmDialog = false
-                viewModel.forceCloudPullOnly()
-            },
-            onDismiss = { showForcePullConfirmDialog = false }
-        )
-    }
-
-    if (showSignOutConfirmDialog) {
-        AccountDisconnectConfirmDialog(
-            title = stringResource(R.string.settings_cloud_disconnect_confirm_title),
-            description = stringResource(R.string.settings_cloud_disconnect_confirm_desc),
-            confirmLabel = stringResource(R.string.settings_sign_out),
-            onConfirm = {
-                showSignOutConfirmDialog = false
-                viewModel.logout()
-            },
-            onDismiss = { showSignOutConfirmDialog = false }
-        )
-    }
-
-    // Section 2: ACCOUNT PROFILE & STATUS
-    MobileSettingsCategory(title = stringResource(R.string.cloud_account).uppercase()) {
-        if (uiState.isLoggedIn) {
-            MobileSettingsRow(
-                icon = Icons.Default.Person,
-                title = uiState.accountEmail ?: stringResource(R.string.cloud_account),
-                subtitle = stringResource(R.string.settings_cloud_active),
-                value = "",
-                isFocused = false,
-                showDivider = true,
-                onClick = {}
-            )
-            MobileSettingsRow(
-                icon = Icons.Default.SwitchAccount,
-                title = stringResource(R.string.switch_profile),
-                subtitle = "",
-                value = "",
-                isFocused = false,
-                showDivider = true,
-                onClick = onSwitchProfile
-            )
-            MobileSettingsRow(
-                icon = Icons.Default.ExitToApp,
-                iconTint = androidx.compose.ui.graphics.Color(0xFFFF5252),
-                title = stringResource(R.string.settings_sign_out),
-                subtitle = stringResource(R.string.settings_sign_out_desc),
-                value = "",
-                isFocused = false,
-                showDivider = false,
-                onClick = { showSignOutConfirmDialog = true }
-            )
-        } else {
-            MobileSettingsRow(
-                icon = Icons.Default.Person,
-                title = stringResource(R.string.sign_in),
-                subtitle = stringResource(R.string.settings_cloud_signin_sub),
-                value = "",
-                isFocused = false,
-                showDivider = false,
-                onClick = { viewModel.openCloudEmailPasswordDialog() }
-            )
-        }
-    }
-
-    val handleCloudAction = { action: () -> Unit ->
-        if (uiState.isLoggedIn) {
-            action()
-        } else {
-            viewModel.openCloudEmailPasswordDialog()
-        }
-    }
-
-    // Section 3: MANUAL CLOUD OPERATIONS
-    MobileSettingsCategory(title = stringResource(R.string.settings_section_cloud_actions)) {
-        MobileSettingsRow(
-            icon = Icons.Default.Sync,
-            title = stringResource(R.string.settings_force_sync),
-            subtitle = uiState.lastCloudSyncStatus?.localizedText()
-                ?: stringResource(R.string.settings_cloud_manual_sync_sub),
-            value = if (uiState.isForceCloudSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_badge_sync),
-            isFocused = false,
-            showDivider = true,
-            onClick = { handleCloudAction { viewModel.forceCloudSyncNow() } }
-        )
-        MobileSettingsRow(
-            icon = Icons.Default.Upload,
-            title = stringResource(R.string.settings_force_push),
-            subtitle = stringResource(R.string.settings_force_push_desc),
-            value = if (uiState.isForceCloudSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_action_push),
-            isFocused = false,
-            showDivider = true,
-            onClick = { handleCloudAction { viewModel.forceCloudPushOnly() } }
-        )
-        MobileSettingsRow(
-            icon = Icons.Default.Download,
-            title = stringResource(R.string.settings_force_pull),
-            subtitle = stringResource(R.string.settings_force_pull_desc),
-            value = if (uiState.isForceCloudSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_action_pull),
-            isFocused = false,
-            showDivider = false,
-            onClick = { handleCloudAction { showForcePullConfirmDialog = true } }
-        )
-    }
-
-    // Section 4: ACCOUNT SECURITY & DELETION
-    MobileSettingsCategory(title = stringResource(R.string.settings_section_account_security)) {
-        MobileSettingsRow(
-            icon = Icons.Default.Delete,
-            title = stringResource(R.string.settings_account_data_deletion),
-            subtitle = stringResource(R.string.settings_account_data_deletion_desc),
-            value = stringResource(R.string.settings_open),
-            isExternalLink = true,
-            isFocused = false,
-            showDivider = false,
-            onClick = { openExternalUrl(context, ACCOUNT_DELETION_URL) }
         )
     }
 }
@@ -6596,118 +6293,6 @@ private fun TvSettingsStatusPill(label: String) {
 }
 
 @Composable
-private fun TvSettingsInsightPanel(
-    section: String,
-    focusedIndex: Int,
-    uiState: SettingsUiState,
-    addonCount: Int,
-    modifier: Modifier = Modifier
-) {
-    val help = tvSettingsFocusedHelp(section, focusedIndex)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF050505))
-            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
-            .padding(22.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.settings_overview),
-            style = ArflixTypography.sectionTitle.copy(fontSize = 22.sp),
-            color = TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = tvSettingsSectionDescription(section),
-            style = ArflixTypography.caption,
-            color = TextSecondary.copy(alpha = 0.7f),
-            lineHeight = 18.sp
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color.White.copy(alpha = 0.055f), RoundedCornerShape(16.dp))
-                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))
-                .padding(18.dp)
-        ) {
-            Column {
-                Text(
-                    text = if (focusedIndex >= 0) stringResource(R.string.settings_focused_setting) else stringResource(R.string.settings_section_label),
-                    style = ArflixTypography.caption,
-                    color = resolveAccentColor(fallback = Pink),
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = help.title,
-                    style = ArflixTypography.cardTitle,
-                    color = TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = help.description,
-                    style = ArflixTypography.caption,
-                    color = TextSecondary.copy(alpha = 0.76f),
-                    lineHeight = 18.sp
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        Text(
-            text = stringResource(R.string.settings_status),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp),
-            color = TextSecondary.copy(alpha = 0.54f),
-            maxLines = 1
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        tvSettingsPanelFacts(section, uiState, addonCount).forEach { fact ->
-            TvSettingsFactRow(fact.first, fact.second)
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-    }
-}
-
-@Composable
-private fun TvSettingsFactRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = ArflixTypography.caption,
-            color = TextSecondary.copy(alpha = 0.62f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = ArflixTypography.caption,
-            color = TextPrimary.copy(alpha = 0.88f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.End,
-            modifier = Modifier.widthIn(max = 132.dp)
-        )
-    }
-}
-
-private data class TvSettingsHelp(
-    val title: String,
-    val description: String
-)
-
-@Composable
 private fun tvSettingsSectionTitle(section: String): String {
     return when (section) {
         "language" -> stringResource(R.string.language_and_audio)
@@ -6794,171 +6379,10 @@ private fun tvSettingsSectionPills(
             stringResource(R.string.settings_pill_connected_count, uiState.homeServerConnections.size),
             if (uiState.isHomeServerConnecting || uiState.isPlexHomeServerPolling) stringResource(R.string.settings_working) else stringResource(R.string.settings_idle)
         )
-        "catalogs" -> listOf(stringResource(R.string.settings_pill_catalogs, uiState.catalogs.size), stringResource(R.string.settings_cloud_synced))
+        "catalogs" -> listOf(stringResource(R.string.settings_pill_catalogs, uiState.catalogs.size))
         "stremio" -> listOf(stringResource(R.string.settings_pill_installed, addonCount), stringResource(R.string.settings_profile_scoped))
-        "accounts" -> listOf(
-            if (uiState.isLoggedIn) stringResource(R.string.settings_cloud_connected) else stringResource(R.string.settings_cloud_off),
-            if (uiState.isTraktAuthenticated) stringResource(R.string.settings_trakt_connected) else stringResource(R.string.settings_trakt_off),
-            if (uiState.isForceCloudSyncing) stringResource(R.string.syncing) else stringResource(R.string.settings_ready)
-        )
+        "accounts" -> listOf(if (uiState.isTraktAuthenticated) stringResource(R.string.settings_trakt_connected) else stringResource(R.string.settings_trakt_off))
         else -> emptyList()
-    }
-}
-
-@Composable
-private fun tvSettingsPanelFacts(
-    section: String,
-    uiState: SettingsUiState,
-    addonCount: Int
-): List<Pair<String, String>> {
-    return when (section) {
-        "language" -> listOf(
-            stringResource(R.string.settings_fact_app_language) to uiState.contentLanguage.uppercase(),
-            stringResource(R.string.audio) to uiState.defaultAudioLanguage
-        )
-        "subtitles" -> listOf(
-            stringResource(R.string.settings_fact_default) to uiState.defaultSubtitle,
-            stringResource(R.string.settings_fact_secondary) to uiState.secondarySubtitle,
-            stringResource(R.string.settings_fact_style) to uiState.subtitleStyle
-        )
-        "ai_subtitles" -> listOf(
-            stringResource(R.string.settings_fact_ai) to if (uiState.subtitleAiEnabled) stringResource(R.string.settings_enabled) else stringResource(R.string.off),
-            stringResource(R.string.settings_fact_autoselect) to if (uiState.subtitleAiAutoSelect) stringResource(R.string.on) else stringResource(R.string.off)
-        )
-        "playback" -> listOf(
-            stringResource(R.string.settings_fact_autoplay) to if (uiState.autoPlaySingleSource) stringResource(R.string.on) else stringResource(R.string.off),
-            stringResource(R.string.settings_fact_trailers) to if (uiState.trailerAutoPlay) stringResource(R.string.on) else stringResource(R.string.off),
-            stringResource(R.string.settings_fact_frame_rate) to uiState.frameRateMatchingMode
-        )
-        "appearance" -> listOf(
-            stringResource(R.string.settings_fact_oled) to if (uiState.oledBlackBackground) stringResource(R.string.on) else stringResource(R.string.off),
-            stringResource(R.string.settings_fact_accent_color) to localizeSettingValue(uiState.accentColor)
-        )
-        "profiles" -> listOf(
-            stringResource(R.string.settings_fact_startup) to if (uiState.skipProfileSelection) stringResource(R.string.settings_skip_picker) else stringResource(R.string.settings_show_picker)
-        )
-        "network" -> listOf(
-            stringResource(R.string.settings_fact_dns) to uiState.dnsProviderSummary,
-            stringResource(R.string.settings_fact_loading_stats) to if (uiState.showLoadingStats) stringResource(R.string.on) else stringResource(R.string.off),
-            stringResource(R.string.settings_fact_user_agent) to formatUserAgentPreview(uiState.customUserAgent, 40)
-        )
-        "stream_integrations" -> listOf(
-            stringResource(R.string.settings_stream_search_mode) to if (uiState.streamSearchMode == StreamSearchMode.SEQUENTIAL) {
-                stringResource(R.string.settings_stream_search_mode_sequential)
-            } else {
-                stringResource(R.string.settings_stream_search_mode_parallel)
-            },
-            stringResource(R.string.settings_fact_integrations) to uiState.streamProviderItems.count { it.isEnabled }.toString(),
-            stringResource(R.string.settings_fact_scope) to stringResource(R.string.settings_current_profile)
-        )
-        "iptv" -> listOf(
-            stringResource(R.string.settings_fact_playlists) to "${uiState.iptvPlaylists.size}/$MAX_IPTV_PLAYLISTS",
-            stringResource(R.string.settings_fact_channels) to formatCompactCount(uiState.iptvChannelCount),
-            stringResource(R.string.settings_fact_epg) to if (uiState.iptvPlaylists.any { it.epgUrl.isNotBlank() || it.epgUrls.orEmpty().isNotEmpty() }) stringResource(R.string.settings_configured) else stringResource(R.string.settings_optional),
-            stringResource(R.string.settings_fact_state) to if (uiState.isIptvLoading) stringResource(R.string.settings_refreshing) else stringResource(R.string.settings_ready)
-        )
-        "home_server" -> listOf(
-            stringResource(R.string.settings_fact_servers) to uiState.homeServerConnections.size.toString(),
-            stringResource(R.string.settings_fact_status) to if (uiState.isHomeServerConnecting || uiState.isPlexHomeServerPolling) stringResource(R.string.settings_working) else stringResource(R.string.settings_ready)
-        )
-        "catalogs" -> listOf(
-            stringResource(R.string.catalogs) to uiState.catalogs.size.toString(),
-            stringResource(R.string.settings_fact_discovery) to if (uiState.isCatalogSearching) stringResource(R.string.settings_searching) else stringResource(R.string.settings_ready)
-        )
-        "stremio" -> listOf(
-            stringResource(R.string.addons) to addonCount.toString(),
-            stringResource(R.string.settings_fact_scope) to stringResource(R.string.settings_current_profile)
-        )
-        "accounts" -> listOf(
-            stringResource(R.string.settings_fact_cloud) to if (uiState.isLoggedIn) stringResource(R.string.connected) else stringResource(R.string.settings_disconnected),
-            stringResource(R.string.settings_fact_trakt) to if (uiState.isTraktAuthenticated) stringResource(R.string.connected) else stringResource(R.string.settings_disconnected),
-            stringResource(R.string.settings_fact_updates) to if (uiState.isSelfUpdateSupported) stringResource(R.string.settings_available) else stringResource(R.string.settings_play_build)
-        )
-        else -> emptyList()
-    }
-}
-
-@Composable
-private fun tvSettingsFocusedHelp(section: String, focusedIndex: Int): TvSettingsHelp {
-    if (focusedIndex < 0) {
-        return TvSettingsHelp(
-            title = stringResource(R.string.settings_help_choose_title),
-            description = stringResource(R.string.settings_help_choose_desc)
-        )
-    }
-    return when (section) {
-        "language" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.settings_fact_app_language), stringResource(R.string.settings_help_app_language_desc))
-            else -> TvSettingsHelp(stringResource(R.string.default_audio), stringResource(R.string.settings_help_default_audio_desc))
-        }
-        "subtitles" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.default_subtitle), stringResource(R.string.settings_help_default_subtitle_desc))
-            1 -> TvSettingsHelp(stringResource(R.string.settings_help_secondary_subtitle), stringResource(R.string.settings_help_secondary_subtitle_desc))
-            else -> TvSettingsHelp(stringResource(R.string.settings_help_subtitle_pref), stringResource(R.string.settings_help_subtitle_pref_desc))
-        }
-        "ai_subtitles" -> TvSettingsHelp(stringResource(R.string.ai_subtitles_section), stringResource(R.string.settings_help_ai_subtitles_desc))
-        "playback" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.settings_help_next_autoplay), stringResource(R.string.settings_help_next_autoplay_desc))
-            1 -> TvSettingsHelp(stringResource(R.string.settings_help_source_autoplay), stringResource(R.string.settings_help_source_autoplay_desc))
-            in 5..8 -> TvSettingsHelp(stringResource(R.string.settings_help_trailers), stringResource(R.string.settings_help_trailers_desc))
-            12 -> TvSettingsHelp(stringResource(R.string.volume_boost), stringResource(R.string.settings_help_volume_boost_desc))
-            13, 14 -> TvSettingsHelp(stringResource(R.string.playback_cache_size), stringResource(R.string.settings_help_playback_cache_desc))
-            else -> TvSettingsHelp(stringResource(R.string.playback), stringResource(R.string.settings_help_playback_desc))
-        }
-        "appearance" -> TvSettingsHelp(stringResource(R.string.interface_label), stringResource(R.string.settings_help_interface_desc))
-        "profiles" -> TvSettingsHelp(stringResource(R.string.profiles), stringResource(R.string.settings_help_profiles_desc))
-        "network" -> TvSettingsHelp(stringResource(R.string.network), stringResource(R.string.settings_desc_network))
-        "stream_integrations" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(
-                stringResource(R.string.settings_stream_search_mode),
-                stringResource(R.string.settings_stream_search_mode_sequential_desc)
-            )
-            else -> TvSettingsHelp(
-                stringResource(R.string.settings_stream_integrations),
-                stringResource(R.string.settings_desc_stream_integrations)
-            )
-        }
-        "iptv" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.settings_help_add_playlist), stringResource(R.string.settings_help_add_playlist_desc))
-            1 -> TvSettingsHelp(stringResource(R.string.settings_help_stalker), stringResource(R.string.settings_help_stalker_desc))
-            else -> TvSettingsHelp(stringResource(R.string.settings_help_iptv_playlist), stringResource(R.string.settings_help_iptv_playlist_desc))
-        }
-        "home_server" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.settings_help_add_server), stringResource(R.string.settings_help_add_server_desc))
-            1 -> TvSettingsHelp(stringResource(R.string.settings_connect_with_code), stringResource(R.string.settings_help_connect_code_desc))
-            else -> TvSettingsHelp(stringResource(R.string.settings_help_server_connection), stringResource(R.string.settings_help_server_connection_desc))
-        }
-        "catalogs" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.settings_help_discover_catalog), stringResource(R.string.settings_help_discover_catalog_desc))
-            else -> TvSettingsHelp(stringResource(R.string.settings_help_catalog_row), stringResource(R.string.settings_help_catalog_row_desc))
-        }
-        "stremio" -> TvSettingsHelp(stringResource(R.string.settings_help_addon), stringResource(R.string.settings_help_addon_desc))
-        "accounts" -> when (focusedIndex) {
-            0 -> TvSettingsHelp(stringResource(R.string.cloud_account), stringResource(R.string.settings_help_cloud_account_desc))
-            1 -> TvSettingsHelp(stringResource(R.string.settings_help_trakt), stringResource(R.string.settings_help_trakt_desc))
-            2 -> TvSettingsHelp(stringResource(R.string.mdblist_account), stringResource(R.string.settings_mdblist_tagline))
-            3 -> TvSettingsHelp("Simkl", stringResource(R.string.settings_simkl_tagline))
-            4 -> TvSettingsHelp("WeTrakr", stringResource(R.string.settings_wetrakr_tagline))
-            5 -> TvSettingsHelp(stringResource(R.string.settings_routing_watchlist_source), stringResource(R.string.settings_routing_watchlist_source_desc))
-            6 -> TvSettingsHelp(stringResource(R.string.settings_routing_continue_source), stringResource(R.string.settings_routing_continue_source_desc))
-            7 -> TvSettingsHelp(stringResource(R.string.settings_routing_watched_source), stringResource(R.string.settings_routing_watched_source_desc))
-            8 -> TvSettingsHelp(stringResource(R.string.settings_routing_update_trakt), stringResource(R.string.settings_routing_update_trakt_on))
-            9 -> TvSettingsHelp(stringResource(R.string.settings_routing_update_simkl), stringResource(R.string.settings_routing_update_simkl_on))
-            10 -> TvSettingsHelp(stringResource(R.string.settings_wetrakr_update), stringResource(R.string.settings_routing_update_wetrakr_on))
-            11 -> TvSettingsHelp("Telegram", stringResource(R.string.settings_telegram_desc))
-            12 -> TvSettingsHelp("Discord RPC", stringResource(R.string.discord_rpc_help_desc))
-            13 -> TvSettingsHelp(stringResource(R.string.force_cloud_sync), stringResource(R.string.settings_help_force_sync_desc))
-            14 -> TvSettingsHelp(stringResource(R.string.settings_force_trakt_sync), stringResource(R.string.settings_force_trakt_sync_desc))
-            15 -> TvSettingsHelp(stringResource(R.string.settings_help_app_updates), stringResource(R.string.settings_help_app_updates_desc))
-            16 -> TvSettingsHelp(stringResource(R.string.settings_quiet_update_notifications), stringResource(R.string.settings_quiet_update_notifications_desc))
-            17 -> TvSettingsHelp(stringResource(R.string.settings_diagnostics_sharing), stringResource(R.string.settings_diagnostics_sharing_desc))
-            18 -> TvSettingsHelp(stringResource(R.string.settings_privacy_policy), stringResource(R.string.settings_privacy_policy_desc))
-            19 -> TvSettingsHelp(stringResource(R.string.settings_account_data_deletion), stringResource(R.string.settings_account_data_deletion_desc))
-            20 -> TvSettingsHelp(stringResource(R.string.about_credits), stringResource(R.string.about_credits_description))
-            21 -> TvSettingsHelp(stringResource(R.string.settings_usage_statistics), stringResource(R.string.settings_usage_statistics_desc))
-            else -> TvSettingsHelp(stringResource(R.string.settings_help_account_data), stringResource(R.string.settings_help_account_data_desc))
-        }
-        else -> TvSettingsHelp(stringResource(R.string.settings_help_setting), stringResource(R.string.settings_help_setting_desc))
     }
 }
 
@@ -7312,532 +6736,6 @@ private fun playbackCacheLimitLabel(limitGb: Int, maxAllowedBytes: Long): String
         stringResource(R.string.playback_cache_limited, formatPlaybackCacheBytes(maxAllowedBytes))
     } else {
         "$limitGb GB"
-    }
-}
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun GeneralSettings(
-    defaultSubtitle: String,
-    secondarySubtitle: String = "Off",
-    defaultAudioLanguage: String,
-    contentLanguage: String = "en-US",
-    dnsProvider: String,
-    cardLayoutMode: String,
-    frameRateMatchingMode: String,
-    autoPlayNext: Boolean,
-    autoPlaySingleSource: Boolean,
-    autoPlayMinQuality: String,
-    subtitleSize: String = "Medium",
-    subtitleColor: String = "White",
-    subtitleOffset: String = "Low",
-    subtitleStyle: String = "Bold",
-    deviceModeOverride: String = "auto",
-    skipProfileSelection: Boolean = false,
-    oledBlackBackground: Boolean = false,
-    clockFormat: String = "24h",
-    showBudget: Boolean = true,
-    showEpisodeRatings: Boolean = false,
-    animeStructuringStyle: AnimeStructuringStyle = AnimeStructuringStyle.BROADCAST,
-    spoilerBlurEnabled: Boolean = false,
-    accentColor: String = "White",
-    volumeBoostDb: Int = 0,
-    focusedIndex: Int,
-    onSubtitleClick: () -> Unit,
-    onSecondarySubtitleClick: () -> Unit = {},
-    onAudioLanguageClick: () -> Unit,
-    onCardLayoutToggle: () -> Unit,
-    onFrameRateMatchingClick: () -> Unit,
-    onDnsProviderClick: () -> Unit,
-    onAutoPlayToggle: (Boolean) -> Unit,
-    onAutoPlaySingleSourceToggle: (Boolean) -> Unit,
-    onAutoPlayMinQualityClick: () -> Unit,
-    onDeviceModeClick: () -> Unit = {},
-    onContentLanguageClick: () -> Unit = {},
-    onSkipProfileSelectionToggle: (Boolean) -> Unit = {},
-    onOledBlackBackgroundToggle: (Boolean) -> Unit = {},
-    onClockFormatClick: () -> Unit = {},
-    onShowBudgetToggle: (Boolean) -> Unit = {},
-    onShowEpisodeRatingsToggle: (Boolean) -> Unit = {},
-    onAnimeStructuringStyleToggle: () -> Unit = {},
-    onSpoilerBlurToggle: (Boolean) -> Unit = {},
-    onAccentColorClick: () -> Unit = {},
-    showLoadingStats: Boolean = true,
-    onShowLoadingStatsToggle: (Boolean) -> Unit = {},
-    onVolumeBoostClick: () -> Unit = {},
-    trailerAutoPlay: Boolean = false,
-    trailerSoundEnabled: Boolean = false,
-    onSubtitleSizeClick: () -> Unit = {},
-    onSubtitleColorClick: () -> Unit = {},
-    onSubtitleOffsetClick: () -> Unit = {},
-    onSubtitleStyleClick: () -> Unit = {},
-    onSubtitleFontClick: () -> Unit = {},
-    subtitleStylized: Boolean = true,
-    onSubtitleStylizedToggle: () -> Unit = {},
-    filterSubtitlesByLanguage: Boolean = true,
-    onFilterSubtitlesByLanguageToggle: (Boolean) -> Unit = {},
-    onTrailerAutoPlayToggle: (Boolean) -> Unit = {},
-    onTrailerSoundEnabledToggle: (Boolean) -> Unit = {},
-    qualityFilterValue: String = "OFF",
-    onQualityFiltersClick: () -> Unit = {},
-    subtitleAiEnabled: Boolean = false,
-    subtitleAiAutoSelect: Boolean = false,
-    subtitleAiFindBestMatch: Boolean = false,
-    subtitleAiApiKey: String = "",
-    subtitleAiModel: com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel = com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.GROQ_LLAMA_70B,
-    subtitleRemoveHearingImpaired: Boolean = true,
-    onSubtitleAiEnabledToggle: (Boolean) -> Unit = {},
-    onSubtitleAiModelClick: () -> Unit = {},
-    onSubtitleAiAutoSelectToggle: (Boolean) -> Unit = {},
-    onSubtitleAiFindBestMatchToggle: (Boolean) -> Unit = {},
-    onSubtitleRemoveHearingImpairedToggle: (Boolean) -> Unit = {},
-    onSubtitleAiApiKeyClick: () -> Unit = {},
-    onSubtitleAiQrClick: () -> Unit = {},
-    customUserAgent: String = "",
-    onCustomUserAgentClick: () -> Unit = {}
-) {
-    Column {
-        // ── Language & Subtitles ──
-        Text(
-            text = stringResource(R.string.language_and_subtitles),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
-            color = TextSecondary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-        )
-
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.app_language),
-            subtitle = stringResource(R.string.app_language_desc),
-            value = TMDB_LANGUAGES.firstOrNull { it.first == contentLanguage }?.second ?: contentLanguage,
-            isFocused = focusedIndex == 0,
-            onClick = onContentLanguageClick,
-            modifier = Modifier.settingsFocusSlot(0)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.default_subtitle),
-            subtitle = stringResource(R.string.subtitle_desc),
-            value = defaultSubtitle,
-            isFocused = focusedIndex == 1,
-            onClick = onSubtitleClick,
-            modifier = Modifier.settingsFocusSlot(1)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.secondary_subtitle),
-            subtitle = stringResource(R.string.secondary_subtitle_desc),
-            value = secondarySubtitle,
-            isFocused = focusedIndex == 2,
-            onClick = onSecondarySubtitleClick,
-            modifier = Modifier.settingsFocusSlot(2)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.VolumeUp,
-            title = stringResource(R.string.default_audio),
-            subtitle = stringResource(R.string.audio_desc),
-            value = defaultAudioLanguage,
-            isFocused = focusedIndex == 3,
-            onClick = onAudioLanguageClick,
-            modifier = Modifier.settingsFocusSlot(3)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.subtitle_size),
-            subtitle = stringResource(R.string.subtitle_size_desc),
-            value = subtitleSize,
-            isFocused = focusedIndex == 4,
-            onClick = onSubtitleSizeClick,
-            modifier = Modifier.settingsFocusSlot(4)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.subtitle_color),
-            subtitle = stringResource(R.string.subtitle_color_desc),
-            value = subtitleColor,
-            isFocused = focusedIndex == 5,
-            onClick = onSubtitleColorClick,
-            modifier = Modifier.settingsFocusSlot(5)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.subtitle_offset),
-            subtitle = stringResource(R.string.subtitle_offset_desc),
-            value = subtitleOffset,
-            isFocused = focusedIndex == 6,
-            onClick = onSubtitleOffsetClick,
-            modifier = Modifier.settingsFocusSlot(6)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Subtitles,
-            title = stringResource(R.string.subtitle_style),
-            subtitle = stringResource(R.string.subtitle_style_desc),
-            value = subtitleStyle,
-            isFocused = focusedIndex == 7,
-            onClick = onSubtitleStyleClick,
-            modifier = Modifier.settingsFocusSlot(7)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.subtitle_stylized),
-            subtitle = stringResource(R.string.subtitle_stylized_desc),
-            isEnabled = subtitleStylized,
-            isFocused = focusedIndex == 8,
-            onToggle = { onSubtitleStylizedToggle() },
-            modifier = Modifier.settingsFocusSlot(8)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.filter_subtitles),
-            subtitle = stringResource(R.string.filter_subtitles_desc),
-            isEnabled = filterSubtitlesByLanguage,
-            isFocused = focusedIndex == 9,
-            onToggle = onFilterSubtitlesByLanguageToggle,
-            modifier = Modifier.settingsFocusSlot(9)
-        )
-
-        // ── Playback ──
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.playback),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
-            color = TextSecondary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-        )
-
-        SettingsToggleRow(
-            title = stringResource(R.string.auto_play_next_title),
-            subtitle = stringResource(R.string.auto_play_desc),
-            isEnabled = autoPlayNext,
-            isFocused = focusedIndex == 10,
-            onToggle = onAutoPlayToggle,
-            modifier = Modifier.settingsFocusSlot(10)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.autoplay),
-            subtitle = stringResource(R.string.autoplay_desc),
-            isEnabled = autoPlaySingleSource,
-            isFocused = focusedIndex == 11,
-            onToggle = onAutoPlaySingleSourceToggle,
-            modifier = Modifier.settingsFocusSlot(11)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.HighQuality,
-            title = stringResource(R.string.auto_play_min_quality),
-            subtitle = stringResource(R.string.auto_play_quality_desc),
-            value = autoPlayMinQuality,
-            isFocused = focusedIndex == 12,
-            onClick = onAutoPlayMinQualityClick,
-            modifier = Modifier.settingsFocusSlot(12)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.trailer_auto_play),
-            subtitle = stringResource(R.string.trailer_desc),
-            isEnabled = trailerAutoPlay,
-            isFocused = focusedIndex == 13,
-            onToggle = onTrailerAutoPlayToggle,
-            modifier = Modifier.settingsFocusSlot(13)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.trailer_sound),
-            subtitle = stringResource(R.string.trailer_sound_desc),
-            isEnabled = trailerSoundEnabled,
-            isFocused = focusedIndex == 14,
-            onToggle = onTrailerSoundEnabledToggle,
-            modifier = Modifier.settingsFocusSlot(14)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Movie,
-            title = stringResource(R.string.frame_rate),
-            subtitle = stringResource(R.string.frame_rate_desc),
-            value = frameRateMatchingMode,
-            isFocused = focusedIndex == 15,
-            onClick = onFrameRateMatchingClick,
-            modifier = Modifier.settingsFocusSlot(15)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.HighQuality,
-            title = stringResource(R.string.quality_filters),
-            subtitle = stringResource(R.string.quality_filters_desc),
-            value = qualityFilterValue,
-            isFocused = focusedIndex == 16,
-            onClick = onQualityFiltersClick,
-            modifier = Modifier.settingsFocusSlot(16)
-        )
-
-        // ── Interface ──
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.interface_label),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
-            color = TextSecondary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-        )
-
-        SettingsRow(
-            icon = Icons.Default.Widgets,
-            title = stringResource(R.string.card_layout),
-            subtitle = stringResource(R.string.card_layout_desc),
-            value = cardLayoutMode,
-            isFocused = focusedIndex == 17,
-            onClick = onCardLayoutToggle,
-            modifier = Modifier.settingsFocusSlot(17)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Settings,
-            title = stringResource(R.string.ui_mode),
-            subtitle = stringResource(R.string.ui_mode_desc),
-            value = when (deviceModeOverride) {
-                "tv" -> "TV"
-                "tablet" -> "Tablet"
-                "phone" -> "Phone"
-                else -> "Auto"
-            },
-            isFocused = focusedIndex == 18,
-            onClick = onDeviceModeClick,
-            modifier = Modifier.settingsFocusSlot(18)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.skip_profile),
-            subtitle = stringResource(R.string.skip_profile_desc),
-            isEnabled = skipProfileSelection,
-            isFocused = focusedIndex == 19,
-            onToggle = onSkipProfileSelectionToggle,
-            modifier = Modifier.settingsFocusSlot(19)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.oled_black_background),
-            subtitle = stringResource(R.string.oled_black_background_desc),
-            isEnabled = oledBlackBackground,
-            isFocused = focusedIndex == 20,
-            onToggle = onOledBlackBackgroundToggle,
-            modifier = Modifier.settingsFocusSlot(20)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Schedule,
-            title = stringResource(R.string.clock_format),
-            subtitle = stringResource(R.string.clock_format_desc),
-            value = if (clockFormat == "12h") stringResource(R.string.settings_clock_12h) else stringResource(R.string.settings_clock_24h),
-            isFocused = focusedIndex == 21,
-            onClick = onClockFormatClick,
-            modifier = Modifier.settingsFocusSlot(21)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        // Home hero controls — issue #72. The movie Budget line on the hero banner
-        // makes the metadata row noisy on small screens and some users want to hide it.
-        SettingsToggleRow(
-            title = stringResource(R.string.show_budget),
-            subtitle = stringResource(R.string.show_budget_desc),
-            isEnabled = showBudget,
-            isFocused = focusedIndex == 22,
-            onToggle = onShowBudgetToggle,
-            modifier = Modifier.settingsFocusSlot(22)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.show_episode_ratings),
-            subtitle = stringResource(R.string.show_episode_ratings_desc),
-            isEnabled = showEpisodeRatings,
-            isFocused = focusedIndex == 41,
-            onToggle = onShowEpisodeRatingsToggle,
-            modifier = Modifier.settingsFocusSlot(41)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.SwapHoriz,
-            title = stringResource(R.string.anime_episode_structuring),
-            subtitle = stringResource(R.string.anime_episode_structuring_desc),
-            value = stringResource(
-                if (animeStructuringStyle == AnimeStructuringStyle.BROADCAST)
-                    R.string.anime_structuring_broadcast
-                else
-                    R.string.anime_structuring_standard
-            ),
-            isFocused = focusedIndex == 46,
-            onClick = onAnimeStructuringStyleToggle,
-            modifier = Modifier.settingsFocusSlot(46)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.spoiler_blur),
-            subtitle = stringResource(R.string.spoiler_blur_desc),
-            isEnabled = spoilerBlurEnabled,
-            isFocused = focusedIndex == 23,
-            onToggle = onSpoilerBlurToggle,
-            modifier = Modifier.settingsFocusSlot(23)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Palette,
-            title = stringResource(R.string.accent_color),
-            subtitle = stringResource(R.string.accent_color_desc),
-            value = accentColor,
-            isFocused = focusedIndex == 24,
-            onClick = onAccentColorClick,
-            modifier = Modifier.settingsFocusSlot(24)
-        )
-
-        // ── Network ──
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.network),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
-            color = TextSecondary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-        )
-
-        SettingsRow(
-            icon = Icons.Default.Language,
-            title = stringResource(R.string.dns_provider),
-            subtitle = stringResource(R.string.dns_desc),
-            value = dnsProvider,
-            isFocused = focusedIndex == 25,
-            onClick = onDnsProviderClick,
-            modifier = Modifier.settingsFocusSlot(25)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.show_loading_stats),
-            subtitle = stringResource(R.string.show_loading_stats_desc),
-            isEnabled = showLoadingStats,
-            isFocused = focusedIndex == 26,
-            onToggle = onShowLoadingStatsToggle,
-            modifier = Modifier.settingsFocusSlot(26)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.Language,
-            title = stringResource(R.string.custom_user_agent),
-            subtitle = stringResource(R.string.custom_user_agent_desc),
-            value = formatUserAgentPreview(customUserAgent, 30),
-            isFocused = focusedIndex == 35,
-            onClick = onCustomUserAgentClick,
-            modifier = Modifier.settingsFocusSlot(35)
-        )
-
-        // ── Audio ──
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.audio),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
-            color = TextSecondary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-        )
-
-        SettingsRow(
-            icon = Icons.Default.VolumeUp,
-            title = stringResource(R.string.volume_boost),
-            subtitle = stringResource(R.string.volume_boost_desc),
-            value = when (volumeBoostDb) {
-                0 -> stringResource(R.string.off)
-                else -> "+${volumeBoostDb} dB"
-            },
-            isFocused = focusedIndex == 27,
-            onClick = onVolumeBoostClick,
-            modifier = Modifier.settingsFocusSlot(27)
-        )
-
-        // ── AI Subtitles ──
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = stringResource(R.string.ai_subtitles_section),
-            style = ArflixTypography.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp),
-            color = TextSecondary.copy(alpha = 0.5f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)
-        )
-        SettingsToggleRow(
-            title = stringResource(R.string.ai_subtitle_translation_title),
-            subtitle = stringResource(R.string.ai_subtitle_translation_desc),
-            isEnabled = subtitleAiEnabled,
-            isFocused = focusedIndex == 28,
-            onToggle = onSubtitleAiEnabledToggle,
-            modifier = Modifier.settingsFocusSlot(28)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.AutoAwesome,
-            title = stringResource(R.string.ai_model_title),
-            subtitle = stringResource(R.string.ai_model_desc),
-            value = when (subtitleAiModel) {
-                com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.GROQ_LLAMA_70B -> "Groq – GPT-OSS 120B"
-                com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.GEMINI_FLASH_25 -> "Google – Gemini 3.5 Flash Lite"
-                com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.CLAUDE_HAIKU -> "Anthropic – Claude Haiku 5.5"
-            },
-            isFocused = focusedIndex == 29,
-            onClick = onSubtitleAiModelClick,
-            modifier = Modifier.settingsFocusSlot(29).alpha(if (subtitleAiEnabled) 1f else 0.4f)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.ai_auto_select_title),
-            subtitle = stringResource(R.string.ai_auto_select_desc),
-            isEnabled = subtitleAiAutoSelect,
-            isFocused = focusedIndex == 30,
-            onToggle = onSubtitleAiAutoSelectToggle,
-            modifier = Modifier.settingsFocusSlot(30).alpha(if (subtitleAiEnabled) 1f else 0.4f)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsToggleRow(
-            title = stringResource(R.string.ai_remove_hi_title),
-            subtitle = stringResource(R.string.ai_remove_hi_desc),
-            isEnabled = subtitleRemoveHearingImpaired,
-            isFocused = focusedIndex == 31,
-            onToggle = onSubtitleRemoveHearingImpairedToggle,
-            modifier = Modifier.settingsFocusSlot(31).alpha(if (subtitleAiEnabled) 1f else 0.4f)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.VpnKey,
-            title = stringResource(R.string.ai_api_key_title),
-            subtitle = stringResource(R.string.ai_api_key_desc),
-            value = maskAiApiKey(subtitleAiApiKey, stringResource(R.string.ai_key_not_set)),
-            isFocused = focusedIndex == 32,
-            onClick = onSubtitleAiApiKeyClick,
-            modifier = Modifier.settingsFocusSlot(32).alpha(if (subtitleAiEnabled) 1f else 0.4f)
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        SettingsRow(
-            icon = Icons.Default.QrCode,
-            title = stringResource(R.string.ai_scan_qr_title),
-            subtitle = stringResource(R.string.ai_scan_qr_desc),
-            value = "",
-            isFocused = focusedIndex == 33,
-            onClick = onSubtitleAiQrClick,
-            modifier = Modifier.settingsFocusSlot(33).alpha(if (subtitleAiEnabled) 1f else 0.4f)
-        )
-        if (subtitleAiEnabled) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = when (subtitleAiModel) {
-                    com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.GROQ_LLAMA_70B ->
-                        stringResource(R.string.ai_groq_disclaimer)
-                    com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.GEMINI_FLASH_25 ->
-                        stringResource(R.string.ai_gemini_disclaimer)
-                    com.arflix.tv.ui.screens.player.subtitles.SubtitleAiModel.CLAUDE_HAIKU ->
-                        stringResource(R.string.ai_claude_disclaimer)
-                },
-                style = ArflixTypography.caption.copy(fontSize = 11.sp),
-                color = TextSecondary.copy(alpha = 0.4f),
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 8.dp)
-            )
-        }
     }
 }
 
@@ -10757,9 +9655,6 @@ private fun AddonRow(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun AccountsSettings(
-    isCloudAuthenticated: Boolean,
-    cloudEmail: String?,
-    cloudHint: String?,
     isTraktAuthenticated: Boolean,
     isMdbListConnected: Boolean,
     onConnectMdbList: () -> Unit,
@@ -10776,19 +9671,14 @@ private fun AccountsSettings(
         com.arflix.tv.data.repository.sync.TrackingReadMode
     ) -> Unit,
     onTrackingWriteTarget: (com.arflix.tv.data.repository.sync.SyncProvider, Boolean) -> Unit,
-    isForceCloudSyncing: Boolean,
-    lastCloudSyncStatus: String?,
     diagnosticsSharingEnabled: Boolean,
     usageStatisticsEnabled: Boolean,
     isSelfUpdateSupported: Boolean,
     updateStatus: com.arflix.tv.updater.UpdateStatus,
     focusedIndex: Int,
-    onConnectCloud: () -> Unit,
-    onDisconnectCloud: () -> Unit,
     onConnectTrakt: () -> Unit,
     onCancelTrakt: () -> Unit = {},
     onDisconnectTrakt: () -> Unit,
-    onForceCloudSync: () -> Unit,
     onForceTraktSync: () -> Unit = {},
     onSwitchProfile: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -10798,7 +9688,6 @@ private fun AccountsSettings(
     onDiagnosticsSharingToggle: (Boolean) -> Unit,
     onUsageStatisticsToggle: (Boolean) -> Unit,
     onOpenPrivacy: () -> Unit,
-    onOpenDataDeletion: () -> Unit,
     onOpenCredits: () -> Unit,
     onNavigateToTelegram: () -> Unit = {}
 ) {
@@ -10811,24 +9700,6 @@ private fun AccountsSettings(
                 modifier = Modifier.padding(bottom = 24.dp)
             )
         }
-
-        AccountRow(
-            name = stringResource(R.string.settings_arvio_cloud),
-            description = cloudEmail ?: stringResource(R.string.settings_cloud_account_desc),
-            isConnected = isCloudAuthenticated,
-            isWorking = false,
-            authCode = null,
-            authUrl = null,
-            isFocused = focusedIndex == 0,
-            onConnect = {
-                onConnectCloud()
-            },
-            onDisconnect = onDisconnectCloud,
-            modifier = Modifier.settingsFocusSlot(0),
-            expirationText = cloudHint
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
 
         // Trakt.tv
         AccountRow(
@@ -10844,10 +9715,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.isTraktAuthStarting || trackingUiState.isTraktPolling,
             authCode = trackingUiState.traktCode?.userCode,
             authUrl = trackingUiState.traktCode?.verificationUrl,
-            isFocused = focusedIndex == 1,
+            isFocused = focusedIndex == 0,
             onConnect = { if (trackingUiState.isTraktPolling) onCancelTrakt() else onConnectTrakt() },
             onDisconnect = onDisconnectTrakt,
-            modifier = Modifier.settingsFocusSlot(1),
+            modifier = Modifier.settingsFocusSlot(0),
             expirationText = null  // Don't show expiration - Trakt tokens auto-refresh
         )
 
@@ -10867,10 +9738,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.mdbListConnecting || trackingUiState.isMdbListPolling,
             authCode = trackingUiState.mdbListCode,
             authUrl = trackingUiState.mdbListUrl,
-            isFocused = focusedIndex == 2,
+            isFocused = focusedIndex == 1,
             onConnect = { if (trackingUiState.isMdbListPolling) onCancelMdbList() else onConnectMdbList() },
             onDisconnect = onDisconnectMdbList,
-            modifier = Modifier.settingsFocusSlot(2),
+            modifier = Modifier.settingsFocusSlot(1),
             expirationText = null
         )
 
@@ -10884,10 +9755,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.isSimklAuthStarting || trackingUiState.isSimklPolling,
             authCode = trackingUiState.simklUserCode,
             authUrl = trackingUiState.simklVerificationUrl,
-            isFocused = focusedIndex == 3,
+            isFocused = focusedIndex == 2,
             onConnect = { if (trackingUiState.isSimklPolling) onCancelSimkl() else onConnectSimkl() },
             onDisconnect = onDisconnectSimkl,
-            modifier = Modifier.settingsFocusSlot(3),
+            modifier = Modifier.settingsFocusSlot(2),
             expirationText = null
         )
 
@@ -10900,10 +9771,10 @@ private fun AccountsSettings(
             isWorking = trackingUiState.weTrakrBusy,
             authCode = trackingUiState.weTrakrCode?.userCode,
             authUrl = trackingUiState.weTrakrCode?.verificationUrl,
-            isFocused = focusedIndex == 4,
+            isFocused = focusedIndex == 3,
             onConnect = onToggleWeTrakr,
             onDisconnect = onToggleWeTrakr,
-            modifier = Modifier.settingsFocusSlot(4)
+            modifier = Modifier.settingsFocusSlot(3)
         )
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -10911,14 +9782,14 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_watchlist_source),
             description = stringResource(R.string.settings_routing_watchlist_source_desc),
             actionLabel = trackingModeLabel(trackingUiState.trackingWatchlistReadMode),
-            isFocused = focusedIndex == 5,
+            isFocused = focusedIndex == 4,
             onClick = {
                 onTrackingReadMode(
                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHLIST,
                     nextTrackingMode(trackingUiState.trackingWatchlistReadMode, trackingUiState)
                 )
             },
-            modifier = Modifier.settingsFocusSlot(5)
+            modifier = Modifier.settingsFocusSlot(4)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -10927,14 +9798,14 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_continue_source),
             description = stringResource(R.string.settings_routing_continue_source_desc),
             actionLabel = trackingModeLabel(trackingUiState.trackingContinueReadMode),
-            isFocused = focusedIndex == 6,
+            isFocused = focusedIndex == 5,
             onClick = {
                 onTrackingReadMode(
                     com.arflix.tv.data.repository.sync.TrackingFeature.CONTINUE_WATCHING,
                     nextTrackingMode(trackingUiState.trackingContinueReadMode, trackingUiState)
                 )
             },
-            modifier = Modifier.settingsFocusSlot(6)
+            modifier = Modifier.settingsFocusSlot(5)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -10943,14 +9814,14 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_watched_source),
             description = stringResource(R.string.settings_routing_watched_source_desc),
             actionLabel = trackingModeLabel(trackingUiState.trackingWatchedReadMode),
-            isFocused = focusedIndex == 7,
+            isFocused = focusedIndex == 6,
             onClick = {
                 onTrackingReadMode(
                     com.arflix.tv.data.repository.sync.TrackingFeature.WATCHED,
                     nextTrackingMode(trackingUiState.trackingWatchedReadMode, trackingUiState)
                 )
             },
-            modifier = Modifier.settingsFocusSlot(7)
+            modifier = Modifier.settingsFocusSlot(6)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -10959,9 +9830,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_update_trakt),
             subtitle = stringResource(if (isTraktAuthenticated) R.string.settings_routing_update_trakt_on else R.string.settings_routing_update_trakt_off),
             isEnabled = isTraktAuthenticated && trackingUiState.trackingWriteToTrakt,
-            isFocused = focusedIndex == 8,
+            isFocused = focusedIndex == 7,
             onToggle = { enabled -> if (isTraktAuthenticated) onTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.TRAKT, enabled) },
-            modifier = Modifier.settingsFocusSlot(8)
+            modifier = Modifier.settingsFocusSlot(7)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -10970,9 +9841,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_routing_update_simkl),
             subtitle = stringResource(if (isSimklConnected) R.string.settings_routing_update_simkl_on else R.string.settings_routing_update_simkl_off),
             isEnabled = isSimklConnected && trackingUiState.trackingWriteToSimkl,
-            isFocused = focusedIndex == 9,
+            isFocused = focusedIndex == 8,
             onToggle = { enabled -> if (isSimklConnected) onTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.SIMKL, enabled) },
-            modifier = Modifier.settingsFocusSlot(9)
+            modifier = Modifier.settingsFocusSlot(8)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -10981,9 +9852,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_wetrakr_update),
             subtitle = stringResource(if (trackingUiState.isWeTrakrConnected) R.string.settings_routing_update_wetrakr_on else R.string.settings_routing_update_wetrakr_off),
             isEnabled = trackingUiState.isWeTrakrConnected && trackingUiState.trackingWriteToWeTrakr,
-            isFocused = focusedIndex == 10,
+            isFocused = focusedIndex == 9,
             onToggle = { if (trackingUiState.isWeTrakrConnected) onTrackingWriteTarget(com.arflix.tv.data.repository.sync.SyncProvider.WETRAKR, it) },
-            modifier = Modifier.settingsFocusSlot(10)
+            modifier = Modifier.settingsFocusSlot(9)
         )
         Spacer(modifier = Modifier.height(16.dp))
         // Telegram
@@ -10997,9 +9868,9 @@ private fun AccountsSettings(
                 else -> stringResource(R.string.settings_telegram_desc)
             },
             actionLabel = if (trackingUiState.isTelegramConnected) stringResource(R.string.connected) else stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 11,
+            isFocused = focusedIndex == 10,
             onClick = onNavigateToTelegram,
-            modifier = Modifier.settingsFocusSlot(11)
+            modifier = Modifier.settingsFocusSlot(10)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11019,33 +9890,14 @@ private fun AccountsSettings(
             isConnected = isDiscordLoggedIn,
             isWorking = false,
             isEnabled = isDiscordSupported,
-            isFocused = focusedIndex == 12,
+            isFocused = focusedIndex == 11,
             onConnect = {
                 com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.login(context)
             },
             onDisconnect = {
                 com.arflix.tv.ui.screens.details.discord.DiscordRpcManager.logout()
             },
-            modifier = Modifier.settingsFocusSlot(12)
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        SettingsActionRow(
-            title = stringResource(R.string.force_cloud_sync),
-            description = if (isForceCloudSyncing) {
-                stringResource(R.string.settings_sync_local_cloud_now)
-            } else if (!lastCloudSyncStatus.isNullOrBlank()) {
-                lastCloudSyncStatus
-            } else if (isCloudAuthenticated) {
-                stringResource(R.string.settings_upload_restore_now)
-            } else {
-                stringResource(R.string.settings_signin_to_force_sync)
-            },
-            actionLabel = if (isForceCloudSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_badge_sync),
-            isFocused = focusedIndex == 13,
-            onClick = { if (!isForceCloudSyncing) onForceCloudSync() },
-            modifier = Modifier.settingsFocusSlot(13)
+            modifier = Modifier.settingsFocusSlot(11)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11058,9 +9910,9 @@ private fun AccountsSettings(
                 stringResource(R.string.settings_force_trakt_sync_desc)
             },
             actionLabel = if (trackingUiState.isSyncing) stringResource(R.string.settings_badge_syncing) else stringResource(R.string.settings_badge_sync),
-            isFocused = focusedIndex == 14,
+            isFocused = focusedIndex == 12,
             onClick = { if (!trackingUiState.isSyncing) onForceTraktSync() },
-            modifier = Modifier.settingsFocusSlot(14)
+            modifier = Modifier.settingsFocusSlot(12)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11082,11 +9934,11 @@ private fun AccountsSettings(
                 updateStatus is com.arflix.tv.updater.UpdateStatus.UpdateAvailable -> stringResource(R.string.settings_badge_update)
                 else -> stringResource(R.string.settings_badge_check)
             },
-            isFocused = focusedIndex == 15,
+            isFocused = focusedIndex == 13,
             onClick = {
                 if (updateStatus is com.arflix.tv.updater.UpdateStatus.ReadyToInstall) onInstallUpdate() else onCheckUpdates()
             },
-            modifier = Modifier.settingsFocusSlot(15)
+            modifier = Modifier.settingsFocusSlot(13)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11095,9 +9947,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_quiet_update_notifications),
             subtitle = stringResource(R.string.settings_quiet_update_notifications_desc),
             isEnabled = quietUpdateNotifications,
-            isFocused = focusedIndex == 16,
+            isFocused = focusedIndex == 14,
             onToggle = onQuietUpdateNotificationsToggle,
-            modifier = Modifier.settingsFocusSlot(16)
+            modifier = Modifier.settingsFocusSlot(14)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11106,9 +9958,9 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_diagnostics_sharing),
             subtitle = stringResource(R.string.settings_diagnostics_sharing_desc),
             isEnabled = diagnosticsSharingEnabled,
-            isFocused = focusedIndex == 17,
+            isFocused = focusedIndex == 15,
             onToggle = onDiagnosticsSharingToggle,
-            modifier = Modifier.settingsFocusSlot(17)
+            modifier = Modifier.settingsFocusSlot(15)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -11117,111 +9969,33 @@ private fun AccountsSettings(
             title = stringResource(R.string.settings_privacy_policy),
             description = stringResource(R.string.settings_privacy_policy_desc),
             actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 18,
+            isFocused = focusedIndex == 16,
             onClick = onOpenPrivacy,
-            modifier = Modifier.settingsFocusSlot(18)
+            modifier = Modifier.settingsFocusSlot(16)
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        SettingsActionRow(
-            title = stringResource(R.string.settings_account_data_deletion),
-            description = stringResource(R.string.settings_account_data_deletion_desc),
-            actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 19,
-            onClick = onOpenDataDeletion,
-            modifier = Modifier.settingsFocusSlot(19)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
         SettingsActionRow(
             title = stringResource(R.string.about_credits),
             description = stringResource(R.string.about_credits_description),
             actionLabel = stringResource(R.string.settings_badge_open),
-            isFocused = focusedIndex == 20,
+            isFocused = focusedIndex == 17,
             onClick = onOpenCredits,
-            modifier = Modifier.settingsFocusSlot(20)
+            modifier = Modifier.settingsFocusSlot(17)
         )
         Spacer(modifier = Modifier.height(16.dp))
         SettingsToggleRow(
             title = stringResource(R.string.settings_usage_statistics),
             subtitle = stringResource(R.string.settings_usage_statistics_desc),
             isEnabled = usageStatisticsEnabled,
-            isFocused = focusedIndex == 21,
+            isFocused = focusedIndex == 18,
             onToggle = onUsageStatisticsToggle,
-            modifier = Modifier.settingsFocusSlot(21)
+            modifier = Modifier.settingsFocusSlot(18)
         )
     }
 }
 
-
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun AccountActionRow(
-    title: String,
-    description: String,
-    actionLabel: String,
-    isEnabled: Boolean,
-    isFocused: Boolean
-) {
-    val focusRingColor = resolveAccentColor(fallback = Pink)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Color.White.copy(alpha = 0.05f),
-                RoundedCornerShape(12.dp)
-            )
-            .border(
-                width = if (isFocused) 2.dp else 0.dp,
-                color = if (isFocused) focusRingColor else Color.Transparent,
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = ArflixTypography.cardTitle.copy(fontSize = 16.sp),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (description.isNotEmpty()) {
-                Text(
-                    text = description,
-                    style = ArflixTypography.caption.copy(fontSize = 13.sp),
-                    color = TextSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Box(
-            modifier = Modifier
-                .background(
-                    if (isEnabled) Pink.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.05f),
-                    CircleShape
-                )
-                .border(
-                    1.dp,
-                    if (isEnabled) Pink.copy(alpha = 0.3f) else Color.White.copy(alpha = 0.15f),
-                    CircleShape
-                )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = actionLabel.uppercase(),
-                style = ArflixTypography.label.copy(fontSize = 11.sp, letterSpacing = 0.5.sp),
-                color = if (isEnabled) Pink else TextSecondary,
-                maxLines = 1
-            )
-        }
-    }
-}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -12020,275 +10794,6 @@ internal fun splitSettingsEpgInput(raw: String): List<String> {
         .map { it.trim() }
         .filter { it.isNotBlank() }
         .distinct()
-}
-
-/**
- * Input modal for text entry (custom addon URL, API keys, etc.)
- */
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun InputModalLegacy(
-    title: String,
-    fields: List<InputField>,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    // Track which element is focused: 0 to fields.size-1 = text fields, fields.size = paste button, fields.size+1 = cancel, fields.size+2 = confirm
-    var focusedIndex by remember { mutableIntStateOf(0) } // Start on first text field
-    val totalItems = fields.size + 3 // fields + paste + cancel + confirm
-
-    // Create focus requesters for each text field
-    val fieldFocusRequesters = remember { fields.map { FocusRequester() } }
-
-    // Clipboard manager for paste functionality
-    val clipboardManager = LocalClipboardManager.current
-
-    // Request focus on first field when modal opens
-    LaunchedEffect(Unit) {
-        if (fieldFocusRequesters.isNotEmpty()) {
-            fieldFocusRequesters[0].requestFocus()
-        }
-    }
-
-    // Request focus when focusedIndex changes to a text field
-    LaunchedEffect(focusedIndex) {
-        if (focusedIndex < fields.size && focusedIndex >= 0) {
-            fieldFocusRequesters[focusedIndex].requestFocus()
-        }
-    }
-
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-            usePlatformDefaultWidth = false
-        )
-    ) {
-        BackHandler {
-            onDismiss()
-        }
-        ModalScrim(onDismiss = onDismiss) {
-            Column(
-                modifier = Modifier
-                    .width(550.dp)
-                    .background(BackgroundElevated, RoundedCornerShape(16.dp))
-                    .padding(32.dp)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown) {
-                            when (event.key) {
-                                Key.Back, Key.Escape -> {
-                                    onDismiss()
-                                    true
-                                }
-                                Key.DirectionUp -> {
-                                    if (focusedIndex > 0) {
-                                        focusedIndex--
-                                    }
-                                    true
-                                }
-                                Key.DirectionDown -> {
-                                    if (focusedIndex < totalItems - 1) {
-                                        focusedIndex++
-                                    }
-                                    true
-                                }
-                                Key.DirectionLeft -> {
-                                    if (focusedIndex == fields.size + 2) {
-                                        focusedIndex = fields.size + 1
-                                    }
-                                    true
-                                }
-                                Key.DirectionRight -> {
-                                    if (focusedIndex == fields.size + 1) {
-                                        focusedIndex = fields.size + 2
-                                    }
-                                    true
-                                }
-                                Key.Enter, Key.DirectionCenter -> {
-                                    when {
-                                        focusedIndex == fields.size -> {
-                                            val clipboardText = clipboardManager.getText()?.text
-                                            // Paste into URL field (index 1) when available
-                                            val targetIndex = if (fields.size > 1) 1 else 0
-                                            if (clipboardText != null && fields.size > targetIndex) {
-                                                fields[targetIndex].onValueChange(clipboardText)
-                                            }
-                                            true
-                                        }
-                                        focusedIndex == fields.size + 1 -> {
-                                            onDismiss()
-                                            true
-                                        }
-                                        focusedIndex == fields.size + 2 -> {
-                                            onConfirm()
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                }
-                                else -> false
-                            }
-                        } else false
-                    },
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-            Text(
-                text = title,
-                style = ArflixTypography.sectionTitle,
-                color = TextPrimary,
-                modifier = Modifier.padding(bottom = 24.dp)
-            )
-
-            // Input fields
-            fields.forEachIndexed { index, field ->
-                val isFocused = focusedIndex == index
-
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = field.label,
-                        style = ArflixTypography.caption,
-                        color = if (isFocused) Pink else TextSecondary,
-                        modifier = Modifier.padding(bottom = 8.dp)
-                    )
-
-                    androidx.compose.material3.TextField(
-                        value = field.value,
-                        onValueChange = field.onValueChange,
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.settings_enter_field, field.label.lowercase()),
-                                color = TextSecondary.copy(alpha = 0.5f)
-                            )
-                        },
-                        textStyle = ArflixTypography.body.copy(color = TextPrimary),
-                        colors = androidx.compose.material3.TextFieldDefaults.colors(
-                            focusedTextColor = TextPrimary,
-                            unfocusedTextColor = TextPrimary,
-                            focusedContainerColor = Color.White.copy(alpha = 0.1f),
-                            unfocusedContainerColor = Color.White.copy(alpha = 0.05f),
-                            focusedIndicatorColor = Pink,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            cursorColor = Pink
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(fieldFocusRequesters[index])
-                            .border(
-                                width = if (isFocused) 2.dp else 1.dp,
-                                color = if (isFocused) resolveAccentColor(fallback = Pink) else Color.White.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                    )
-                }
-
-                if (index < fields.size - 1) {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Paste button
-            val isPasteFocused = focusedIndex == fields.size
-            val pasteFocusRingColor = resolveAccentColor(fallback = Pink)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = if (isPasteFocused) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.08f),
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .border(
-                        width = if (isPasteFocused) 2.dp else 0.dp,
-                        color = if (isPasteFocused) pasteFocusRingColor else Color.Transparent,
-                        shape = RoundedCornerShape(8.dp)
-                    )
-                    .padding(vertical = 12.dp, horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.ContentPaste,
-                    contentDescription = stringResource(R.string.settings_cd_paste),
-                    tint = if (isPasteFocused) Pink else TextSecondary,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.settings_paste_from_clipboard),
-                    style = ArflixTypography.button,
-                    color = if (isPasteFocused) Pink else TextSecondary
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Buttons row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Cancel button
-                val isCancelFocused = focusedIndex == fields.size + 1
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(
-                            color = if (isCancelFocused) Color.White.copy(alpha = 0.2f) else Color.White.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .border(
-                            width = if (isCancelFocused) 2.dp else 0.dp,
-                            color = if (isCancelFocused) Pink else Color.Transparent,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tr("Cancel"),
-                        style = ArflixTypography.button,
-                        color = if (isCancelFocused) TextPrimary else TextSecondary
-                    )
-                }
-
-                // Confirm button
-                val isConfirmFocused = focusedIndex == fields.size + 2
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .background(
-                            color = if (isConfirmFocused) SuccessGreen else Pink.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .border(
-                            width = if (isConfirmFocused) 2.dp else 0.dp,
-                            color = if (isConfirmFocused) SuccessGreen.copy(alpha = 0.5f) else Color.Transparent,
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .padding(vertical = 14.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = tr("Confirm"),
-                        style = ArflixTypography.button,
-                        color = Color.White
-                    )
-                }
-            }
-
-            // Hint text
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.settings_hint_enter_dpad),
-                style = ArflixTypography.caption,
-                color = TextSecondary.copy(alpha = 0.5f)
-            )
-            }
-        }
-    }
 }
 
 /**

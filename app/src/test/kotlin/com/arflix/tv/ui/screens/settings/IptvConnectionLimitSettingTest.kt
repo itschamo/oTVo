@@ -50,7 +50,7 @@ class IptvConnectionLimitSettingTest {
         RuntimeEnvironment.getApplication(),
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true), iptv, mockk(relaxed = true), mockk(relaxed = true),
-        auth, mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), cloud,
+        auth, mockk(relaxed = true), mockk(relaxed = true), cloud,
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
         mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),

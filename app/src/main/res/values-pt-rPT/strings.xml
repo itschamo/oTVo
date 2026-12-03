@@ -61,4 +61,18 @@
     <string name="add_later">Adicione filmes e séries para ver mais tarde</string>
     <string name="sources_available">fontes disponíveis</string>
     <string name="ends_at">Termina às</string>
+    <string name="live_auto_sort_enable">Ativar ordenação automática</string>
+    <string name="live_auto_sort_disable">Voltar à ordem do fornecedor</string>
+    <string name="live_section_dynamic_epg">EPG dinâmico</string>
+    <string name="live_section_auto_sort_title">Ordenação automática</string>
+    <string name="live_auto_general">Generalistas</string>
+    <string name="live_auto_cinema">Cinema</string>
+    <string name="live_auto_series">Séries e entretenimento</string>
+    <string name="live_auto_discovery">Descoberta</string>
+    <string name="live_auto_anime">Anime</string>
+    <string name="live_auto_news">Notícias</string>
+    <string name="live_auto_sports">Desporto</string>
+    <string name="live_auto_music">Música</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">Outros</string>
 </resources>

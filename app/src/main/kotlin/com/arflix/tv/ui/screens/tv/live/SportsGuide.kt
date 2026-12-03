@@ -151,7 +151,7 @@ internal enum class GuideSport(val title: String, val asset: String, val terms: 
     MOTOGP("MotoGP", "motor_sports", Regex("\\b(moto ?gp|moto2|moto3)\\b")),
     MOTORSPORT("Motorsport", "motor_sports", Regex("\\b(motorsport|motor sports|nascar|indycar|superbike|formula e|rally)\\b")),
     RUGBY("Rugby", "rugby", Regex("\\b(rugby|six nations|top 14|pro d2|champions cup|super rugby|nrl)\\b")),
-    GOLF("Golf", "golf", Regex("\\b(golf|pga|lpga|ryder cup|solheim cup)\\b")),
+    GOLF("Golf", "golf", Regex("\\b(golf|pga|lpga|ryder cup|solheim cup|dp world tour|korn ferry|masters tournament)\\b")),
     SNOOKER("Snooker", "billiards", Regex("\\b(snooker|billiards)\\b")),
     DARTS("Darts", "darts", Regex("\\b(darts|pdc)\\b")),
     AUSTRALIAN_FOOTBALL("Australian football", "afl", Regex("\\b(australian football|aussie rules|afl)\\b")),
@@ -162,8 +162,9 @@ internal enum class GuideSport(val title: String, val asset: String, val terms: 
     OTHER("Other sports", "other", Regex("$^"));
 
     companion object {
+        // Golf words are unambiguous; Rugby terms such as "champions cup" also name golf events.
         private val priority = listOf(AMERICAN_FOOTBALL, AUSTRALIAN_FOOTBALL, BASKETBALL, F1, MOTOGP, MOTORSPORT, TENNIS, MMA, BOXING,
-            CRICKET, BASEBALL, HOCKEY, RUGBY, GOLF, SNOOKER, DARTS, CYCLING, ATHLETICS, VOLLEYBALL, HANDBALL, FOOTBALL)
+            CRICKET, BASEBALL, HOCKEY, GOLF, RUGBY, SNOOKER, DARTS, CYCLING, ATHLETICS, VOLLEYBALL, HANDBALL, FOOTBALL)
         private val anySport by lazy { Regex(priority.joinToString("|") { it.terms.pattern }) }
         fun fromText(text: String): GuideSport? {
             val value = text.lowercase(Locale.ROOT)
@@ -196,11 +197,14 @@ internal val nonEvent = Regex("\\b(highlights?|hoogtepunten|samenvatting|resumen
 private val eventMatchup = Regex("\\s+(?:vs?\\.?|versus|at|[-–—])\\s+", RegexOption.IGNORE_CASE)
 private val liveEventCue = Regex("\\b(live|on air|match|game|race|grand prix|qualifying|tournament|coverage|championship|event)\\b", RegexOption.IGNORE_CASE)
 private val genericSportsChannel = Regex("\\b(sports?|espn|eurosport|dazn|bein sports?|sky sports?|bt sports?|tnt sports?|fox sports?|supersports?|sportsnet|star sports?|eleven sports?|willow)\\b", RegexOption.IGNORE_CASE)
-private val space = Regex("\\s+")
 
 /** Generic sports channels need an explicit live/event cue before their EPG is shown as an event. */
 internal fun sportsChannelSport(text: String): GuideSport? =
     GuideSport.fromText(text) ?: GuideSport.OTHER.takeIf { genericSportsChannel.containsMatchIn(text) }
+
+/** A channel's own name ("Golf Channel") beats its provider group ("Rugby / Golf", "Sports"). */
+internal fun sportsChannelSport(group: String, name: String, groupSport: GuideSport? = sportsChannelSport(group)): GuideSport? =
+    GuideSport.fromText(name) ?: groupSport ?: sportsChannelSport(name)
 
 internal fun allowsChannelOnlyFallback(programme: IptvProgram, fallback: GuideSport?): Boolean =
     fallback == GuideSport.OTHER || liveEventCue.containsMatchIn(programme.title)
@@ -292,9 +296,6 @@ internal fun retainSportsEventOrder(previous: List<SportsGuideEvent>, incoming: 
     return incoming.sortedBy { rank[it.id] ?: Int.MAX_VALUE }
 }
 
-internal fun sportsProgrammeKey(programme: IptvProgram): String =
-    "${programme.title.trim().lowercase(Locale.ROOT).replace(space, " ")}|${programme.startUtcMillis}|${programme.endUtcMillis}"
-
 internal fun buildSportsGuideEvents(
     channels: List<IptvChannel>,
     guide: Map<String, IptvNowNext>,
@@ -318,7 +319,7 @@ internal fun accumulateSportsGuideEvents(
         .atStartOfDay(zone).toInstant().toEpochMilli()
     for (channel in channels) {
         val slice = guide[channel.id] ?: continue
-        val fallback = sportsChannelSport("${channel.group} ${channel.name}")
+        val fallback = sportsChannelSport(channel.group, channel.name)
         val starts = indexedStarts[channel.id]
         val programmes = sportsUpcomingProgrammes(slice)
             .distinctBy { Triple(it.title, it.startUtcMillis, it.endUtcMillis) }

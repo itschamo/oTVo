@@ -48,7 +48,8 @@ internal object FreeEpgFallback {
     )
     private val GENERIC = Regex("\\b(?:tv|channel|chaine|television|tele)\\b")
     private val SPACES = Regex("\\s+")
-    private val XML_ID_SUFFIX = Regex("\\.[a-z]{2,3}$|@.*$")
+    /** Country / feed suffix of an XMLTV or tvg-id ("TF1.fr", "TF1@SD"); also used by the Live TV auto sort. */
+    val XML_ID_SUFFIX = Regex("\\.[a-z]{2,3}$|@.*$")
 
     private fun countryToken(name: String): String? =
         PREFIX.find(name.lowercase(Locale.ROOT))?.groupValues?.get(1)?.takeIf { it in COUNTRIES }

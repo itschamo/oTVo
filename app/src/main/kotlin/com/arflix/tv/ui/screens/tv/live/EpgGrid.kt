@@ -1183,35 +1183,6 @@ private fun ProgramsRow(
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun NowLine(
-    clockTickMillis: Long,
-    windowStartMillis: Long,
-    pxPerMin: Float,
-    hScrollOffsetPx: Int,
-) {
-    val density = LocalDensity.current
-    val nowMin = ((clockTickMillis - windowStartMillis) / 60_000L).toInt()
-    val xDp = with(density) { ((nowMin * pxPerMin).dp.toPx() - hScrollOffsetPx).toDp() }
-    if (xDp < 0.dp) return
-    Box(
-        modifier = Modifier
-            .offset(x = xDp)
-            .fillMaxHeight()
-            .width(2.dp)
-            .background(liveAccent()),
-    )
-    // Glow behind the 2dp line
-    Box(
-        modifier = Modifier
-            .offset(x = xDp - 3.dp)
-            .fillMaxHeight()
-            .width(8.dp)
-            .background(liveAccent().copy(alpha = 0.22f)),
-    )
-}
-
 private data class TimeSlot(val millis: Long, val label: String, val isNow: Boolean)
 
 private fun buildHalfHourSlots(startMillis: Long, count: Int): List<TimeSlot> {

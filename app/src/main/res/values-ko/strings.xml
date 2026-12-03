@@ -61,4 +61,18 @@
     <string name="add_later">나중에 볼 영화와 프로그램 추가</string>
     <string name="sources_available">개의 소스 사용 가능</string>
     <string name="ends_at">종료</string>
+    <string name="live_auto_sort_enable">자동 정렬 켜기</string>
+    <string name="live_auto_sort_disable">제공업체 순서로 돌아가기</string>
+    <string name="live_section_dynamic_epg">다이내믹 EPG</string>
+    <string name="live_section_auto_sort_title">자동 정렬</string>
+    <string name="live_auto_general">종합</string>
+    <string name="live_auto_cinema">영화</string>
+    <string name="live_auto_series">시리즈 및 예능</string>
+    <string name="live_auto_discovery">다큐멘터리</string>
+    <string name="live_auto_anime">애니메이션</string>
+    <string name="live_auto_news">뉴스</string>
+    <string name="live_auto_sports">스포츠</string>
+    <string name="live_auto_music">음악</string>
+    <string name="live_auto_uhd">Ultra HD / 4K+</string>
+    <string name="live_auto_other">기타</string>
 </resources>

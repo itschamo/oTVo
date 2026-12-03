@@ -134,6 +134,43 @@ internal fun BrowseCategoryPanel(
     }
 }
 
+/** The History row's actions (remove, select several...), painted like the categories panel; keys stay with the screen. */
+@Composable
+internal fun HistoryActionsMenu(
+    labels: List<String>,
+    focusedIndex: Int,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .width(340.dp)
+            .sideNavSurface()
+            .padding(horizontal = 8.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            stringResource(R.string.browse_history),
+            style = ArvioSkin.typography.sectionTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+            color = Color.White.copy(alpha = 0.6f),
+            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+        )
+        labels.forEachIndexed { index, label ->
+            val focused = index == focusedIndex
+            Text(
+                text = label,
+                style = ArvioSkin.typography.sectionTitle.copy(fontSize = 16.sp, fontWeight = if (focused) FontWeight.Bold else FontWeight.Medium),
+                color = if (focused) Color.Black else Color.White.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(if (focused) Color.White else Color.Transparent, RoundedCornerShape(50))
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            )
+        }
+    }
+}
+
 @Composable
 private fun BrowseBarIcon(icon: ImageVector, description: String, focused: Boolean, active: Boolean) {
     Box(

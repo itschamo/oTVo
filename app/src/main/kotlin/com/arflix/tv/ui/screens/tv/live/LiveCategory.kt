@@ -88,7 +88,6 @@ private data class ChannelTraits(
 
 private val ADULT_KEYWORDS = listOf("adult", "xxx", "18+", "erot", "nsfw")
 private val TAG_RE = Regex("""[|\-:/,]+""")
-private val TRIM_PUNCT = Regex("""^[\s\-|:•\u2022]+|[\s\-|:•\u2022]+$""")
 
 // Bucketing codes. Real ISO countries plus language prefixes commonly used in
 // IPTV playlists (EN, JA, KO, ZH, AR, SV, DA, EL, CS, HI, HE, FA) so groups
@@ -457,7 +456,6 @@ fun liveSectionLabel(raw: String): String = when (raw) {
     "PLAYLIST" -> stringResource(R.string.settings_section_categories)
     "ADULT" -> stringResource(R.string.live_section_adult)
     "HIDDEN" -> stringResource(R.string.live_section_hidden)
-    "AUTO" -> stringResource(R.string.live_section_auto_sort)
     else -> raw
 }
 
@@ -895,47 +893,6 @@ private fun orderPlaylistGroups(
     )
 }
 
-private fun rawCategoryMatcher(
-    categoryId: String,
-    favorites: Set<String>,
-    recents: Set<String>,
-): (IptvChannel) -> Boolean {
-    if (categoryId == "all") return { ch -> !ch.traits().isAdult }
-    if (categoryId == "fav") return { ch -> ch.id in favorites && !ch.traits().isAdult }
-    if (categoryId == "recent") return { ch -> ch.id in recents && !ch.traits().isAdult }
-    if (categoryId == "adult") return { ch -> ch.traits().isAdult }
-    if (categoryId.startsWith("grp:")) return { ch -> playlistGroupCategoryId(channelPlaylistId(ch.id), ch.group) == categoryId }
-    if (categoryId == "g-4k") return { ch -> ch.traits().let { !it.isAdult && it.quality == Quality.K4 } }
-    if (categoryId.length == 2 && categoryId.all { it.isUpperCase() }) {
-        return { ch -> ch.traits().let { !it.isAdult && it.country == categoryId } }
-    }
-    if ("-" in categoryId) {
-        val parts = categoryId.split("-", limit = 2)
-        val cc = parts.getOrNull(0).orEmpty()
-        val tag = parts.getOrNull(1).orEmpty()
-        return { ch: IptvChannel ->
-            val traits = ch.traits()
-            if (traits.country != cc || traits.isAdult) {
-                false
-            } else {
-                when (tag) {
-                    "general" -> traits.genre == Genre.General
-                    "4k" -> traits.quality == Quality.K4
-                    "fhd" -> traits.quality == Quality.FHD
-                    "sports" -> traits.genre == Genre.Sports
-                    "movies" -> traits.genre == Genre.Movies
-                    "news" -> traits.genre == Genre.News
-                    "kids" -> traits.genre == Genre.Kids
-                    "entertainment" -> traits.genre == Genre.Series
-                    "documentary" -> traits.genre == Genre.Docs
-                    else -> false
-                }
-            }
-        }
-    }
-    return { ch -> !ch.traits().isAdult }
-}
-
 fun buildFastStartupChannelState(
     channels: List<IptvChannel>,
     favorites: Set<String>,
@@ -1167,60 +1124,6 @@ fun buildPagedStartupChannelState(
     )
 }
 
-fun buildInitialCategoryChannels(
-    channels: List<IptvChannel>,
-    categoryId: String,
-    favorites: Set<String>,
-    recents: Set<String>,
-    hiddenGroups: Set<String> = emptySet(),
-    limit: Int,
-): List<EnrichedChannel> {
-    if (channels.isEmpty() || limit <= 0) return emptyList()
-    if (categoryId == "all") {
-        return buildList(limit.coerceAtMost(channels.size)) {
-            channels.forEachIndexed { index, channel ->
-                if (!isAdultGroup(channel.group, channel.name) && !isHiddenPlaylistGroup(channel, hiddenGroups)) {
-                    add(channel.enrichForFastStartup(index + 1))
-                    if (size >= limit) return@buildList
-                }
-            }
-        }
-    }
-    if (categoryId == "fav") {
-        return buildList(limit.coerceAtMost(favorites.size)) {
-            channels.forEachIndexed { index, channel ->
-                if (channel.id in favorites && !isAdultGroup(channel.group, channel.name) && !isHiddenPlaylistGroup(channel, hiddenGroups)) {
-                    add(channel.enrichForFastStartup(index + 1))
-                    if (size >= limit) return@buildList
-                }
-            }
-        }
-    }
-    if (categoryId == "recent") {
-        val indexById = channels.withIndex().associate { (index, channel) -> channel.id to (index to channel) }
-        return buildList(limit.coerceAtMost(recents.size)) {
-            recents.toList().asReversed().forEach { id ->
-                val (index, channel) = indexById[id] ?: return@forEach
-                if (!isAdultGroup(channel.group, channel.name) && !isHiddenPlaylistGroup(channel, hiddenGroups)) {
-                    add(channel.enrichForFastStartup(index + 1))
-                    if (size >= limit) return@buildList
-                }
-            }
-        }
-    }
-    val matcher = rawCategoryMatcher(categoryId, favorites, recents)
-    return buildList(limit.coerceAtMost(channels.size)) {
-        channels.forEachIndexed { index, channel ->
-            val isSelectedHiddenGroup = categoryId.startsWith("grp:") &&
-                playlistGroupCategoryId(channelPlaylistId(channel.id), channel.group) == categoryId
-            if (matcher(channel) && (isSelectedHiddenGroup || !isHiddenPlaylistGroup(channel, hiddenGroups))) {
-                add(channel.enrich(index + 1))
-                if (size >= limit) return@buildList
-            }
-        }
-    }
-}
-
 fun buildCategoryIndex(
     channels: List<EnrichedChannel>,
     hiddenGroups: Set<String> = emptySet(),
@@ -1309,43 +1212,6 @@ fun bestCategoryIdForChannel(
         .firstOrNull { global -> matchesCategoryId(channel, global.id) }
         ?.id
     return globalId ?: "all"
-}
-
-/** Returns a predicate matching channels for [categoryId]. Implements spec §5. */
-fun categoryMatcher(
-    categoryId: String,
-    favorites: Set<String>,
-    recents: Set<String>,
-): (EnrichedChannel) -> Boolean {
-    return when {
-        categoryId == "all"    -> { ch -> !ch.isAdult }
-        categoryId == "fav"    -> { ch -> ch.id in favorites && !ch.isAdult }
-        categoryId == "recent" -> { ch -> ch.id in recents && !ch.isAdult }
-        categoryId == "adult"  -> { ch -> ch.isAdult }
-        categoryId.startsWith("grp:") -> { ch -> playlistGroupCategoryId(channelPlaylistId(ch.source.id), ch.source.group) == categoryId }
-        categoryId == "g-4k"      -> { ch -> ch.quality == Quality.K4 && !ch.isAdult }
-        categoryId.length == 2 && categoryId.all { it.isUpperCase() } ->
-            { ch -> ch.country == categoryId && !ch.isAdult }
-        "-" in categoryId -> {
-            val (cc, tag) = categoryId.split("-", limit = 2)
-            val (genre, quality) = when (tag) {
-                "4k"  -> null to Quality.K4
-                "fhd" -> null to Quality.FHD
-                "sports" -> Genre.Sports to null
-                "movies" -> Genre.Movies to null
-                "news"   -> Genre.News to null
-                "kids"   -> Genre.Kids to null
-                "entertainment" -> Genre.Series to null
-                "documentary"   -> Genre.Docs to null
-                "general" -> Genre.General to null
-                else -> null to null
-            }
-            { ch -> ch.country == cc && !ch.isAdult &&
-                (genre == null || ch.genre == genre) &&
-                (quality == null || ch.quality == quality) }
-        }
-        else -> { _ -> false }
-    }
 }
 
 private fun matchesCategoryId(channel: EnrichedChannel, categoryId: String): Boolean =
