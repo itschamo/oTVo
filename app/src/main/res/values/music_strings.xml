@@ -2,8 +2,8 @@
 <resources>
     <string name="nav_music">Music</string>
     <string name="navigation_show_music">Show Music</string>
-    <string name="music_connect_title">Your own music in ARVIO</string>
-    <string name="music_connect_body">Play music from music addons you add, just like film addons, or from your own server (Navidrome and other Subsonic servers, or Jellyfin). ARVIO itself does not provide any music.</string>
+    <string name="music_connect_title">Your own music in oTVo</string>
+    <string name="music_connect_body">Play music from music addons you add, just like film addons, or from your own server (Navidrome and other Subsonic servers, or Jellyfin). oTVo itself does not provide any music.</string>
     <string name="music_server_subsonic">Navidrome / Subsonic</string>
     <string name="music_server_jellyfin">Jellyfin</string>
     <string name="music_server_url">Server address</string>
@@ -74,7 +74,7 @@
     <string name="music_shelf_favorites">Your favourites</string>
     <string name="music_import_spotify">Import from Spotify</string>
     <string name="music_import_choose">Choose files</string>
-    <string name="music_import_explain">ARVIO can rebuild your Spotify playlists and liked songs from your own music sources. Spotify itself is not played.\n\n1. Export your library: at exportify.app (CSV per playlist, including Liked Songs), or with Spotify\'s own \"Download your data\" (the zip, or YourLibrary.json and Playlist files).\n2. Choose those files here.\n\nSongs your sources don\'t have are left out.</string>
+    <string name="music_import_explain">oTVo can rebuild your Spotify playlists and liked songs from your own music sources. Spotify itself is not played.\n\n1. Export your library: at exportify.app (CSV per playlist, including Liked Songs), or with Spotify\'s own \"Download your data\" (the zip, or YourLibrary.json and Playlist files).\n2. Choose those files here.\n\nSongs your sources don\'t have are left out.</string>
     <string name="music_import_reading">Reading your Spotify files…</string>
     <string name="music_import_progress">Looking up songs: %1$d of %2$d</string>
     <string name="music_import_nothing">No Spotify playlists or liked songs found in those files.</string>

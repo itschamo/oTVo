@@ -26,7 +26,7 @@ internal object PlaybackCompatibility {
         val outputs = context.getSystemService(AudioManager::class.java)
             ?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
         return buildString {
-            appendLine("ARVIO playback compatibility")
+            appendLine("oTVo playback compatibility")
             appendLine("Android API: ${Build.VERSION.SDK_INT}")
             appendLine("Reported decoders (not a playback test):")
             listOf("video/avc", "video/hevc", "video/av01", "video/dolby-vision", "audio/ac3", "audio/eac3", "audio/true-hd")

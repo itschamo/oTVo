@@ -347,7 +347,7 @@
     <string name="settings_home_server">Home Server</string>
     <string name="library_homeserver_tab">Home Server</string>
     <string name="settings_trakt_rate_limited">Trakt begrenzt gerade die Aktivierungsanfragen. Bitte warte ein paar Minuten und versuche es dann erneut.</string>
-    <string name="settings_app_version_label">ARVIO V%1$s</string>
+    <string name="settings_app_version_label">oTVo V%1$s</string>
     <string name="settings_label_url">URL</string>
     <string name="settings_home_server_https_note">Verwende nach Möglichkeit HTTPS. HTTP-Server-URLs sind für lokale Netzwerke erlaubt, aber nicht verschlüsselt.</string>
     <string name="homeserver_silo_help">Silo: Nutze die Jellyfin-kompatible Serveradresse, die du vom Betreiber bekommen hast. Gib bei Bedarf benutzername#Profilname (oder email#Profilname) ein. Für ein geschütztes Profil gib passwort#PIN ein. Ein Admin-Konto ist nicht nötig.</string>
@@ -395,22 +395,22 @@
     <string name="settings_label_title">Titel</string>
     <string name="settings_add_quality_filter">Qualitätsfilter hinzufügen</string>
     <string name="settings_edit_quality_filter">Qualitätsfilter bearbeiten</string>
-    <string name="settings_plex_auth_touch_instruction">Öffne die Authentifizierungsseite, melde dich an und kehre dann zu ARVIO zurück. Dieser Bildschirm wird automatisch abgeschlossen.</string>
+    <string name="settings_plex_auth_touch_instruction">Öffne die Authentifizierungsseite, melde dich an und kehre dann zu oTVo zurück. Dieser Bildschirm wird automatisch abgeschlossen.</string>
     <string name="settings_plex_auth_tv_instruction">Scanne den QR-Code oder öffne die Authentifizierungsseite und bestätige diesen Code</string>
-    <string name="settings_jellyfin_auth_instruction">Öffne deine Jellyfin-App oder Web-Oberfläche, gehe zu Quick Connect, gib diesen Code ein und kehre dann zu ARVIO zurück.</string>
+    <string name="settings_jellyfin_auth_instruction">Öffne deine Jellyfin-App oder Web-Oberfläche, gehe zu Quick Connect, gib diesen Code ein und kehre dann zu oTVo zurück.</string>
     <string name="settings_quality_filters_subtitle">Geräte-lokale Filter. Übereinstimmende Streams werden ausgeschlossen.</string>
     <string name="settings_no_filters_yet">Noch keine Filter eingerichtet.</string>
     <string name="settings_unnamed_device">Unbenanntes Gerät</string>
     <string name="settings_add_filter">Filter hinzufügen</string>
     <string name="settings_label_device_preset_name">Gerät-/Voreinstellungsname</string>
     <string name="settings_label_regex_pattern">Regex-Muster</string>
-    <string name="settings_cloud_signin_title">ARVIO-Cloud-Anmeldung</string>
+    <string name="settings_cloud_signin_title">oTVo-Cloud-Anmeldung</string>
     <string name="settings_label_email">E-Mail-Adresse</string>
     <string name="settings_label_password">Passwort</string>
     <string name="settings_btn_create">Erstellen</string>
     <string name="settings_cloud_signin_hint_touch">Gib deine E-Mail-Adresse und dein Passwort ein, um dich anzumelden.</string>
     <string name="settings_cloud_signin_hint_tv">Tipp: TV-Tastatur verwenden. D-Pad zum Navigieren.</string>
-    <string name="settings_cloud_pairing_title">ARVIO-Cloud-Kopplung</string>
+    <string name="settings_cloud_pairing_title">oTVo-Cloud-Kopplung</string>
     <string name="settings_pair_signin_link_device">Melde dich mit deiner E-Mail-Adresse und deinem Passwort an, um dieses Gerät zu verknüpfen.</string>
     <string name="settings_pair_scan_qr_link_tv">Scanne diesen QR-Code, um dich anzumelden und diesen TV zu verknüpfen.</string>
     <string name="settings_pair_code">Code: %1$s</string>
@@ -442,7 +442,7 @@
     <string name="settings_section_audio">AUDIO</string>
     <string name="settings_section_appearance">ERSCHEINUNGSBILD</string>
     <string name="settings_allow_unknown_sources">Unbekannte Quellen zulassen</string>
-    <string name="settings_allow_unknown_sources_desc">Erlaube Installationen aus unbekannten Quellen für ARVIO, damit die heruntergeladene Update-APK installiert werden kann.</string>
+    <string name="settings_allow_unknown_sources_desc">Erlaube Installationen aus unbekannten Quellen für oTVo, damit die heruntergeladene Update-APK installiert werden kann.</string>
     <string name="settings_open_settings">Einstellungen öffnen</string>
     <string name="settings_overview">Übersicht</string>
     <string name="settings_focused_setting">Fokussierte Einstellung</string>
@@ -462,7 +462,7 @@
     <string name="settings_desc_catalogs">Start-Zeilen und Listenkataloge entdecken, umbenennen, anordnen und entfernen.</string>
     <string name="settings_desc_stremio">Drittanbieter-Addons für Katalog- und Quellentdeckung verwalten.</string>
     <string name="settings_desc_accounts">Cloud-Sync, Trakt-Verbindung, App-Updates und Konto-Verwaltung.</string>
-    <string name="settings_desc_default">ARVIO für dieses Profil einrichten.</string>
+    <string name="settings_desc_default">oTVo für dieses Profil einrichten.</string>
     <string name="settings_pill_app">App %1$s</string>
     <string name="settings_pill_audio">Audio %1$s</string>
     <string name="settings_pill_default">Standard %1$s</string>
@@ -559,7 +559,7 @@
     <string name="settings_play_build">Build abspielen</string>
     <string name="settings_help_choose_title">Einstellung wählen</string>
     <string name="settings_help_choose_desc">In das mittlere Panel wechseln, um den ausgewählten Bereich zu bearbeiten.</string>
-    <string name="settings_help_app_language_desc">Ändert die von ARVIO verwendete Oberflächen- und Metadatensprache.</string>
+    <string name="settings_help_app_language_desc">Ändert die von oTVo verwendete Oberflächen- und Metadatensprache.</string>
     <string name="settings_help_default_audio_desc">Bevorzugte Audiosprache, wenn mehrere Spuren existieren.</string>
     <string name="settings_help_default_subtitle_desc">Bevorzugte Untertitelsprache beim Start der Wiedergabe.</string>
     <string name="settings_help_secondary_subtitle">Zweitunterertitel</string>
@@ -702,19 +702,19 @@
     <string name="settings_update_ready_install">Neuestes Update heruntergeladen und bereit zur Installation</string>
     <string name="settings_update_checking">GitHub Releases auf eine neuere APK wird geprüft</string>
     <string name="settings_update_available_format">Update verfügbar: %1$s</string>
-    <string name="settings_update_latest">Du hast bereits die neueste ARVIO-Version</string>
-    <string name="settings_update_check_releases">GitHub Releases auf die neueste ARVIO-APK prüfen</string>
+    <string name="settings_update_latest">Du hast bereits die neueste oTVo-Version</string>
+    <string name="settings_update_check_releases">GitHub Releases auf die neueste oTVo-APK prüfen</string>
     <string name="settings_badge_play">ABSPIELEN</string>
     <string name="settings_badge_install">INSTALLIEREN</string>
     <string name="settings_badge_checking">PRÜFEN</string>
     <string name="settings_badge_update">AKTUALISIEREN</string>
     <string name="settings_badge_check">PRÜFEN</string>
     <string name="settings_diagnostics_sharing">Diagnose und Nutzung teilen</string>
-    <string name="settings_diagnostics_sharing_desc">Anonyme Absturzdiagnosen und App-Start-Ereignisse senden, um ARVIO zu verbessern</string>
+    <string name="settings_diagnostics_sharing_desc">Anonyme Absturzdiagnosen und App-Start-Ereignisse senden, um oTVo zu verbessern</string>
     <string name="settings_usage_statistics">Nutzungsstatistiken teilen</string>
     <string name="settings_usage_statistics_desc">Optionales Firebase Analytics für Bildschirmnutzung und Wiedergabe-Zuverlässigkeit. Keine Titel, Suchen oder Anbieter-URLs. Standardmäßig aus; Werbefunktionen bleiben deaktiviert.</string>
     <string name="settings_privacy_policy">Datenschutzerklärung</string>
-    <string name="settings_privacy_policy_desc">Lies, wie ARVIO Daten verarbeitet, Aufbewahrungsrichtlinien, Datenanbieter und deine Datenschutzrechte</string>
+    <string name="settings_privacy_policy_desc">Lies, wie oTVo Daten verarbeitet, Aufbewahrungsrichtlinien, Datenanbieter und deine Datenschutzrechte</string>
     <string name="settings_privacy_data_deletion">Datenschutz und Datenlöschung</string>
     <string name="settings_privacy_data_deletion_desc">Datenschutzerklärung und Cloud-Konto-Löschseite öffnen</string>
     <string name="settings_privacy_data_title">Datenschutz &amp; Daten</string>
@@ -790,7 +790,7 @@
     <string name="iptv_not_configured">TV ist nicht konfiguriert</string>
     <string name="select_category">Kategorie wählen</string>
     <string name="channel_categories">Kanal-Kategorien</string>
-    <string name="settings_iptv_epg_note">EPG unterstützt mehrere Quellen für diese Playlist. Eine URL pro Zeile hinzufügen; ARVIO gleicht sie in der Reihenfolge ab.</string>
+    <string name="settings_iptv_epg_note">EPG unterstützt mehrere Quellen für diese Playlist. Eine URL pro Zeile hinzufügen; oTVo gleicht sie in der Reihenfolge ab.</string>
     <string name="settings_section_categories">KATEGORIEN</string>
     <string name="settings_iptv_channel_order">Kanalreihenfolge</string>
     <string name="settings_iptv_channel_order_description">Wähle, wie Kanäle innerhalb jeder Gruppe angeordnet werden</string>
@@ -832,7 +832,7 @@
     <string name="settings_stream_switch_to_parallel">Zu Parallel wechseln</string>
     <string name="settings_stream_switch_to_sequential">Zu Nacheinander wechseln</string>
     <string name="settings_builtin_collections_title">Eingebaute Sammlungen</string>
-    <string name="settings_builtin_collections_desc">Die eingebauten ARVIO-Leisten für Dienste, Genres und Filmreihen anzeigen. Ausschalten, um nur eigene importierte Sammlungen zu nutzen</string>
+    <string name="settings_builtin_collections_desc">Die eingebauten oTVo-Leisten für Dienste, Genres und Filmreihen anzeigen. Ausschalten, um nur eigene importierte Sammlungen zu nutzen</string>
     <string name="settings_collections_installed">Installierte Sammlungen: %1$s (%2$d Leisten)</string>
     <string name="catalog_collections_invalid">Das ist keine gültige Sammlungsdatei (erwartet wird ein Sammlungsexport als JSON)</string>
     <string name="catalog_tmdb_title">TMDB-Katalog</string>
@@ -1150,7 +1150,7 @@
     <string name="volume_boost">Lautstärkeverstärkung</string>
     <string name="dns_provider">DNS-Anbieter</string>
     <string name="custom_user_agent">Eigener User-Agent</string>
-    <string name="custom_user_agent_desc">Leer lassen, um ARVIO-Standards zu verwenden. Eigene Werte gelten nur, wenn eine Quelle keinen eigenen User-Agent mitliefert.</string>
+    <string name="custom_user_agent_desc">Leer lassen, um oTVo-Standards zu verwenden. Eigene Werte gelten nur, wenn eine Quelle keinen eigenen User-Agent mitliefert.</string>
     <string name="add_playlist">Playlist hinzufügen</string>
     <string name="refresh_iptv">TV-Daten aktualisieren</string>
     <string name="delete_iptv">TV-Playlists löschen</string>
@@ -1170,7 +1170,7 @@
     <string name="app_version">App-Version</string>
     <string name="about_credits">Über &amp; Danksagungen</string>
     <string name="about_credits_description">Quellenangaben zu Metadaten und Urheberrechtshinweise</string>
-    <string name="authorized_sources_notice">ARVIO ist ein Medien-Hub für Quellen, die du selbst einrichtest. Ein Katalogeintrag gewährt kein Recht zur Wiedergabe. Verbinde nur Dienste und Medien, zu deren Nutzung du berechtigt bist.</string>
+    <string name="authorized_sources_notice">oTVo ist ein Medien-Hub für Quellen, die du selbst einrichtest. Ein Katalogeintrag gewährt kein Recht zur Wiedergabe. Verbinde nur Dienste und Medien, zu deren Nutzung du berechtigt bist.</string>
     <string name="credits_and_copyright">Danksagungen &amp; Urheberrechtsmeldungen</string>
     <string name="app_language_desc">App-Texte, Titel, Beschreibungen und Metadaten</string>
     <string name="audio_desc">Bevorzugte Audiospur</string>
@@ -1231,7 +1231,7 @@
     <string name="set_profile_pin">Profil-PIN festlegen</string>
     <string name="done">Fertig</string>
     <string name="save">Speichern</string>
-    <string name="connect_to_cloud">Mit ARVIO Cloud verbinden</string>
+    <string name="connect_to_cloud">Mit oTVo Cloud verbinden</string>
     <string name="view_collection">Collection ansehen</string>
     <string name="ai_subtitles_section">KI-Untertitel</string>
     <string name="ai_subtitle_translation_title">KI-Untertitelübersetzung</string>
@@ -1347,7 +1347,7 @@
     <string name="telegram_preparing_qr">QR-Code wird vorbereitet…</string>
     <string name="telegram_connect_title">Telegram verbinden</string>
     <string name="telegram_connect_desc">Durchsuche deine Kanäle und Gruppen nach Videodateien, sobald du einen Film oder eine Serie öffnest.</string>
-    <string name="telegram_disclaimer">Arvio ist nicht für die Inhalte verantwortlich, die über diese Funktion gestreamt werden. Verbinde nur dein eigenes Konto und nutze es fair — respektiere Urheberrecht und geltende Gesetze.</string>
+    <string name="telegram_disclaimer">oTVo ist nicht für die Inhalte verantwortlich, die über diese Funktion gestreamt werden. Verbinde nur dein eigenes Konto und nutze es fair — respektiere Urheberrecht und geltende Gesetze.</string>
     <string name="telegram_not_configured">Die Telegram-Anbindung ist in dieser Version nicht eingerichtet.</string>
     <string name="telegram_scan_title">Mit Telegram scannen</string>
     <string name="telegram_scan_instructions">Telegram auf dem Telefon öffnen → Einstellungen → Geräte → Desktop-Gerät verknüpfen</string>
@@ -1395,7 +1395,7 @@
     <string name="plugin_all_cleared">Alle Plugins und Erweiterungen wurden entfernt</string>
 
     <!-- Crash report screen (de) -->
-    <string name="crash_title">⚠️ In ARVIO ist ein Fehler aufgetreten</string>
+    <string name="crash_title">⚠️ In oTVo ist ein Fehler aufgetreten</string>
     <string name="crash_desc_tv">Scanne den QR-Code unten mit der Handy-Kamera, um den Absturzbericht automatisch zu kopieren und unseren Discord-Fehlerkanal zu öffnen.</string>
     <string name="crash_desc_mobile">Entschuldige die Unterbrechung. Du kannst diesen Absturz direkt in unserem Discord-Kanal melden und uns so bei der Fehlersuche helfen.</string>
     <string name="crash_qr_hint">Scannen, um arvio.tv zu öffnen — ein Tipp kopiert den Bericht und öffnet Discord.</string>
@@ -1404,7 +1404,7 @@
     <string name="crash_error_unexpected">Unerwarteter Fehler</string>
     <string name="crash_copied_toast">Absturzdetails kopiert. Discord wird geöffnet …</string>
     <string name="crash_report_discord">Auf Discord melden</string>
-    <string name="crash_restart_app">ARVIO neu starten</string>
+    <string name="crash_restart_app">oTVo neu starten</string>
 
     <string name="profile_edit_title">Profil bearbeiten</string>
     <string name="profile_name_hint">Profilname</string>
@@ -1555,7 +1555,7 @@
     <string name="update_msg_current_to_latest">Aktuelle Version %1$s -&gt; neueste %2$s</string>
     <string name="update_msg_current_uptodate">Aktuelle Version %1$s ist aktuell</string>
     <string name="update_msg_preparing">Vorbereitung…</string>
-    <string name="update_msg_ready">Die neueste ARVIO-Aktualisierung wurde heruntergeladen und ist zur Installation bereit.</string>
+    <string name="update_msg_ready">Die neueste oTVo-Aktualisierung wurde heruntergeladen und ist zur Installation bereit.</string>
     <string name="update_msg_installer_hint">Der Android-Paketinstaller sollte erscheinen. Falls nicht, kannst du „Installieren\" erneut drücken.</string>
     <string name="stream_tab_all_sources">Alle Quellen</string>
     <string name="stream_recently_played">Zuletzt abgespielt</string>
@@ -1649,7 +1649,7 @@
     <string name="settings_addon_replace_existing">Installiertes ersetzen</string>
     <string name="settings_addon_keep_both">Beide behalten</string>
     <string name="settings_addon_configure_qr_title">%1$s einstellen</string>
-    <string name="settings_addon_configure_qr_hint">Mit dem Handy scannen, dort einstellen und in ARVIO auf dem Handy installieren. Danach hier „Addons aktualisieren“ wählen.</string>
+    <string name="settings_addon_configure_qr_hint">Mit dem Handy scannen, dort einstellen und in oTVo auf dem Handy installieren. Danach hier „Addons aktualisieren“ wählen.</string>
     <string name="settings_community_addons">Community-Addons</string>
     <string name="settings_community_addons_desc">Addons der Stremio-Community durchsuchen und installieren</string>
     <string name="settings_community_addons_count">%1$d Addons aus der Stremio-Community</string>
@@ -1662,7 +1662,7 @@
     <string name="settings_community_addon_uninstall">Deinstallieren</string>
     <string name="settings_community_addon_removed">%1$s entfernt</string>
     <string name="settings_community_addon_setup_hint">Dieses Addon muss erst eingerichtet werden. Öffne „Einrichten“, wähle deine Einstellungen und tippe dann auf seiner Seite auf „Install“.</string>
-    <string name="settings_community_addon_disclaimer">Community-Addons stammen von Dritten, nicht von ARVIO. Füge nur Addons hinzu, denen du vertraust.</string>
+    <string name="settings_community_addon_disclaimer">Community-Addons stammen von Dritten, nicht von oTVo. Füge nur Addons hinzu, denen du vertraust.</string>
     <string name="settings_community_addon_type_movie">Filme</string>
     <string name="settings_community_addon_type_series">Serien</string>
     <string name="settings_community_addon_type_anime">Anime</string>

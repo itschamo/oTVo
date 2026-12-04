@@ -8,11 +8,11 @@
     <string name="live_sports_external_source">נפתח בדפדפן</string>
     <string name="library_sort_release_newest">תאריך יציאה: מהחדש לישן</string>
     <string name="library_sort_release_oldest">תאריך יציאה: מהישן לחדש</string>
-    <string name="app_name">ArvioTV v2</string>
+    <string name="app_name">oTVo</string>
     <string name="about_credits">אודות והוקרות</string>
     <string name="about_credits_description">ייחוס מטא-דאטה ומידע על זכויות יוצרים</string>
     <string name="tmdb_attribution" translatable="false">This product uses the TMDB API but is not endorsed or certified by TMDB.</string>
-    <string name="authorized_sources_notice">ARVIO הוא מרכז מדיה למקורות שהוגדרו על ידך. רשומה בקטלוג אינה מעניקה זכויות צפייה. יש לחבר רק שירותים ומדיה שמורשים לך.</string>
+    <string name="authorized_sources_notice">oTVo הוא מרכז מדיה למקורות שהוגדרו על ידך. רשומה בקטלוג אינה מעניקה זכויות צפייה. יש לחבר רק שירותים ומדיה שמורשים לך.</string>
     <string name="credits_and_copyright">דוחות הוקרה וזכויות יוצרים</string>
     <string name="thesportsdb_attribution">נתוני הספורט והתמונות מסופקים על ידי TheSportsDB.</string>
     <string name="trailers_on_youtube">טריילרים ב-YouTube</string>
@@ -160,7 +160,7 @@
     <string name="volume_boost">הגברת עוצמת קול</string>
     <string name="dns_provider">ספק DNS</string>
     <string name="custom_user_agent">User-Agent מותאם אישית</string>
-    <string name="custom_user_agent_desc">יש להשאיר ריק כדי להשתמש בברירות המחדל של ARVIO. ערכים מותאמים חלים כשמקור אינו מספק User-Agent משלו.</string>
+    <string name="custom_user_agent_desc">יש להשאיר ריק כדי להשתמש בברירות המחדל של oTVo. ערכים מותאמים חלים כשמקור אינו מספק User-Agent משלו.</string>
     <string name="add_playlist">הוספת רשימת השמעה</string>
     <string name="refresh_iptv">רענון נתוני טלוויזיה</string>
     <string name="delete_iptv">מחיקת רשימות טלוויזיה</string>
@@ -262,7 +262,7 @@
     <string name="set_profile_pin">הגדרת PIN לפרופיל</string>
     <string name="done">סיום</string>
     <string name="save">שמירה</string>
-    <string name="connect_to_cloud">התחברות ל-ARVIO Cloud</string>
+    <string name="connect_to_cloud">התחברות ל-oTVo Cloud</string>
     <string name="view_collection">הצגת אוסף</string>
 
     <!-- In-player subtitle settings panel -->
@@ -385,7 +385,7 @@
     <string name="settings_home_server">שרת ביתי</string>
     <string name="library_homeserver_tab">שרת ביתי</string>
     <string name="settings_trakt_rate_limited">Trakt מגביל זמנית בקשות הפעלה. יש להמתין כמה דקות ולנסות שוב.</string>
-    <string name="settings_app_version_label">ARVIO V%1$s</string>
+    <string name="settings_app_version_label">oTVo V%1$s</string>
     <string name="settings_label_url">URL כתובת</string>
     <string name="settings_home_server_https_note">מומלץ להשתמש ב-HTTPS. כתובות שרת HTTP מותרות ברשתות מקומיות אך אינן מוצפנות.</string>
     <string name="homeserver_silo_help">Silo: יש להשתמש בכתובת השרת התואמת ל-Jellyfin שסיפק הבעלים. במידת הצורך, יש להזין שם משתמש#שם פרופיל (או אימייל#שם פרופיל). לפרופיל מוגן, יש להזין סיסמה#PIN. אין צורך בחשבון מנהל.</string>
@@ -422,7 +422,7 @@
     <string name="settings_simkl_instruction_touch">יש להקיש על הכפתור. הוא מעתיק את הקוד ופותח את %1$s. יש להדביק שם את הקוד (לחיצה ארוכה על השדה) ולהתחבר. חלון זה מסתיים מעצמו.</string>
     <string name="settings_activation_visit_instruction">יש לבקר ב-%1$s בטלפון או במחשב ולהזין את הקוד הזה:</string>
     <string name="settings_input_hint_enter">הזנת %1$s...</string>
-    <string name="settings_iptv_epg_note">EPG תומך במספר מקורות לרשימת השמעה זו. יש להוסיף כתובת אחת בכל שורה; ARVIO תתאים אותן לפי הסדר.</string>
+    <string name="settings_iptv_epg_note">EPG תומך במספר מקורות לרשימת השמעה זו. יש להוסיף כתובת אחת בכל שורה; oTVo תתאים אותן לפי הסדר.</string>
     <string name="settings_label_playlist_name">שם רשימת ההשמעה</string>
     <string name="settings_label_m3u_or_xtream">כתובת M3U או מארח Xtream</string>
     <string name="settings_ph_provider_host">https://provider.host:port</string>
@@ -443,22 +443,22 @@
     <string name="settings_label_title">כותרת</string>
     <string name="settings_add_quality_filter">הוספת מסנן איכות</string>
     <string name="settings_edit_quality_filter">עריכת מסנן איכות</string>
-    <string name="settings_plex_auth_touch_instruction">יש לפתוח את דף האימות, להתחבר ואז לחזור אל ARVIO. מסך זה יסתיים אוטומטית.</string>
+    <string name="settings_plex_auth_touch_instruction">יש לפתוח את דף האימות, להתחבר ואז לחזור אל oTVo. מסך זה יסתיים אוטומטית.</string>
     <string name="settings_plex_auth_tv_instruction">יש לסרוק את קוד ה-QR או לפתוח את דף האימות ולאשר את הקוד הזה</string>
-    <string name="settings_jellyfin_auth_instruction">יש לפתוח את אפליקציית Jellyfin או את הממשק בדפדפן, לעבור אל Quick Connect, להזין את הקוד הזה ולחזור אל ARVIO.</string>
+    <string name="settings_jellyfin_auth_instruction">יש לפתוח את אפליקציית Jellyfin או את הממשק בדפדפן, לעבור אל Quick Connect, להזין את הקוד הזה ולחזור אל oTVo.</string>
     <string name="settings_quality_filters_subtitle">מסננים מקומיים למכשיר. זרמים תואמים מוחרגים.</string>
     <string name="settings_no_filters_yet">עדיין לא הוגדרו מסננים.</string>
     <string name="settings_unnamed_device">מכשיר ללא שם</string>
     <string name="settings_add_filter">הוספת מסנן</string>
     <string name="settings_label_device_preset_name">שם מכשיר / הגדרה מוכנה</string>
     <string name="settings_label_regex_pattern">תבנית Regex</string>
-    <string name="settings_cloud_signin_title">התחברות ל-ARVIO Cloud</string>
+    <string name="settings_cloud_signin_title">התחברות ל-oTVo Cloud</string>
     <string name="settings_label_email">אימייל</string>
     <string name="settings_label_password">סיסמה</string>
     <string name="settings_btn_create">יצירה</string>
     <string name="settings_cloud_signin_hint_touch">יש להזין אימייל וסיסמה כדי להתחבר.</string>
     <string name="settings_cloud_signin_hint_tv">טיפ: אפשר להשתמש במקלדת הטלוויזיה. לניווט יש להשתמש ב-D-pad.</string>
-    <string name="settings_cloud_pairing_title">צימוד ל-ARVIO Cloud</string>
+    <string name="settings_cloud_pairing_title">צימוד ל-oTVo Cloud</string>
     <string name="settings_pair_signin_link_device">יש להתחבר עם אימייל וסיסמה כדי לקשר מכשיר זה.</string>
     <string name="settings_pair_scan_qr_link_tv">יש לסרוק את קוד ה-QR כדי להתחבר ולקשר את הטלוויזיה הזו.</string>
     <string name="settings_pair_code">קוד: %1$s</string>
@@ -494,7 +494,7 @@
     <string name="settings_section_audio">שמע</string>
     <string name="settings_section_appearance">מראה</string>
     <string name="settings_allow_unknown_sources">אפשור מקורות לא ידועים</string>
-    <string name="settings_allow_unknown_sources_desc">אפשור התקנות ממקורות לא ידועים עבור ARVIO, כדי שניתן יהיה להתקין את קובץ ה-APK של העדכון שהורד.</string>
+    <string name="settings_allow_unknown_sources_desc">אפשור התקנות ממקורות לא ידועים עבור oTVo, כדי שניתן יהיה להתקין את קובץ ה-APK של העדכון שהורד.</string>
     <string name="settings_open_settings">פתיחת הגדרות</string>
     <string name="settings_overview">סקירה</string>
     <string name="settings_focused_setting">הגדרה ממוקדת</string>
@@ -514,7 +514,7 @@
     <string name="settings_desc_catalogs">גילוי, שינוי שם, סידור והסרה של שורות מסך הבית וקטלוגי רשימות.</string>
     <string name="settings_desc_stremio">ניהול תוספי צד שלישי לגילוי קטלוגים ומקורות.</string>
     <string name="settings_desc_accounts">סנכרון ענן, חיבור Trakt, עדכוני אפליקציה ובקרות חשבון.</string>
-    <string name="settings_desc_default">הגדרת ARVIO עבור פרופיל זה.</string>
+    <string name="settings_desc_default">הגדרת oTVo עבור פרופיל זה.</string>
     <string name="settings_pill_app">אפליקציה %1$s</string>
     <string name="settings_pill_audio">שמע %1$s</string>
     <string name="settings_pill_default">ברירת מחדל %1$s</string>
@@ -560,7 +560,7 @@
     <string name="mdblist_code_denied">ההרשאה של MDBList נדחתה.</string>
     <string name="mdblist_connect_with_key">הזנה ידנית של מפתח API</string>
     <string name="mdblist_reconnect_required">MDBList אינו מקבל עוד את החיבור הזה. יש לחבר את MDBList מחדש כדי להמשיך בסנכרון.</string>
-    <string name="mdblist_session_unavailable">לא ניתן היה להגיע ל-MDBList, ולכן הסנכרון מושהה. ARVIO ממשיכה לנסות; אם המצב נמשך, יש לחבר מחדש את MDBList.</string>
+    <string name="mdblist_session_unavailable">לא ניתן היה להגיע ל-MDBList, ולכן הסנכרון מושהה. oTVo ממשיכה לנסות; אם המצב נמשך, יש לחבר מחדש את MDBList.</string>
     <string name="mdblist_library_unavailable">לא ניתן להגיע ל-MDBList כרגע. יש לנסות שוב בעוד כמה דקות.</string>
     <string name="mdblist_library_load_failed">לא ניתן לטעון את הרשימה הזו מ-MDBList. יש לנסות שוב.</string>
     <!-- Tracking Integrations sub-page -->
@@ -632,7 +632,7 @@
     <string name="settings_play_build">גרסת Play</string>
     <string name="settings_help_choose_title">יש לבחור הגדרה</string>
     <string name="settings_help_choose_desc">יש לעבור ללוח המרכזי כדי לערוך את האזור שנבחר.</string>
-    <string name="settings_help_app_language_desc">משנה את שפת הממשק והמטא-דאטה שבהן ARVIO משתמשת.</string>
+    <string name="settings_help_app_language_desc">משנה את שפת הממשק והמטא-דאטה שבהן oTVo משתמשת.</string>
     <string name="settings_help_default_audio_desc">שפת השמע המועדפת כשיש כמה רצועות.</string>
     <string name="settings_help_default_subtitle_desc">שפת הכתוביות המועדפת בתחילת ההפעלה.</string>
     <string name="settings_help_secondary_subtitle">כתוביות משניות</string>
@@ -823,8 +823,8 @@
     <string name="settings_quiet_update_notifications_desc">הצגת הודעה קטנה בהפעלה במקום חלון העדכון. ההתקנה מתבצעת דרך \"עדכון האפליקציה\".</string>
     <string name="settings_sidebar_update_available">עדכון %1$s זמין. ניתן להתקין אותו דרך חשבונות ← עדכון האפליקציה.</string>
     <string name="home_update_available_quiet">עדכון %1$s זמין. ניתן להתקין אותו דרך הגדרות ← חשבונות ← עדכון האפליקציה.</string>
-    <string name="settings_update_latest">מותקנת הגרסה האחרונה של ARVIO</string>
-    <string name="settings_update_check_releases">בדיקה ב-GitHub Releases של ה-APK האחרון של ARVIO</string>
+    <string name="settings_update_latest">מותקנת הגרסה האחרונה של oTVo</string>
+    <string name="settings_update_check_releases">בדיקה ב-GitHub Releases של ה-APK האחרון של oTVo</string>
     <string name="settings_badge_play">Play</string>
     <string name="settings_badge_install">התקנה</string>
     <string name="settings_badge_checking">בודק</string>
@@ -835,7 +835,7 @@
     <string name="settings_usage_statistics">שיתוף סטטיסטיקות שימוש</string>
     <string name="settings_usage_statistics_desc">Firebase Analytics אופציונלי לשימוש במסכים ולאמינות הפעלה. ללא כותרות, חיפושים או כתובות ספקים. כבוי כברירת מחדל; תכונות פרסום נשארות מושבתות.</string>
     <string name="settings_privacy_policy">מדיניות פרטיות</string>
-    <string name="settings_privacy_policy_desc">מידע על אופן עיבוד הנתונים ב-ARVIO, מדיניות שמירה, ספקי נתונים וזכויות הפרטיות שלך</string>
+    <string name="settings_privacy_policy_desc">מידע על אופן עיבוד הנתונים ב-oTVo, מדיניות שמירה, ספקי נתונים וזכויות הפרטיות שלך</string>
     <string name="settings_privacy_data_deletion">פרטיות ומחיקת נתונים</string>
     <string name="settings_privacy_data_deletion_desc">פתיחת מדיניות הפרטיות ודף מחיקת חשבון הענן</string>
     <string name="settings_privacy_data_title">פרטיות ונתונים</string>
@@ -947,7 +947,7 @@
     <string name="telegram_preparing_qr">מכין קוד QR...</string>
     <string name="telegram_connect_title">חיבור Telegram</string>
     <string name="telegram_connect_desc">חיפוש קובצי וידאו בערוצים ובקבוצות שלך בכל פתיחה של סרט או סדרה.</string>
-    <string name="telegram_disclaimer">Arvio אינה אחראית לתוכן שמוזרם דרך תכונה זו. יש לחבר רק חשבון משלך ולהשתמש בו בהגינות — תוך כיבוד זכויות יוצרים והחוקים החלים.</string>
+    <string name="telegram_disclaimer">oTVo אינה אחראית לתוכן שמוזרם דרך תכונה זו. יש לחבר רק חשבון משלך ולהשתמש בו בהגינות — תוך כיבוד זכויות יוצרים והחוקים החלים.</string>
     <string name="telegram_scan_title">סריקה באמצעות Telegram</string>
     <string name="telegram_scan_instructions">יש לפתוח את Telegram בטלפון ← הגדרות ← מכשירים ← קישור מכשיר שולחני</string>
     <string name="telegram_qr_code_desc">קוד QR של Telegram</string>
@@ -994,7 +994,7 @@
     <string name="plugin_all_cleared">כל הפלאגינים וההרחבות נוקו בהצלחה</string>
 
     <!-- Extracted from code: Crash report screen -->
-    <string name="crash_title">⚠️ ב-ARVIO אירעה שגיאה</string>
+    <string name="crash_title">⚠️ ב-oTVo אירעה שגיאה</string>
     <string name="crash_desc_tv">יש לסרוק את קוד ה-QR שלמטה במצלמת הטלפון כדי להעתיק אוטומטית את דוח הקריסה ולפתוח את ערוץ הבאגים שלנו ב-Discord.</string>
     <string name="crash_desc_mobile">אנו מתנצלים על ההפרעה. ניתן לדווח על הקריסה ישירות בערוץ ה-Discord שלנו כדי לעזור לנו לתקן אותה.</string>
     <string name="crash_qr_hint">יש לסרוק כדי לפתוח את arvio.tv — הקשה אחת להעתקת הדוח ומעבר ל-Discord.</string>
@@ -1003,7 +1003,7 @@
     <string name="crash_error_unexpected">שגיאה בלתי צפויה</string>
     <string name="crash_copied_toast">פרטי הקריסה הועתקו! פותח את Discord...</string>
     <string name="crash_report_discord">דיווח ב-Discord</string>
-    <string name="crash_restart_app">הפעלה מחדש של ARVIO</string>
+    <string name="crash_restart_app">הפעלה מחדש של oTVo</string>
 
     <!-- Extracted from code: Profile, Login and Collections -->
     <string name="profile_edit_title">עריכת פרופיל</string>
@@ -1080,7 +1080,7 @@
     <string name="home_sports_opening">פותח אירוע חי...</string>
     <string name="home_sports_playback_failed">לא ניתן להפעיל את האירוע החי הזה</string>
     <string name="home_sports_event_not_live">האירוע הזה עדיין לא בשידור חי</string>
-    <string name="home_optimizing_notice">ARVIO עדיין עוברת אופטימיזציה למכשיר זה. ייתכן שהגלילה תהיה איטית בינתיים.</string>
+    <string name="home_optimizing_notice">oTVo עדיין עוברת אופטימיזציה למכשיר זה. ייתכן שהגלילה תהיה איטית בינתיים.</string>
     <string name="settings_optimizing_notice">האפליקציה עדיין עוברת אופטימיזציה למכשיר זה. ייתכן שהגלילה תהיה איטית בינתיים.</string>
     <string name="home_cd_primary_provider">ספק הסטרימינג הראשי</string>
     <string name="home_cd_rank">דירוג #%1$d</string>
@@ -1463,7 +1463,7 @@
     <string name="update_msg_current_to_latest">הגרסה הנוכחית %1$s ← האחרונה %2$s</string>
     <string name="update_msg_current_uptodate">הגרסה הנוכחית %1$s מעודכנת</string>
     <string name="update_msg_preparing">מכין...</string>
-    <string name="update_msg_ready">העדכון האחרון של ARVIO הורד ומוכן להתקנה.</string>
+    <string name="update_msg_ready">העדכון האחרון של oTVo הורד ומוכן להתקנה.</string>
     <string name="update_msg_installer_hint">אמור להופיע מתקין החבילות של Android. אם הוא לא מופיע, אפשר ללחוץ שוב על התקנה.</string>
     <string name="stream_tab_all_sources">כל המקורות</string>
     <string name="stream_recently_played">הופעלו לאחרונה</string>
@@ -1577,7 +1577,7 @@
     <string name="settings_addon_replace_existing">החלפת המותקן</string>
     <string name="settings_addon_keep_both">שמירת שניהם</string>
     <string name="settings_addon_configure_qr_title">הגדרת %1$s</string>
-    <string name="settings_addon_configure_qr_hint">יש לסרוק בטלפון, לשנות שם את ההגדרות ולהקיש על התקנה ב-ARVIO בטלפון. לאחר מכן יש לבחור כאן ברענון תוספים.</string>
+    <string name="settings_addon_configure_qr_hint">יש לסרוק בטלפון, לשנות שם את ההגדרות ולהקיש על התקנה ב-oTVo בטלפון. לאחר מכן יש לבחור כאן ברענון תוספים.</string>
     <string name="settings_community_addons">תוספי קהילה</string>
     <string name="settings_community_addons_desc">עיון והתקנה של תוספים שנוצרו על ידי קהילת Stremio</string>
     <string name="settings_community_addons_count">%1$d תוספים מקהילת Stremio</string>
@@ -1592,7 +1592,7 @@
     <string name="settings_community_addon_uninstall">הסרת התקנה</string>
     <string name="settings_community_addon_removed">%1$s הוסר</string>
     <string name="settings_community_addon_setup_hint">יש להגדיר את התוסף הזה לפני שיעבוד. יש לפתוח הגדרה, לבחור את ההגדרות ולהקיש על התקנה בדף שלו.</string>
-    <string name="settings_community_addon_disclaimer">תוספי קהילה נוצרים על ידי צדדים שלישיים, לא על ידי ARVIO. יש להוסיף רק תוספים מהימנים.</string>
+    <string name="settings_community_addon_disclaimer">תוספי קהילה נוצרים על ידי צדדים שלישיים, לא על ידי oTVo. יש להוסיף רק תוספים מהימנים.</string>
     <string name="settings_community_addon_type_movie">סרטים</string>
     <string name="settings_community_addon_type_series">סדרה</string>
     <string name="settings_community_addon_type_anime">אנימה</string>
@@ -1636,7 +1636,7 @@
     <string name="settings_iptv_refresh_failed">ריענון IPTV נכשל</string>
     <string name="settings_iptv_config_removed">הגדרת IPTV הוסרה</string>
 
-    <!-- SettingsViewModel messages: ARVIO Cloud sign-in and sync -->
+    <!-- SettingsViewModel messages: oTVo Cloud sign-in and sync -->
     <string name="settings_cloud_password_required">נדרשת סיסמה</string>
     <string name="settings_cloud_signed_in_restore_failed">ההתחברות הושלמה, אך שחזור הענן נכשל</string>
     <string name="settings_cloud_signin_incomplete">ההתחברות לא הושלמה. יש לנסות שוב.</string>
@@ -1748,7 +1748,7 @@
     <string name="trakt_not_authenticated">לא מאומת מול Trakt</string>
     <string name="trakt_reconnect_required">ההרשאה שלך ב-Trakt פגה או בוטלה. יש לחבר את Trakt מחדש כדי להמשיך בסנכרון.</string>
     <string name="trakt_sync_refresh_failed">ההיסטוריה יובאה, אך לא ניתן היה לרענן במלואו את המשך הצפייה. הפריטים השמורים נשמרו; יש לנסות שוב מאוחר יותר.</string>
-    <string name="trakt_session_unavailable">לא ניתן היה להגיע ל-Trakt, ולכן הסנכרון מושהה. ARVIO ממשיכה לנסות; אם המצב נמשך, יש לחבר מחדש את Trakt.</string>
+    <string name="trakt_session_unavailable">לא ניתן היה להגיע ל-Trakt, ולכן הסנכרון מושהה. oTVo ממשיכה לנסות; אם המצב נמשך, יש לחבר מחדש את Trakt.</string>
     <string name="trakt_library_unavailable">לא ניתן להגיע ל-Trakt כרגע. יש לנסות שוב בעוד כמה דקות.</string>
     <string name="trakt_library_load_failed">לא ניתן לטעון את הרשימה הזו מ-Trakt. יש לנסות שוב.</string>
     <string name="sync_supabase_auth_failed">האימות ב-Supabase נכשל</string>
@@ -1986,7 +1986,7 @@
     <string name="settings_stream_switch_to_parallel">מעבר למצב מקביל</string>
     <string name="settings_stream_switch_to_sequential">מעבר למצב לפי סדר</string>
     <string name="settings_builtin_collections_title">אוספים מובנים</string>
-    <string name="settings_builtin_collections_desc">הצגת שורות ARVIO Services / Genres / Franchises המובנות. יש לכבות כדי להשתמש רק באוספים המיובאים שלך</string>
+    <string name="settings_builtin_collections_desc">הצגת שורות oTVo Services / Genres / Franchises המובנות. יש לכבות כדי להשתמש רק באוספים המיובאים שלך</string>
     <string name="settings_collections_installed">אוספים מותקנים: %1$s (%2$d שורות)</string>
     <string name="catalog_collections_invalid">זה אינו קובץ אוספים תקין (צפוי JSON של ייצוא אוספים)</string>
     <string name="catalog_tmdb_title">קטלוג TMDB</string>

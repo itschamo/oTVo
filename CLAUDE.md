@@ -1,7 +1,14 @@
-# ArvioTV v2 — contexte projet
+# oTVo — contexte projet
 
 Fork Android TV/mobile d'ARVIO (Kotlin, Jetpack Compose + tv-material3, Hilt, Media3/ExoPlayer, Coil).
-Branche de travail `refonte-ui`. Installé en parallèle : `applicationId = com.arvio.tv.v2`, APK `ArvioTV.apk`.
+Branche de travail `refonte-ui`. Identité : **oTVo**, `applicationId = com.otvo.player` (namespace Kotlin `com.arflix.tv` inchangé), APK sideload `oTVo.apk`.
+- **Marque visible** : `app_name` et tous les textes affichés disent « oTVo » (ressources `values*/` et littéraux Kotlin). Les identités réseau restent « ARVIO »
+  (User-Agent, `X-Plex-Product`, client Jellyfin/Subsonic, nom d'appareil Telegram) : ne pas les renommer, des serveurs tiers s'en servent.
+  Noms internes inchangés (`R.drawable.arvio_loading_logo`, `ic_arvio_wordmark`, `ic_arvio`, enum `ReleaseCalendarSource.ARVIO`, clés de préférences).
+- **Visuels** générés depuis `%USERPROFILE%\Pictures\otvo.jpg` (logo rouge #A50D1E sur noir) : `mipmap-*/ic_launcher*.png` (fond adaptatif
+  `@color/ic_launcher_background`, monochrome = premier plan), bannière TV `drawable-xhdpi/app_banner.webp` (640x360), `arvio_loading_logo.webp`,
+  wordmark et icône calendrier en raster (`drawable-nodpi`). Pour les régénérer, refaire un script Pillow équivalent plutôt que retoucher à la main.
+- `google-services.json` contient une entrée `com.otvo.player` (sinon le plugin Google Services refuse de compiler).
 Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/main/kotlin/com/arflix/tv/`.
 
 ## Architecture
@@ -109,6 +116,11 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 
 ## Build & Déploiement Shield
 - `JAVA_HOME="%USERPROFILE%\.jdks\jdk-21.0.13.1+2"` (le JBR d'Android Studio est en Java 25, refusé par Gradle 8.13).
+- **Signature** : keystore dédié `%USERPROFILE%\.android\keystores\otvo-release.jks` (PKCS12, alias `otvo`), lu via `keystore.properties`
+  à la racine (chemin + mots de passe). Les deux sont hors Git (`.gitignore` : `keystore.properties`, `*.jks`, `*.keystore`) : ne jamais les committer,
+  garder une sauvegarde hors machine (perdre la clé = plus de mise à jour possible sans désinstaller l'app).
+  `validateReleaseCloudSecrets` ne fait qu'avertir pour Telegram/Trakt (pas d'identifiants officiels) ; `APP_ANON_KEY` reste exigée.
+- APK signé : `./gradlew assemblePlayRelease --offline` → `app/build/outputs/apk/play/release/app-play-release.apk`.
 - `./gradlew assemblePlayDebug --offline` sans `--no-daemon` : mémoire et cache réglés dans `gradle.properties`
   (Gradle 3 Go, démon Kotlin 4 Go). Retirer `--offline` seulement si une dépendance manque.
   APK : `app/build/outputs/apk/play/debug/app-play-debug.apk`.

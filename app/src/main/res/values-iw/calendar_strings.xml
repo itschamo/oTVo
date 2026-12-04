@@ -2,7 +2,7 @@
 <resources>
     <string name="library_calendar">לוח שנה</string>
     <string name="calendar_all_watchlists">כל רשימות הצפייה</string>
-    <string name="calendar_arvio_watchlist">רשימת הצפייה של ARVIO</string>
+    <string name="calendar_arvio_watchlist">רשימת הצפייה של oTVo</string>
     <string name="calendar_today">היום</string>
     <string name="calendar_local_time">שעה מקומית</string>
     <string name="calendar_time_tba">שעה תפורסם בהמשך</string>
@@ -19,7 +19,7 @@
     <string name="calendar_incomplete">לוח היציאות אינו שלם</string>
     <string name="calendar_empty_watchlist">רשימת הצפייה שלך, בלוח השנה</string>
     <string name="calendar_empty_day">אין יציאות ביום זה</string>
-    <string name="calendar_add_watchlist">אפשר להוסיף סרטים וסדרות לרשימת הצפייה של ARVIO. אין צורך בחשבון מעקב.</string>
+    <string name="calendar_add_watchlist">אפשר להוסיף סרטים וסדרות לרשימת הצפייה של oTVo. אין צורך בחשבון מעקב.</string>
     <string name="calendar_choose_day">יש לבחור יום או רשימת צפייה אחרים כדי לגלות יציאות קרובות.</string>
     <string name="calendar_cinema">קולנוע</string>
     <string name="calendar_digital">דיגיטלי</string>

@@ -2275,7 +2275,7 @@ private fun MobileHomeHeader(
     ) {
         Icon(
             painter = painterResource(R.drawable.ic_arvio_wordmark),
-            contentDescription = "ARVIO",
+            contentDescription = "oTVo",
             tint = Color.White,
             modifier = Modifier.height(16.dp).testTag("mobile_home_wordmark"),
         )

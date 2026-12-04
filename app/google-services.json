@@ -47,7 +47,7 @@
       "client_info": {
         "mobilesdk_app_id": "1:970677063444:android:681fdda874ad4cecec7c01",
         "android_client_info": {
-          "package_name": "com.arvio.tv.v2"
+          "package_name": "com.otvo.player"
         }
       },
       "oauth_client": [],

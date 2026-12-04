@@ -2,8 +2,8 @@
 <resources>
     <string name="nav_music">Muziek</string>
     <string name="navigation_show_music">Muziek tonen</string>
-    <string name="music_connect_title">Je eigen muziek in ARVIO</string>
-    <string name="music_connect_body">Speel muziek af van muziek-addons die je zelf toevoegt, net als bij films, of van je eigen server (Navidrome en andere Subsonic-servers, of Jellyfin). ARVIO levert zelf geen muziek.</string>
+    <string name="music_connect_title">Je eigen muziek in oTVo</string>
+    <string name="music_connect_body">Speel muziek af van muziek-addons die je zelf toevoegt, net als bij films, of van je eigen server (Navidrome en andere Subsonic-servers, of Jellyfin). oTVo levert zelf geen muziek.</string>
     <string name="music_server_url">Serveradres</string>
     <string name="music_server_url_hint">bijv. 192.168.1.10:4533</string>
     <string name="music_username">Gebruikersnaam</string>
@@ -67,7 +67,7 @@
     <string name="music_shelf_favorites">Jouw favorieten</string>
     <string name="music_import_spotify">Importeren uit Spotify</string>
     <string name="music_import_choose">Bestanden kiezen</string>
-    <string name="music_import_explain">ARVIO bouwt je Spotify-playlists en favoriete nummers opnieuw op uit je eigen muziekbronnen. Spotify zelf wordt niet afgespeeld.\n\n1. Exporteer je bibliotheek: via exportify.app (een CSV per playlist, ook Liked Songs), of met Spotify\'s eigen \"Je gegevens downloaden\" (de zip, of YourLibrary.json en de Playlist-bestanden).\n2. Kies die bestanden hier.\n\nNummers die je bronnen niet hebben, worden overgeslagen.</string>
+    <string name="music_import_explain">oTVo bouwt je Spotify-playlists en favoriete nummers opnieuw op uit je eigen muziekbronnen. Spotify zelf wordt niet afgespeeld.\n\n1. Exporteer je bibliotheek: via exportify.app (een CSV per playlist, ook Liked Songs), of met Spotify\'s eigen \"Je gegevens downloaden\" (de zip, of YourLibrary.json en de Playlist-bestanden).\n2. Kies die bestanden hier.\n\nNummers die je bronnen niet hebben, worden overgeslagen.</string>
     <string name="music_import_reading">Je Spotify-bestanden lezen…</string>
     <string name="music_import_progress">Nummers zoeken: %1$d van %2$d</string>
     <string name="music_import_nothing">Geen Spotify-playlists of favoriete nummers gevonden in die bestanden.</string>

@@ -92,7 +92,7 @@ fun tr(text: String): String {
         "Homeserver" -> R.string.library_homeserver_tab
         "Calendar" -> R.string.library_calendar
         "All watchlists" -> R.string.calendar_all_watchlists
-        "ARVIO watchlist" -> R.string.calendar_arvio_watchlist
+        "oTVo watchlist" -> R.string.calendar_arvio_watchlist
         "Today" -> R.string.live_label_today
         "Local time" -> R.string.calendar_local_time
         "Time TBA" -> R.string.calendar_time_tba
@@ -111,7 +111,7 @@ fun tr(text: String): String {
         "Calendar unavailable" -> R.string.calendar_unavailable
         "Your watchlist, on the calendar" -> R.string.calendar_empty_watchlist
         "No releases on this day" -> R.string.calendar_empty_day
-        "Add movies and shows to your ARVIO watchlist. No tracking account needed." -> R.string.calendar_add_watchlist
+        "Add movies and shows to your oTVo watchlist. No tracking account needed." -> R.string.calendar_add_watchlist
         "Choose another day or watchlist to explore upcoming releases." -> R.string.calendar_choose_day
         "Cinema" -> R.string.calendar_cinema
         "Digital" -> R.string.calendar_digital
@@ -239,7 +239,7 @@ fun tr(text: String): String {
         "Add movies and shows to watch later" -> R.string.add_later
         "No results found",
         "Unable to load content",
-        "ARVIO uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." -> R.string.no_results
+        "oTVo uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." -> R.string.no_results
         "No results found for" -> R.string.no_results_for
         // Actions
         "Close",
@@ -388,7 +388,7 @@ private object AppLanguageRegexes {
                 "Display the movie budget on the home hero banner" to "Toon het filmbudget in de hero-banner",
                 "Trakt/MDBList URLs can be added manually. Addon catalogs appear automatically." to "Trakt/MDBList-URL's kunnen handmatig worden toegevoegd. Addon-catalogi verschijnen automatisch.",
                 "Optional account for syncing profiles, addons, catalogs and IPTV settings" to "Optioneel account voor synchronisatie van profielen, addons, catalogi en IPTV-instellingen",
-                "ARVIO uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." to "ARVIO gebruikt streaming-addons uit de community om videobronnen te vinden. Zonder minimaal een streaming-addon kan inhoud niet worden afgespeeld.",
+                "oTVo uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." to "oTVo gebruikt streaming-addons uit de community om videobronnen te vinden. Zonder minimaal een streaming-addon kan inhoud niet worden afgespeeld.",
                 "Switch tabs • Navigate • BACK Close" to "Wissel tabs • Navigeer • TERUG sluiten",
                 "Waiting for authorization... (Press OK to cancel)" to "Wachten op autorisatie... (druk OK om te annuleren)"
             )
@@ -424,7 +424,7 @@ private object AppLanguageRegexes {
                 "Display the movie budget on the home hero banner" to "Exibir o orçamento do filme no banner de destaque inicial",
                 "Trakt/MDBList URLs can be added manually. Addon catalogs appear automatically." to "URLs do Trakt/MDBList podem ser adicionadas manualmente. Catálogos de complementos aparecem automaticamente.",
                 "Optional account for syncing profiles, addons, catalogs and IPTV settings" to "Conta opcional para sincronizar perfis, complementos, catálogos e configurações de IPTV",
-                "ARVIO uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." to "O ARVIO usa complementos de transmissão da comunidade para encontrar fontes de vídeo. Sem pelo menos um complemento, o conteúdo não poderá ser reproduzido.",
+                "oTVo uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." to "O oTVo usa complementos de transmissão da comunidade para encontrar fontes de vídeo. Sem pelo menos um complemento, o conteúdo não poderá ser reproduzido.",
                 "Switch tabs • Navigate • BACK Close" to "Alternar abas • Navegar • VOLTAR Fechar",
                 "Waiting for authorization... (Press OK to cancel)" to "Aguardando autorização... (Pressione OK para cancelar)"
             )
@@ -623,7 +623,7 @@ private object AppLanguageRegexes {
         "Import a Trakt or MDBList catalog URL" to catalogs,
         "Trakt/MDBList URLs can be added manually. Addon catalogs appear automatically." to catalogs,
         "Linked Accounts" to accounts,
-        "ARVIO Cloud" to "ARVIO Cloud",
+        "oTVo Cloud" to "oTVo Cloud",
         "Optional account for syncing profiles, addons, catalogs and IPTV settings" to accounts,
         "App Update" to settings,
         "App Updates" to settings,
@@ -665,7 +665,7 @@ private object AppLanguageRegexes {
         "Next Episode" to next,
         "Switch tabs • Navigate • BACK Close" to "$subtitles • $back • $close",
         "Switch tabs â€¢ Navigate â€¢ BACK Close" to "$subtitles • $back • $close",
-        "ARVIO uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." to noResults,
+        "oTVo uses community streaming addons to find video sources. Without at least one streaming addon, content cannot be played." to noResults,
         "No audio tracks available" to audio,
         "TRY AGAIN" to retry.uppercase(Locale.ROOT),
         "GO BACK" to back.uppercase(Locale.ROOT),

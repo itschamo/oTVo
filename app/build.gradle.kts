@@ -68,7 +68,7 @@ android {
     flavorDimensions += "distribution"
 
     defaultConfig {
-        applicationId = "com.arvio.tv.v2"
+        applicationId = "com.otvo.player"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Fire TV devices can be as low as Android 7.1 (API 25) or lower depending on model/OS.
         minSdk = 23
@@ -656,7 +656,8 @@ fun validateCloudSecrets(requireOfficialCredentials: Boolean) {
 }
 
 val validateReleaseCloudSecrets = tasks.register("validateReleaseCloudSecrets") {
-    doLast { validateCloudSecrets(requireOfficialCredentials = true) }
+    // oTVo n'a pas les identifiants Telegram/Trakt officiels d'ARVIO : ces fonctions sont désactivées avec un avertissement.
+    doLast { validateCloudSecrets(requireOfficialCredentials = false) }
 }
 
 val validateSideloadReleaseCloudSecrets = tasks.register("validateSideloadReleaseCloudSecrets") {
@@ -743,7 +744,7 @@ androidComponents {
         }
         // The sideload APK is installed by hand; name it after the app.
         variant.outputs.forEach { output ->
-            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("ArvioTV.apk")
+            (output as? com.android.build.api.variant.impl.VariantOutputImpl)?.outputFileName?.set("oTVo.apk")
         }
     }
 }
