@@ -758,6 +758,11 @@
     <string name="live_menu_panel_hint">OK: elegir · Atrás: cerrar</string>
     <string name="live_selection_hint">%1$d seleccionado(s) · OK: marcar · Mantener OK: acciones · Atrás: salir</string>
     <string name="live_move_hint">▲▼ Mover · OK: guardar · Atrás: cancelar</string>
+    <string name="live_menu_change_category">Cambiar de categoría</string>
+    <string name="live_menu_bulk_change_category">Cambiar de categoría (%1$d)</string>
+    <string name="live_menu_bulk_move">Mover (%1$d)</string>
+    <string name="live_menu_move_back">Volver a su categoría</string>
+    <string name="live_menu_pick_category">Mover a la categoría</string>
     <string name="live_cd_channel_hidden">Canal oculto</string>
     <string name="settings_iptv_favorites_home">Canales favoritos en Inicio</string>
     <string name="settings_iptv_favorites_home_desc">Fijar tus canales IPTV marcados con estrella en la parte superior de la pantalla de Inicio</string>

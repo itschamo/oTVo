@@ -141,6 +141,7 @@ import com.arflix.tv.ui.theme.BackgroundElevated
 import com.arflix.tv.ui.theme.Pink
 import com.arflix.tv.ui.theme.ArflixTypography
 import com.arflix.tv.ui.theme.TextSecondary
+import com.arflix.tv.data.model.ChannelLayout
 import com.arflix.tv.data.model.IptvChannel
 import com.arflix.tv.data.model.IptvNowNext
 import com.arflix.tv.data.model.IptvProgram
@@ -151,6 +152,7 @@ import com.arflix.tv.data.model.PlaylistGroupKey
 import com.arflix.tv.data.repository.IptvRepository
 import com.arflix.tv.data.repository.IptvPlaybackTarget
 import com.arflix.tv.data.repository.StalkerPortalSupport
+import com.arflix.tv.data.repository.isVodPlaylistEntry
 import com.arflix.tv.ui.screens.tv.TvUiState
 import com.arflix.tv.ui.screens.tv.TvViewModel
 import com.arflix.tv.ui.screens.profile.PinEntryDialog
@@ -1136,6 +1138,13 @@ fun LiveTvScreen(
     // Manual channel order per category, set in ARVIO Web Settings and synced through the cloud.
     val manualChannelOrder by remember(viewModel) { viewModel.iptvRepository.observeChannelOrder() }
         .collectAsStateWithLifecycle(initialValue = emptyMap())
+    // Channels the user moved (other category, auto-group order): local, applied without a rescan.
+    val channelLayout by remember(viewModel) { viewModel.iptvRepository.observeChannelLayout() }
+        .collectAsStateWithLifecycle(initialValue = ChannelLayout.Empty)
+    val displayAutoSortRows = remember(autoSortRows, channelLayout) {
+        if (channelLayout.isEmpty()) autoSortRows
+        else autoSortRows.copy(ids = applyAutoSortLayout(autoSortRows.ids, autoSortRows.variants, channelLayout))
+    }
     // Category names set in ARVIO Web Settings; keys keep the playlist's own names.
     val liveGroupNames by remember(viewModel) { viewModel.iptvRepository.observeGroupNames() }
         .collectAsStateWithLifecycle(initialValue = emptyMap())
@@ -1148,10 +1157,10 @@ fun LiveTvScreen(
     } else null
     // Auto groups keep ids only; the open group's channels are loaded below.
     val selectedAutoSortIds = if (isAutoSortCategoryId(selectedCategoryId)) {
-        autoSortRows.ids[selectedCategoryId].orEmpty()
+        displayAutoSortRows.ids[selectedCategoryId].orEmpty()
     } else null
     // Favourites merge FHD/HD/SD variants into one entry while the auto sort is on.
-    val favoriteAutoSortRows = if (autoSortEnabled && selectedCategoryId == "fav") autoSortRows else null
+    val favoriteAutoSortRows = if (autoSortEnabled && selectedCategoryId == "fav") displayAutoSortRows else null
     LaunchedEffect(
         visibleEnrichedState.value.index,
         visibleEnrichedState.value.tree,
@@ -1173,20 +1182,22 @@ fun LiveTvScreen(
         selectedLiveNowRows,
         selectedAutoSortIds,
         favoriteAutoSortRows,
+        channelLayout.placement,
     ) {
         val sectionRows = selectedLiveNowRows ?: selectedAutoSortIds?.let { ids ->
-            val rows = autoSortRows
+            val rows = displayAutoSortRows
             withContext(Dispatchers.IO) { loadAutoSortChannels(viewModel.iptvRepository, rows, ids) }
         }
         if (sectionRows != null) {
             // Rows come straight from the live scan, already in playlist order.
             filteredChannelsCategoryKey = selectedCategoryId
             filteredChannelsScopeKey = categoryScope
+            val userOrder = channelLayout.order[selectedCategoryId]
             filteredChannelsState.value = withContext(Dispatchers.Default) {
                 prepareGuideChannels(
                     sectionRows, selectedCategoryId, state.snapshot.sortOrder,
                     hiddenGroupSet, restrictedGroupSet, hiddenChannels = hiddenChannelFilter,
-                )
+                ).let { rows -> channelsInLayoutOrder(rows, userOrder) }
             }
             return@LaunchedEffect
         }
@@ -1280,6 +1291,26 @@ fun LiveTvScreen(
                     "category=$selectedCategoryId count=$categoryCount"
             )
             result = filteredChannelsState.value
+        }
+        // Channels the user moved into or out of this playlist group (ids loaded on IO).
+        if (selectedCategoryId.startsWith("grp:") && channelLayout.placement.isNotEmpty()) {
+            val layout = channelLayout
+            val categoryId = selectedCategoryId
+            val byId = visibleEnrichedState.value.index.byId
+            val groupName = tree.byId(categoryId)?.playlistGroupName
+            val base = result
+            result = withContext(Dispatchers.IO) {
+                val placedIds = layout.placement.filterValues { it == categoryId }.keys
+                val missing = placedIds.filterNot { it in byId }
+                val loaded = if (missing.isEmpty()) emptyMap() else {
+                    viewModel.iptvRepository.pagedChannelsByIds(missing)
+                        .mapIndexed { index, channel -> channel.enrichForFastStartup(index + 1) }
+                        .associateBy { it.id }
+                }
+                val placedHere = placedIds.mapNotNull { byId[it] ?: loaded[it] }
+                    .filterNot { it.isAdult || isVodPlaylistEntry(it.streamUrl, null) }
+                applyGroupPlacements(base, categoryId, layout, groupName, placedHere)
+            }
         }
         filteredChannelsCategoryKey = selectedCategoryId
         // Publish the scope with its rows, not with the pending selection:
@@ -2288,12 +2319,12 @@ fun LiveTvScreen(
     }
     val sportsSidebarTree = remember(
         visibleEnrichedState.value.tree, quickGuideRows, liveNowRows, hiddenLiveNowSections, selectedCategoryId,
-        autoSortEnabled, autoSortRows,
+        autoSortEnabled, displayAutoSortRows,
     ) {
         val tree = visibleEnrichedState.value.tree
             // No "Sports" row in TV: the dedicated Sports tab opens that guide.
             .withLiveNowSections(liveNowCategories(liveNowRows.rows, hiddenLiveNowSections, selectedCategoryId))
-            .let { if (autoSortEnabled) it.withAutoSortSection(autoSortCategories(autoSortRows.ids)) else it }
+            .let { if (autoSortEnabled) it.withAutoSortSection(autoSortCategories(displayAutoSortRows.ids)) else it }
         tree.copy(top = tree.top.map { category ->
             quickGuideRows[category.id]?.let { category.copy(count = it.size) } ?: category
         })
@@ -3091,6 +3122,14 @@ fun LiveTvScreen(
         }
     }
 
+    /** [ids] and their merged FHD/HD/SD variants (auto sort). */
+    fun withVariantIds(ids: Collection<String>): Set<String> =
+        ids.flatMapTo(LinkedHashSet()) { id -> autoSortRows.variants[id].orEmpty() + id }
+
+    /** Where the long-press menu can send channels: the auto groups while the auto sort is on, else the playlist groups. */
+    fun currentMoveTargets(): List<ChannelMoveTarget> =
+        channelMoveTargets(visibleEnrichedState.value.tree, autoSortEnabled, selectedCategoryId)
+
     fun openChannelMenu(channel: EnrichedChannel, fromKeyHold: Boolean = false) {
         noteGuideUserNavigation()
         // A held OK keeps auto-repeating after this fires. Suppress every select key
@@ -3110,19 +3149,39 @@ fun LiveTvScreen(
             canSelect = !isTouchDevice,
             bulk = selection != null,
             selectedIds = selection?.toList().orEmpty(),
+            canChangeCategory = !isTouchDevice && currentMoveTargets().isNotEmpty(),
+            hasPlacement = withVariantIds(selection ?: setOf(channel.id)).any { it in channelLayout.placement },
         )
     }
 
+    fun openChannelMoveTargets() {
+        val menu = channelMenu ?: return
+        channelMenu = menu.copy(moveTargets = currentMoveTargets(), focusedIndex = 0)
+    }
+
+    /**
+     * Stores the new category of [ids] (null: back to their own); the guide follows the layout
+     * flow. Placements of their other FHD/HD/SD variants are dropped so only one decides.
+     */
+    fun moveChannelsToCategory(ids: List<String>, targetId: String?) {
+        if (ids.isEmpty()) return
+        val variants = withVariantIds(ids)
+        viewModel.updateChannelLayout { it.withPlacement(variants, null).withPlacement(ids, targetId) }
+    }
+
     /** TiviMate-style move: the focused row follows Up/Down until OK commits or Back cancels. */
-    fun startChannelMove(channelId: String) {
+    fun startChannelMove(ids: List<String>) {
         val rows = filteredChannels
-        if (!isChannelMoveSupported(selectedCategoryId) || rows.size < 2 || rows.none { it.id == channelId }) return
+        val moving = rows.filter { it.id in ids.toHashSet() }.mapTo(LinkedHashSet()) { it.id }
+        val channelId = moving.firstOrNull() ?: return
+        if (!isChannelMoveSupported(selectedCategoryId) || rows.size < 2 || moving.size >= rows.size) return
         channelSelection = null
         channelMove = ChannelMoveSession(
             channelId = channelId,
             categoryId = selectedCategoryId,
             scope = categoryScope,
             original = rows,
+            movingIds = moving,
         )
         focusChannelList(channelId)
     }
@@ -3151,10 +3210,20 @@ fun LiveTvScreen(
         channelMove = null
         focusChannelList(move.channelId)
         if (!move.changed) return
-        if (move.categoryId == "fav") {
+        if (move.categoryId == "fav" && move.movingIds.size > 1) {
+            val updated = favoriteOrderAfterBlockMove(favoriteOrderIds, move.movingIds, move.order.map { it.id })
+            if (updated != favoriteOrderIds) viewModel.setFavoriteChannelOrder(updated)
+        } else if (move.categoryId == "fav") {
             val updated = favoriteOrderAfterDisplayMove(favoriteOrderIds, move.channelId, move.order.map { it.id })
             val target = updated.indexOf(move.channelId)
             if (updated != favoriteOrderIds && target >= 0) viewModel.moveFavoriteChannelTo(move.channelId, target)
+        } else if (isAutoSortCategoryId(move.categoryId)) {
+            // The open auto group shows every id of the group: its order is the displayed one.
+            val categoryId = move.categoryId
+            val displayed = move.order.map { it.id }
+            viewModel.updateChannelLayout { layout ->
+                layout.withOrder(categoryId, groupOrderAfterDisplayMove(displayed, layout.order[categoryId].orEmpty()))
+            }
         } else {
             val moved = move.order.firstOrNull { it.id == move.channelId } ?: return
             val key = channelOrderGroupKey(moved)
@@ -4454,9 +4523,14 @@ fun LiveTvScreen(
             closeChannelMenuAfterAction()
             viewModel.setChannelsHidden(ids, hidden)
         },
-        onStartMove = { id ->
+        onStartMove = { ids ->
             channelMenu = null
-            startChannelMove(id)
+            startChannelMove(ids)
+        },
+        onPickCategory = { _ -> openChannelMoveTargets() },
+        onMoveToCategory = { ids, targetId ->
+            closeChannelMenuAfterAction()
+            moveChannelsToCategory(ids, targetId)
         },
         onStartSelection = { id ->
             channelMenu = null
@@ -4485,7 +4559,9 @@ fun LiveTvScreen(
         )
     }.orEmpty()
 
-    BackHandler(enabled = channelMenu != null) { channelMenu = null }
+    BackHandler(enabled = channelMenu != null) {
+        channelMenu = channelMenu?.takeIf { it.moveTargets != null }?.copy(moveTargets = null, focusedIndex = 0)
+    }
     BackHandler(enabled = channelMenu == null && channelMove != null) { cancelChannelMove() }
     BackHandler(enabled = channelMenu == null && channelMove == null && channelSelection != null) {
         channelSelection = null
@@ -4558,7 +4634,7 @@ fun LiveTvScreen(
 
     val channelEditVisuals = ChannelEditVisuals(
         selection = channelSelection,
-        movingId = activeChannelMove?.channelId,
+        movingIds = activeChannelMove?.movingIds.orEmpty(),
         hidden = if (showHiddenChannels) hiddenChannelSet else emptySet(),
     )
     androidx.compose.runtime.CompositionLocalProvider(LocalChannelEditVisuals provides channelEditVisuals) {
@@ -4646,7 +4722,7 @@ fun LiveTvScreen(
                                 }
                                 // The panel sits on the end edge: moving back toward the list closes it.
                                 Key.Back, Key.Escape, Key.DirectionLeft -> {
-                                    channelMenu = null
+                                    channelMenu = if (menu.moveTargets != null) menu.copy(moveTargets = null, focusedIndex = 0) else null
                                     true
                                 }
                                 else -> true

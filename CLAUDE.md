@@ -111,10 +111,30 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `inputKey` (périmètre, filtres, version iptv-org `TvViewModel.autoSortCatalogVersion`, nombre de chaînes, langue) : mêmes entrées → pas de nouveau scan,
   un simple rechargement du snapshot n'en relance pas. Préférence lue en `Boolean?` (`autoSortPref`) : tant qu'elle vaut `null`, une catégorie
   `auto:*` restaurée n'est pas ramenée à « all » et le cache n'est pas vidé.
+- **Déplacement de chaînes (TV, appui long OK → `ChannelContextMenu`)** : « Déplacer la chaîne » (TiviMate, `ChannelMoveSession`) marche dans
+  Favoris, groupes fournisseur `grp:*` et groupes du tri auto `auto:*` ; en multi-sélection, « Déplacer (N) » regroupe la sélection en un bloc
+  (`movingIds`) que Haut/Bas déplacent, OK valide, Retour annule. « Changer de catégorie » (seul ou « (N) ») ouvre la liste des destinations
+  dans le même panneau (`moveTargets`, LazyColumn ; Retour/Gauche revient aux actions) : groupes `auto:*` (tous) si le tri auto est actif, sinon
+  groupes fournisseur visibles ; « Remettre dans sa catégorie d'origine » si la chaîne a déjà été déplacée.
+  Persistance : `ChannelLayout` (data/model, `placement` id → catégorie, `order` par groupe auto), DataStore local par profil
+  `iptv_channel_layout` (`IptvRepository.observeChannelLayout/updateChannelLayout`, non synchronisé cloud). Ordre des groupes fournisseur :
+  toujours `setGroupChannelOrder` (synchro ARVIO Web) ; Favoris en bloc : `setFavoriteChannelOrder`. Application sans nouveau scan (tous paliers) :
+  `applyAutoSortLayout` sur les ids de `AutoSortRows` (`displayAutoSortRows`, variantes FHD/HD/SD suivies), `applyGroupPlacements` dans le
+  groupe `grp:*` ouvert (chaînes ajoutées lues sur IO, montrées comme membres du groupe). Le fournisseur n'est jamais modifié : désactiver le tri
+  auto réaffiche ses groupes (avec les seuls placements `grp:*`). Test : `ChannelEditingTest`.
+- **Catégories fournisseur Films / Séries (latence)** : `SearchViewModel.openIptvCategory` sert depuis un cache LRU (12 rangées, par type +
+  catégorie) puis, sinon, publie d'abord les 12 premiers titres résolus (`MediaRepository.loadIptvCategoryRow(onFirstTitles)`), puis la page
+  de 60 : deux mises à jour au plus. Tout le travail reste sur IO ; `SearchScreen` mémorise `historyRow` et les rangées (`browseCategories`)
+  pour ne pas les reconstruire à chaque recomposition.
+- **Premier lancement, QR code** (`ui/screens/setup/RemoteSetupScreen.kt`) : la page téléphone envoie nom, URL du serveur, identifiant,
+  mot de passe, EPG, puis **DNS 1 / DNS 2** facultatifs (champs 5 et 6, `remoteSetupDns`) ; une IPv4 valide est appliquée via
+  `SettingsViewModel.setCustomDns` (même effet que Réglages > DNS personnalisé), avant l'ajout de la source ; vide ou invalide → DNS inchangé.
+  Test : `RemoteSetupDnsTest`.
 - **Guide des actions TV** (`LiveTvScreen`) : `actionGuideNowNext` est un `GuideOverlay` (EpgProgramActions.kt, lecture par clé, égalité
   par identité), jamais une copie de `snapshot.nowNext` ; la table des clés d'identité EPG n'est construite (lazy) qu'à la première action.
 
 ## Build & Déploiement Shield
+- **Git local uniquement** : le remote `origin` (dépôt ARVIO d'origine) a été retiré ; ne jamais faire de `git push` ni réajouter ce remote.
 - `JAVA_HOME="%USERPROFILE%\.jdks\jdk-21.0.13.1+2"` (le JBR d'Android Studio est en Java 25, refusé par Gradle 8.13).
 - **Signature** : keystore dédié `%USERPROFILE%\.android\keystores\otvo-release.jks` (PKCS12, alias `otvo`), lu via `keystore.properties`
   à la racine (chemin + mots de passe). Les deux sont hors Git (`.gitignore` : `keystore.properties`, `*.jks`, `*.keystore`) : ne jamais les committer,

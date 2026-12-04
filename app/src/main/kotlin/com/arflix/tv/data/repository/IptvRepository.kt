@@ -3071,6 +3071,27 @@ class IptvRepository @Inject constructor(
         }
     }
 
+    /**
+     * Favourites in [orderedIds] order (a block move). Favourites missing from it keep their
+     * place at the end, and ids that are no longer favourites are ignored.
+     */
+    suspend fun setFavoriteChannelOrder(orderedIds: List<String>) {
+        var changed = false
+        editLocalIptvSettings { prefs ->
+            val existing = decodeFavoriteChannels(prefs)
+            val current = existing.toHashSet()
+            val head = orderedIds.map { it.trim() }.filter { it in current }.distinct()
+            val updated = head + existing.filterNot { it in head.toHashSet() }
+            if (updated != existing) {
+                prefs[favoriteChannelsKey()] = gson.toJson(updated)
+                changed = true
+            }
+        }
+        if (changed) {
+            invalidationBus.markDirty(CloudSyncScope.IPTV, profileManager.getProfileIdSync(), "move favorite channels")
+        }
+    }
+
     /** Adds or removes several channels from the favourites at once. */
     suspend fun setFavoriteChannels(channelIds: Collection<String>, favorite: Boolean) {
         val ids = channelIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -3118,6 +3139,34 @@ class IptvRepository @Inject constructor(
         context.settingsDataStore.edit { prefs ->
             if (enabled) prefs[autoSortKey()] = "1" else prefs.remove(autoSortKey())
         }
+    }
+
+    /** Live TV channels moved by the user (other category, auto-group order). Local to this device and profile. */
+    fun observeChannelLayout(): Flow<com.arflix.tv.data.model.ChannelLayout> =
+        profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
+            decodeChannelLayout(prefs[channelLayoutKey()].orEmpty())
+        }.distinctUntilChanged()
+
+    suspend fun updateChannelLayout(
+        transform: (com.arflix.tv.data.model.ChannelLayout) -> com.arflix.tv.data.model.ChannelLayout,
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            val updated = transform(decodeChannelLayout(prefs[channelLayoutKey()].orEmpty()))
+            if (updated.isEmpty()) prefs.remove(channelLayoutKey()) else prefs[channelLayoutKey()] = gson.toJson(updated)
+        }
+    }
+
+    private fun decodeChannelLayout(raw: String): com.arflix.tv.data.model.ChannelLayout {
+        if (raw.isBlank()) return com.arflix.tv.data.model.ChannelLayout.Empty
+        // Gson leaves absent fields null despite the Kotlin defaults.
+        return runCatching {
+            val decoded = gson.fromJson(raw, com.arflix.tv.data.model.ChannelLayout::class.java)
+            @Suppress("SENSELESS_COMPARISON", "USELESS_ELVIS")
+            com.arflix.tv.data.model.ChannelLayout(
+                placement = decoded.placement ?: emptyMap(),
+                order = decoded.order ?: emptyMap(),
+            )
+        }.getOrDefault(com.arflix.tv.data.model.ChannelLayout.Empty)
     }
 
     @Volatile private var iptvOrgMemo: Triple<String, Long, Map<String, String>>? = null
@@ -5316,6 +5365,7 @@ class IptvRepository @Inject constructor(
     private fun hiddenLiveNowSectionsKey(): Preferences.Key<String> =
         profileManager.profileStringKey("iptv_hidden_live_now_sections")
     private fun autoSortKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_auto_sort")
+    private fun channelLayoutKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_channel_layout")
     private fun hiddenChannelsKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_hidden_channels")
     private fun hiddenChannelsKeyFor(profileId: String): Preferences.Key<String> =
         profileManager.profileStringKeyFor(profileId, "iptv_hidden_channels")

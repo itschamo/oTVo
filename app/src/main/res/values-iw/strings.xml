@@ -754,6 +754,11 @@
     <string name="live_menu_panel_hint">OK: בחירה · חזרה: סגירה</string>
     <string name="live_selection_hint">%1$d נבחרו · OK: סימון · לחיצה ארוכה על OK: פעולות · חזרה: יציאה</string>
     <string name="live_move_hint">▲▼ הזזה · OK: שמירה · חזרה: ביטול</string>
+    <string name="live_menu_change_category">שינוי קטגוריה</string>
+    <string name="live_menu_bulk_change_category">שינוי קטגוריה (%1$d)</string>
+    <string name="live_menu_bulk_move">העברה (%1$d)</string>
+    <string name="live_menu_move_back">החזרה לקטגוריה המקורית</string>
+    <string name="live_menu_pick_category">העברה לקטגוריה</string>
     <string name="live_cd_channel_hidden">ערוץ מוסתר</string>
     <string name="settings_iptv_favorites_home">ערוצים מועדפים במסך הבית</string>
     <string name="settings_iptv_favorites_home_desc">הצמדת ערוצי IPTV המסומנים בכוכב לראש מסך הבית</string>

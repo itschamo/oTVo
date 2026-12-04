@@ -1103,6 +1103,11 @@
     <string name="live_menu_panel_hint">OK: auswählen · Zurück: schließen</string>
     <string name="live_selection_hint">%1$d ausgewählt · OK: markieren · OK halten: Aktionen · Zurück: beenden</string>
     <string name="live_move_hint">▲▼ Verschieben · OK: speichern · Zurück: abbrechen</string>
+    <string name="live_menu_change_category">Kategorie ändern</string>
+    <string name="live_menu_bulk_change_category">Kategorie ändern (%1$d)</string>
+    <string name="live_menu_bulk_move">Verschieben (%1$d)</string>
+    <string name="live_menu_move_back">Zurück in die eigene Kategorie</string>
+    <string name="live_menu_pick_category">In Kategorie verschieben</string>
     <string name="live_cd_channel_hidden">Ausgeblendeter Sender</string>
     <string name="live_group_enter_pin">PIN eingeben, um diese Gruppe zu öffnen</string>
     <string name="live_group_pin_incorrect">Falsche PIN</string>

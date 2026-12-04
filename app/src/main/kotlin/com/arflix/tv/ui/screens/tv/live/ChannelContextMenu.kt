@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.SwapVert
@@ -28,7 +29,11 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,7 +63,12 @@ internal data class ChannelMenuAction(
     /** A disabled row stays visible (with [subtitleRes] saying why) but OK does nothing. */
     val enabled: Boolean = true,
     val subtitleRes: Int? = null,
+    /** Literal label (a category name) shown instead of [labelRes]. */
+    val label: String? = null,
 )
+
+/** A category the channels can be moved into (long-press "Change category"). */
+internal data class ChannelMoveTarget(val id: String, val label: String)
 
 /** Which channel the menu is open for, and where the selector sits inside it. */
 internal data class ChannelMenuState(
@@ -75,13 +85,24 @@ internal data class ChannelMenuState(
     val bulk: Boolean = false,
     val selectedIds: List<String> = emptyList(),
     val focusedIndex: Int = 0,
+    /** The open list can send channels to another category (playlist or auto-sort group). */
+    val canChangeCategory: Boolean = false,
+    /** Some of the channels were already moved by the user: offer their own category back. */
+    val hasPlacement: Boolean = false,
+    /** Set while the category picker is shown in place of the actions. */
+    val moveTargets: List<ChannelMoveTarget>? = null,
 )
 
 /** What the menu can do; implemented by the Live TV screen. */
 internal class ChannelMenuCallbacks(
     val onSetFavorite: (ids: List<String>, favorite: Boolean) -> Unit,
     val onSetHidden: (ids: List<String>, hidden: Boolean) -> Unit,
-    val onStartMove: (channelId: String) -> Unit,
+    /** TiviMate-style move of one channel or of the checked block. */
+    val onStartMove: (ids: List<String>) -> Unit,
+    /** Shows the category picker for [ids]. */
+    val onPickCategory: (ids: List<String>) -> Unit,
+    /** Moves [ids] into [targetId], or back to their own category when it is null. */
+    val onMoveToCategory: (ids: List<String>, targetId: String?) -> Unit,
     val onStartSelection: (channelId: String) -> Unit,
     val onExitSelection: () -> Unit,
     val onToggleShowHidden: () -> Unit,
@@ -103,6 +124,18 @@ internal fun buildChannelMenuActions(
     showHiddenActive: Boolean,
     callbacks: ChannelMenuCallbacks,
 ): List<ChannelMenuAction> = buildList {
+    val subject = if (state.bulk) state.selectedIds else listOf(state.channelId)
+    state.moveTargets?.let { targets ->
+        if (state.hasPlacement) {
+            add(ChannelMenuAction(R.string.live_menu_move_back, Icons.AutoMirrored.Filled.Undo,
+                { callbacks.onMoveToCategory(subject, null) }))
+        }
+        targets.forEach { target ->
+            add(ChannelMenuAction(R.string.live_menu_change_category, Icons.AutoMirrored.Filled.DriveFileMove,
+                { callbacks.onMoveToCategory(subject, target.id) }, label = target.label))
+        }
+        return@buildList
+    }
     if (state.bulk) {
         val ids = state.selectedIds
         val toAdd = ids.filterNot { it in favorites }
@@ -125,6 +158,14 @@ internal fun buildChannelMenuActions(
             add(ChannelMenuAction(R.string.live_menu_bulk_show, Icons.Filled.Visibility,
                 { callbacks.onSetHidden(toShow, false) }, quantity = toShow.size))
         }
+        if (state.canMove && ids.isNotEmpty()) {
+            add(ChannelMenuAction(R.string.live_menu_bulk_move, Icons.Filled.SwapVert,
+                { callbacks.onStartMove(ids) }, quantity = ids.size))
+        }
+        if (state.canChangeCategory && ids.isNotEmpty()) {
+            add(ChannelMenuAction(R.string.live_menu_bulk_change_category, Icons.AutoMirrored.Filled.DriveFileMove,
+                { callbacks.onPickCategory(ids) }, quantity = ids.size))
+        }
         add(ChannelMenuAction(R.string.live_menu_exit_selection, Icons.Filled.Close, callbacks.onExitSelection))
         return@buildList
     }
@@ -145,11 +186,15 @@ internal fun buildChannelMenuActions(
     }
     add(
         ChannelMenuAction(
-            R.string.live_menu_move_channel, Icons.Filled.SwapVert, { callbacks.onStartMove(id) },
+            R.string.live_menu_move_channel, Icons.Filled.SwapVert, { callbacks.onStartMove(listOf(id)) },
             enabled = state.canMove,
             subtitleRes = if (state.canMove) null else R.string.live_menu_move_unavailable,
         )
     )
+    if (state.canChangeCategory) {
+        add(ChannelMenuAction(R.string.live_menu_change_category, Icons.AutoMirrored.Filled.DriveFileMove,
+            { callbacks.onPickCategory(listOf(id)) }))
+    }
     if (state.canSelect) {
         add(ChannelMenuAction(R.string.live_menu_select_multiple, Icons.Filled.CheckBox,
             { callbacks.onStartSelection(id) }))
@@ -210,10 +255,10 @@ internal fun ChannelContextMenu(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = if (state.bulk) {
-                        stringResource(R.string.live_menu_selected_count, state.selectedIds.size)
-                    } else {
-                        state.channelName
+                    text = when {
+                        state.moveTargets != null -> stringResource(R.string.live_menu_pick_category)
+                        state.bulk -> stringResource(R.string.live_menu_selected_count, state.selectedIds.size)
+                        else -> state.channelName
                     },
                     style = LiveType.CatLabel.copy(
                         color = LiveColors.Fg,
@@ -224,17 +269,32 @@ internal fun ChannelContextMenu(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 12.dp),
                 )
-                actions.forEachIndexed { index, action ->
-                    ChannelMenuItem(
-                        action = action,
-                        focused = index == state.focusedIndex,
-                        onClick = {
-                            onFocusedIndexChange(index)
-                            onAction(index)
-                        },
-                    )
+                // Lazy: the category picker can list hundreds of playlist groups.
+                val listState = rememberLazyListState()
+                LaunchedEffect(state.focusedIndex, actions.size) {
+                    val visible = listState.layoutInfo.visibleItemsInfo
+                    val first = visible.firstOrNull()?.index ?: 0
+                    val last = visible.lastOrNull()?.index ?: 0
+                    if (state.focusedIndex < first || state.focusedIndex >= last) {
+                        listState.scrollToItem((state.focusedIndex - 2).coerceAtLeast(0))
+                    }
                 }
-                Spacer(Modifier.weight(1f))
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    itemsIndexed(actions) { index, action ->
+                        ChannelMenuItem(
+                            action = action,
+                            focused = index == state.focusedIndex,
+                            onClick = {
+                                onFocusedIndexChange(index)
+                                onAction(index)
+                            },
+                        )
+                    }
+                }
                 Text(
                     text = stringResource(R.string.live_menu_panel_hint),
                     style = LiveType.CatLabel.copy(color = LiveColors.FgMute, fontSize = 11.sp),
@@ -276,7 +336,8 @@ private fun ChannelMenuItem(
         )
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-                text = action.quantity?.let { stringResource(action.labelRes, it) }
+                text = action.label?.let { liveCategoryLabel(it) }
+                    ?: action.quantity?.let { stringResource(action.labelRes, it) }
                     ?: stringResource(action.labelRes),
                 style = LiveType.CatLabel.copy(
                     color = contentColor,

@@ -1523,6 +1523,19 @@ class TvViewModel @Inject constructor(
         }
     }
 
+    /** Favourites after a block move (Live TV "move" session on several channels). */
+    fun setFavoriteChannelOrder(orderedIds: List<String>) {
+        viewModelScope.launch {
+            iptvRepository.setFavoriteChannelOrder(orderedIds)
+            scheduleIptvCloudSync()
+        }
+    }
+
+    /** Live TV channels moved to another category or reordered inside an auto-sort group (local). */
+    fun updateChannelLayout(transform: (com.arflix.tv.data.model.ChannelLayout) -> com.arflix.tv.data.model.ChannelLayout) {
+        viewModelScope.launch { iptvRepository.updateChannelLayout(transform) }
+    }
+
     fun setFavoriteChannels(channelIds: Collection<String>, favorite: Boolean) {
         if (channelIds.isEmpty()) return
         viewModelScope.launch {

@@ -48,6 +48,7 @@ data class Genre(val id: Int, val name: String)
 internal const val IPTV_NEW_ROW_TITLE = "IPTV New"
 private const val IPTV_NEW_ROW_LIMIT = 30
 private const val IPTV_CATEGORY_ROW_LIMIT = 60
+private const val IPTV_CATEGORY_CACHE_SIZE = 12
 
 /** What the TV browse hero shows beyond the card's own fields. */
 data class BrowseHeroDetails(
@@ -367,6 +368,13 @@ class SearchViewModel @Inject constructor(
     private var iptvCategoryJob: Job? = null
 
     /** Opens one provider category from the panel; the screen moves the focus once the row is there. */
+    /** Resolved provider categories (row id -> titles), so reopening one is instant. Few entries: titles only. */
+    // shortcut: not cleared when the IPTV provider changes, only with this ViewModel; key it by provider if that matters.
+    private val iptvCategoryCache = object : LinkedHashMap<String, List<MediaItem>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MediaItem>>?): Boolean =
+            size > IPTV_CATEGORY_CACHE_SIZE
+    }
+
     fun openIptvCategory(categoryId: String, label: String) {
         val type = _uiState.value.selectedType
         val mediaType = when (type) {
@@ -374,12 +382,25 @@ class SearchViewModel @Inject constructor(
             DiscoverType.TV_SHOWS -> MediaType.TV
             else -> return
         }
-        iptvCategoryJob?.cancel()
-        iptvCategoryJob = viewModelScope.launch(Dispatchers.IO) {
-            val items = mediaRepository.loadIptvCategoryRow(mediaType, categoryId, IPTV_CATEGORY_ROW_LIMIT)
-            items.forEach { mediaRepository.cacheItem(it) }
-            val row = Category(id = "${type}_iptvcat_$categoryId", title = label, items = items)
+        val rowId = "${type}_iptvcat_$categoryId"
+        fun publish(items: List<MediaItem>) {
+            val row = Category(id = rowId, title = label, items = items)
             _uiState.update { if (it.selectedType == type) it.copy(iptvCategoryRow = row) else it }
+        }
+        iptvCategoryJob?.cancel()
+        synchronized(iptvCategoryCache) { iptvCategoryCache[rowId] }?.let { cached ->
+            publish(cached)
+            return
+        }
+        iptvCategoryJob = viewModelScope.launch(Dispatchers.IO) {
+            // Two updates at most (a first screenful, then the page): the row is not rebuilt per title.
+            val items = mediaRepository.loadIptvCategoryRow(mediaType, categoryId, IPTV_CATEGORY_ROW_LIMIT) { first ->
+                first.forEach { mediaRepository.cacheItem(it) }
+                publish(first)
+            }
+            items.forEach { mediaRepository.cacheItem(it) }
+            if (items.isNotEmpty()) synchronized(iptvCategoryCache) { iptvCategoryCache[rowId] = items }
+            publish(items)
         }
     }
 

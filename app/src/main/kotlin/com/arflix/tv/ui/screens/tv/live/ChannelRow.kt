@@ -110,7 +110,7 @@ fun ChannelRow(
     val editVisuals = LocalChannelEditVisuals.current
     val selectionMode = editVisuals.selection != null
     val isChecked = editVisuals.selection?.contains(channel.id) == true
-    val isMoving = editVisuals.movingId == channel.id
+    val isMoving = channel.id in editVisuals.movingIds
     val isHiddenChannel = channel.id in editVisuals.hidden
     val accent = liveAccent()
     val bg = when {

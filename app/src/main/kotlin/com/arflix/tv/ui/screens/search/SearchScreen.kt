@@ -208,9 +208,15 @@ fun SearchScreen(
     // "Historique" opened from the categories panel: the profile's played titles, first row.
     var historyOpen by rememberSaveable(uiState.selectedType) { mutableStateOf(false) }
     val historyTitle = stringResource(R.string.browse_history)
-    val historyRow = if (historyOpen && uiState.query.isEmpty() && uiState.historyItems.isNotEmpty()) {
-        Category(HISTORY_ROW_ID, historyTitle, uiState.historyItems)
-    } else null
+    val historyShown = historyOpen && uiState.query.isEmpty() && uiState.historyItems.isNotEmpty()
+    val historyRow = remember(historyShown, historyTitle, uiState.historyItems) {
+        if (historyShown) Category(HISTORY_ROW_ID, historyTitle, uiState.historyItems) else null
+    }
+    // Rebuilt only when one of its rows changes, not on every focus move or hero update.
+    val browseCategories = remember(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow, uiState.discoverCategories) {
+        (listOfNotNull(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow) + uiState.discoverCategories)
+            .filter { it.items.isNotEmpty() }
+    }
 
     // Determine which categories to show in rows (filter out empty ones)
     val activeCategories: List<Category> = when {
@@ -226,8 +232,7 @@ fun SearchScreen(
         }
         // The IPTV "Nouveautés" row leads every tab, then New Releases and the other rows.
         // A provider category opened from the categories panel goes first.
-        uiState.query.isEmpty() -> (listOfNotNull(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow) + uiState.discoverCategories)
-            .filter { it.items.isNotEmpty() }
+        uiState.query.isEmpty() -> browseCategories
         else -> emptyList()
     }
     val gridItems = uiState.discoverGridItems

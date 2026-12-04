@@ -792,6 +792,8 @@ class MediaRepository @Inject constructor(
     fun getDefaultCatalogConfigs(): List<CatalogConfig> = buildPreinstalledDefaults()
 
     companion object {
+        /** About one TV screen of posters: shown before the rest of a provider category is resolved. */
+        private const val IPTV_CATEGORY_FIRST_TITLES = 12
         const val STREAMING_COLLECTION_ADDON_URL = "https://pastebin.com/raw/P4gfd98n"
 
         /** Upper bound for a TMDB page used as a catalog row (discover pages are endless). */
@@ -2213,7 +2215,13 @@ class MediaRepository @Inject constructor(
     }
 
     /** Titles of one provider category, in the provider's order (categories panel). */
-    suspend fun loadIptvCategoryRow(mediaType: MediaType, categoryId: String, limit: Int): List<MediaItem> {
+    suspend fun loadIptvCategoryRow(
+        mediaType: MediaType,
+        categoryId: String,
+        limit: Int,
+        // Gets the first resolved titles early, so the row can show before the whole page is matched.
+        onFirstTitles: (suspend (List<MediaItem>) -> Unit)? = null,
+    ): List<MediaItem> {
         val seeds = try {
             iptvRepository?.getDelegatedVodCatalogSeeds(
                 mediaType = mediaType, categoryId = categoryId, keepProviderOrder = true, limit = limit
@@ -2223,7 +2231,12 @@ class MediaRepository @Inject constructor(
         } catch (_: Exception) {
             emptyList()
         }
-        return resolveVodSeeds(seeds.take(limit))
+        val page = seeds.take(limit)
+        if (onFirstTitles == null || page.size <= IPTV_CATEGORY_FIRST_TITLES) return resolveVodSeeds(page)
+        // Each title is a TMDB lookup: a screenful first, then the rest of the page.
+        val first = resolveVodSeeds(page.take(IPTV_CATEGORY_FIRST_TITLES))
+        if (first.isNotEmpty()) onFirstTitles(first)
+        return (first + resolveVodSeeds(page.drop(IPTV_CATEGORY_FIRST_TITLES))).distinctBy { it.id }
     }
 
     /**

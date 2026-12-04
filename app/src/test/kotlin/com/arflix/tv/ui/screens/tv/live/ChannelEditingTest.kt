@@ -1,6 +1,7 @@
 package com.arflix.tv.ui.screens.tv.live
 
 import com.arflix.tv.R
+import com.arflix.tv.data.model.ChannelLayout
 import com.arflix.tv.data.model.IptvChannel
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -42,6 +43,8 @@ class ChannelEditingTest {
     fun onlyFavouritesAndGroupsCanBeReordered() {
         assertThat(isChannelMoveSupported("fav")).isTrue()
         assertThat(isChannelMoveSupported("grp:list_1:abc")).isTrue()
+        assertThat(isChannelMoveSupported("auto:general")).isTrue()
+        assertThat(isChannelMoveSupported("live:cinema")).isFalse()
         assertThat(isChannelMoveSupported("all")).isFalse()
         assertThat(isChannelMoveSupported("recent")).isFalse()
     }
@@ -72,7 +75,8 @@ class ChannelEditingTest {
     }
 
     private val noop = ChannelMenuCallbacks(
-        onSetFavorite = { _, _ -> }, onSetHidden = { _, _ -> }, onStartMove = {}, onStartSelection = {},
+        onSetFavorite = { _, _ -> }, onSetHidden = { _, _ -> }, onStartMove = {}, onPickCategory = {},
+        onMoveToCategory = { _, _ -> }, onStartSelection = {},
         onExitSelection = {}, onToggleShowHidden = {}, onOpenVariants = {},
     )
 
@@ -102,7 +106,8 @@ class ChannelEditingTest {
         var favorited: Pair<List<String>, Boolean>? = null
         val callbacks = ChannelMenuCallbacks(
             onSetFavorite = { ids, favorite -> favorited = ids to favorite }, onSetHidden = { _, _ -> },
-            onStartMove = {}, onStartSelection = {}, onExitSelection = {}, onToggleShowHidden = {}, onOpenVariants = {},
+            onStartMove = {}, onPickCategory = {}, onMoveToCategory = { _, _ -> },
+            onStartSelection = {}, onExitSelection = {}, onToggleShowHidden = {}, onOpenVariants = {},
         )
         val state = ChannelMenuState("a", "A", isFavorite = true, hasVariants = false, bulk = true,
             selectedIds = listOf("a", "b", "c"))
@@ -117,5 +122,76 @@ class ChannelEditingTest {
         assertThat(actions.first().quantity).isEqualTo(2)
         actions.first().onClick()
         assertThat(favorited).isEqualTo(listOf("b", "c") to true)
+    }
+
+    @Test
+    fun blockMoveGathersTheSelectionAndMovesItAsOne() {
+        val session = ChannelMoveSession("list_1:a", "grp:list_1:abc", "scope", news, movingIds = setOf("list_1:a", "list_1:c"))
+        val down = session.step(+1)
+        assertThat(down.order.map { it.id }).containsExactly("list_1:b", "list_1:a", "list_1:c", "list_1:d").inOrder()
+        val bottom = down.step(+1)
+        assertThat(bottom.order.map { it.id }).containsExactly("list_1:b", "list_1:d", "list_1:a", "list_1:c").inOrder()
+        assertThat(bottom.step(+1)).isSameInstanceAs(bottom)
+        assertThat(bottom.step(-2).order.map { it.id }).containsExactly("list_1:a", "list_1:c", "list_1:b", "list_1:d").inOrder()
+    }
+
+    @Test
+    fun favouriteBlockMoveKeepsTheBlockTogether() {
+        val favorites = listOf("a", "b", "c", "d")
+        assertThat(favoriteOrderAfterBlockMove(favorites, setOf("a", "b"), listOf("c", "a", "b", "d")))
+            .containsExactly("c", "a", "b", "d").inOrder()
+    }
+
+    @Test
+    fun autoSortLayoutMovesChannelsAndKeepsTheUserOrder() {
+        val ids = mapOf(
+            AutoSortGroup.General.id to listOf("tf1", "m6"),
+            AutoSortGroup.Other.id to listOf("ab1_fhd", "x"),
+        )
+        // "ab1_hd" is the stored id; its FHD variant is the group's entry.
+        val variants = mapOf("ab1_hd" to listOf("ab1_fhd", "ab1_hd"), "ab1_fhd" to listOf("ab1_fhd", "ab1_hd"))
+        val layout = ChannelLayout(
+            placement = mapOf("ab1_hd" to AutoSortGroup.General.id),
+            order = mapOf(AutoSortGroup.General.id to listOf("ab1_fhd", "tf1")),
+        )
+        val result = applyAutoSortLayout(ids, variants, layout)
+        assertThat(result.getValue(AutoSortGroup.General.id)).containsExactly("ab1_fhd", "tf1", "m6").inOrder()
+        assertThat(result.getValue(AutoSortGroup.Other.id)).containsExactly("x")
+        assertThat(applyAutoSortLayout(ids, variants, ChannelLayout.Empty)).isSameInstanceAs(ids)
+        // A group emptied by the moves leaves the sidebar.
+        assertThat(applyAutoSortLayout(ids, emptyMap(), ChannelLayout(placement = mapOf("x" to AutoSortGroup.General.id, "ab1_fhd" to AutoSortGroup.General.id))))
+            .doesNotContainKey(AutoSortGroup.Other.id)
+    }
+
+    @Test
+    fun groupPlacementMovesChannelsBetweenPlaylistGroups() {
+        val sport = channel("list_1:s", group = "Sport")
+        val layout = ChannelLayout(placement = mapOf("list_1:s" to "grp:list_1:abc", "list_1:b" to "grp:list_1:other"))
+        val result = applyGroupPlacements(news, "grp:list_1:abc", layout, "News", listOf(sport))
+        assertThat(result.map { it.id }).containsExactly("list_1:a", "list_1:c", "list_1:d", "list_1:s").inOrder()
+        assertThat(result.last().source.group).isEqualTo("News")
+        assertThat(channelOrderGroupKey(result.last())).isEqualTo("list_1|News")
+    }
+
+    @Test
+    fun categoryPickerListsTargetsAndTheWayBack() {
+        var moved: Pair<List<String>, String?>? = null
+        val callbacks = ChannelMenuCallbacks(
+            onSetFavorite = { _, _ -> }, onSetHidden = { _, _ -> }, onStartMove = {}, onPickCategory = {},
+            onMoveToCategory = { ids, target -> moved = ids to target },
+            onStartSelection = {}, onExitSelection = {}, onToggleShowHidden = {}, onOpenVariants = {},
+        )
+        val targets = listOf(ChannelMoveTarget(AutoSortGroup.General.id, AutoSortGroup.General.id))
+        val state = ChannelMenuState("ab1", "AB1", isFavorite = false, hasVariants = false,
+            canChangeCategory = true, hasPlacement = true, moveTargets = targets)
+        val actions = buildChannelMenuActions(state, emptySet(), emptySet(), showHiddenActive = false, callbacks = callbacks)
+        assertThat(actions.map { it.labelRes }).containsExactly(
+            R.string.live_menu_move_back, R.string.live_menu_change_category,
+        ).inOrder()
+        assertThat(actions[1].label).isEqualTo(AutoSortGroup.General.id)
+        actions[1].onClick()
+        assertThat(moved).isEqualTo(listOf("ab1") to AutoSortGroup.General.id)
+        actions[0].onClick()
+        assertThat(moved).isEqualTo(listOf("ab1") to null)
     }
 }

@@ -31,6 +31,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.tv.material3.Text
 import com.arflix.tv.R
 import com.arflix.tv.data.repository.IptvPlaylistEntry
+import com.arflix.tv.network.UdpDns
 import com.arflix.tv.server.PhoneInputServer
 import com.arflix.tv.ui.components.PhoneInputPanel
 import com.arflix.tv.ui.screens.settings.SettingsViewModel
@@ -76,8 +77,12 @@ fun RemoteSetupScreen(
                 PhoneInputServer.Field(stringResource(R.string.settings_label_username)),
                 PhoneInputServer.Field(stringResource(R.string.settings_label_password), secret = true),
                 PhoneInputServer.Field(stringResource(R.string.settings_label_epg_sources), multiline = true),
+                // Optional DNS servers (e.g. 1.1.1.1), applied like Settings > Custom DNS before the source loads.
+                PhoneInputServer.Field(stringResource(R.string.dns_custom_primary)),
+                PhoneInputServer.Field(stringResource(R.string.dns_custom_secondary)),
             ),
             onValues = { values ->
+                remoteSetupDns(values)?.let { (primary, secondary) -> viewModel.setCustomDns(primary, secondary) }
                 val entry = remoteSetupPlaylist(values, defaultName)
                 if (entry != null) {
                     viewModel.addRemoteIptvPlaylist(entry)
@@ -115,6 +120,18 @@ internal fun remoteSetupPlaylist(values: List<String>, defaultName: String, id: 
         enabled = true,
         epgUrls = epg,
     )
+}
+
+/**
+ * The DNS servers typed on the phone page (fields 5 and 6), or null when DNS 1 is blank or an
+ * address is not a valid IPv4: an invalid entry never replaces the current DNS.
+ */
+internal fun remoteSetupDns(values: List<String>): Pair<String, String>? {
+    val primary = values.getOrNull(5)?.trim().orEmpty()
+    val secondary = values.getOrNull(6)?.trim().orEmpty()
+    if (!UdpDns.isValidIpv4(primary)) return null
+    if (secondary.isNotEmpty() && !UdpDns.isValidIpv4(secondary)) return null
+    return primary to secondary
 }
 
 @Composable

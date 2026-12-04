@@ -1170,6 +1170,11 @@
     <string name="live_menu_panel_hint">OK : choisir · Retour : fermer</string>
     <string name="live_selection_hint">%1$d sélectionnée(s) · OK : cocher · Appui long OK : actions · Retour : quitter</string>
     <string name="live_move_hint">▲▼ Déplacer · OK : valider · Retour : annuler</string>
+    <string name="live_menu_change_category">Changer de catégorie</string>
+    <string name="live_menu_bulk_change_category">Changer de catégorie (%1$d)</string>
+    <string name="live_menu_bulk_move">Déplacer (%1$d)</string>
+    <string name="live_menu_move_back">Remettre dans sa catégorie d\'origine</string>
+    <string name="live_menu_pick_category">Déplacer vers la catégorie</string>
     <string name="live_cd_channel_hidden">Chaîne masquée</string>
     <string name="ratings">Notes des Épisodes</string>
 
