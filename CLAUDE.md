@@ -117,21 +117,32 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   dans le même panneau (`moveTargets`, LazyColumn ; Retour/Gauche revient aux actions) : groupes `auto:*` (tous) si le tri auto est actif, sinon
   groupes fournisseur visibles ; « Remettre dans sa catégorie d'origine » si la chaîne a déjà été déplacée.
   Persistance : `ChannelLayout` (data/model, `placement` id → catégorie, `order` par groupe auto), DataStore local par profil
-  `iptv_channel_layout` (`IptvRepository.observeChannelLayout/updateChannelLayout`, non synchronisé cloud). Ordre des groupes fournisseur :
+  `iptv_channel_layout` (`IptvRepository.observeChannelLayout/updateChannelLayout`, non synchronisé cloud ; décodé seulement quand la clé
+  change, sur `Dispatchers.Default`). Ordre des groupes fournisseur :
   toujours `setGroupChannelOrder` (synchro ARVIO Web) ; Favoris en bloc : `setFavoriteChannelOrder`. Application sans nouveau scan (tous paliers) :
   `applyAutoSortLayout` sur les ids de `AutoSortRows` (`displayAutoSortRows`, variantes FHD/HD/SD suivies), `applyGroupPlacements` dans le
   groupe `grp:*` ouvert (chaînes ajoutées lues sur IO, montrées comme membres du groupe). Le fournisseur n'est jamais modifié : désactiver le tri
   auto réaffiche ses groupes (avec les seuls placements `grp:*`). Test : `ChannelEditingTest`.
-- **Catégories fournisseur Films / Séries (latence)** : `SearchViewModel.openIptvCategory` sert depuis un cache LRU (12 rangées, par type +
-  catégorie) puis, sinon, publie d'abord les 12 premiers titres résolus (`MediaRepository.loadIptvCategoryRow(onFirstTitles)`), puis la page
-  de 60 : deux mises à jour au plus. Tout le travail reste sur IO ; `SearchScreen` mémorise `historyRow` et les rangées (`browseCategories`)
+- **Catégories fournisseur Films / Séries (latence)** : `SearchViewModel.openIptvCategory` sert depuis un cache LRU (12 rangées, clé =
+  `IptvRepository.vodCatalogScopeKey()` (profil + sources actives) + type + catégorie ; une requête plus ancienne ou annulée ne publie jamais,
+  jeton `iptvCategoryRequest`) puis, sinon, publie d'abord les 12 premiers titres résolus (`MediaRepository.loadIptvCategoryRow(onFirstTitles)`), puis la page
+  de 60 : deux mises à jour au plus. Résolution TMDB (`resolveVodSeeds`) limitée par `PerformanceTier.artworkConcurrency` (1/2/3). Tout le travail reste sur IO ; `SearchScreen` mémorise `historyRow` et les rangées (`browseCategories`)
   pour ne pas les reconstruire à chaque recomposition.
 - **Premier lancement, QR code** (`ui/screens/setup/RemoteSetupScreen.kt`) : la page téléphone envoie nom, URL du serveur, identifiant,
   mot de passe, EPG, puis **DNS 1 / DNS 2** facultatifs (champs 5 et 6, `remoteSetupDns`) ; une IPv4 valide est appliquée via
-  `SettingsViewModel.setCustomDns` (même effet que Réglages > DNS personnalisé), avant l'ajout de la source ; vide ou invalide → DNS inchangé.
+  `SettingsViewModel.addRemoteIptvPlaylist(entry, dns)` (même effet que Réglages > DNS personnalisé, `saveCustomDns` attendu dans la même
+  tâche **avant** l'enregistrement de la source : le 1er téléchargement n'utilise jamais le DNS du FAI) ; vide ou invalide → DNS inchangé.
   Test : `RemoteSetupDnsTest`.
 - **Guide des actions TV** (`LiveTvScreen`) : `actionGuideNowNext` est un `GuideOverlay` (EpgProgramActions.kt, lecture par clé, égalité
   par identité), jamais une copie de `snapshot.nowNext` ; la table des clés d'identité EPG n'est construite (lazy) qu'à la première action.
+
+- **Filtre Enfants au démarrage** (`KidsContentFilter`) : niveau initial lu dans le miroir `kids_content_level` (dernier niveau vu,
+  mis à jour à chaque changement) ; la lecture bloquante du profil (1 s max) ne sert plus qu'au tout premier démarrage sans miroir.
+- **Telegram retiré du binaire** : pas d'identifiants officiels, donc `libtdjni.so` est supprimé de `jniLibs` (≈ 39 Mo ARM) ;
+  `TelegramClient.isAvailable` attrape l'absence et désactive l'intégration. Ne pas réajouter la lib sans identifiants valides.
+  `unraid/`, `ca_profile.xml`, `templates/` restent : référencés par `scripts/*unraid*` (outillage ARVIO Web, hors APK).
+- **CI GitHub** : seul `actionlint.yml` est gardé. Les workflows ARVIO (déploiement web/Cloudflare `deploy-web`, `deploy-resolver`,
+  image Unraid GHCR `unraid-web`, `build-check` des sites, `labeler`) sont supprimés : ils publiaient vers l'infrastructure d'ARVIO.
 
 ## Build & Déploiement Shield
 - **Git local uniquement** : le remote `origin` (dépôt ARVIO d'origine) a été retiré ; ne jamais faire de `git push` ni réajouter ce remote.

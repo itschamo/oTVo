@@ -60,7 +60,7 @@ for path in (args.apk, args.aab):
         libs = [name for name in names if name.endswith(".so")]
         assert not any("/x86" in name for name in libs), "Emulator ABI in public release"
         for abi in ("arm64-v8a", "armeabi-v7a"):
-            for library in ("libtdjni.so", "libdiscord_partner_sdk.so", "libarvio_native.so"):
+            for library in ("libdiscord_partner_sdk.so", "libarvio_native.so"):  # oTVo: no TDLib (Telegram off)
                 assert any(name.endswith(f"/{abi}/{library}") for name in libs), f"Missing {abi}/{library}"
         dex = [name for name in names if name.endswith(".dex")]
         assert any(api_hash[1].encode() in archive.read(name) for name in dex), "Telegram configuration absent from binary"

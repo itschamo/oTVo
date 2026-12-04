@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -99,13 +100,21 @@ class KidsContentFilter @Inject constructor(
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
     private val pending = ConcurrentHashMap<String, Int>()
 
+    /** Last cap seen, mirrored so the filter starts filtered without waiting on the profile store. */
+    private val levelPrefs = context.getSharedPreferences(LEVEL_PREFS_NAME, Context.MODE_PRIVATE)
+
     /**
-     * Read once, blocking, when the filter is created (the first kids-aware screen): a
-     * null start would show that screen unfiltered until the profile store answers, and
-     * Home's billboard keeps whatever title it picks in that moment.
+     * Start level: a null start would show the first kids-aware screen unfiltered until the
+     * profile store answers. Taken from the mirror of the last cap (no wait on the main
+     * thread); only without a mirror (first start of this version) is the store read
+     * blocking, as before, so a kids profile is never shown unfiltered.
      */
-    private val initialLevel = runBlocking(Dispatchers.IO) {
-        withTimeoutOrNull(INITIAL_READ_TIMEOUT_MS) { profileRepository.getActiveProfile()?.kidsLevel }
+    private val initialLevel: KidsAgeLevel? = when (val stored = levelPrefs.getString(KEY_LAST_LEVEL, null)) {
+        LEVEL_NONE -> null
+        else -> stored?.let { name -> KidsAgeLevel.entries.firstOrNull { it.name == name } }
+            ?: runBlocking(Dispatchers.IO) {
+                withTimeoutOrNull(INITIAL_READ_TIMEOUT_MS) { profileRepository.getActiveProfile()?.kidsLevel }
+            }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -126,6 +135,11 @@ class KidsContentFilter @Inject constructor(
     init {
         scope.launch { runLookups() }
         scope.launch { flushResults() }
+        scope.launch {
+            state.map { it.level }.distinctUntilChanged().collect { level ->
+                levelPrefs.edit().putString(KEY_LAST_LEVEL, level?.name ?: LEVEL_NONE).apply()
+            }
+        }
     }
 
     /**
@@ -291,6 +305,9 @@ class KidsContentFilter @Inject constructor(
         private const val FLUSH_INTERVAL_MS = 300L
         private const val MAX_STORED = 20_000
         private const val INITIAL_READ_TIMEOUT_MS = 1_000L
+        private const val LEVEL_PREFS_NAME = "kids_content_level"
+        private const val KEY_LAST_LEVEL = "last_level"
+        private const val LEVEL_NONE = "none"
         const val UNRATED = -1
         internal const val NO_CERTIFICATION = -2
 

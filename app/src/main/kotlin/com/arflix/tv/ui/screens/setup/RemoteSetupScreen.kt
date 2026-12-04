@@ -82,11 +82,14 @@ fun RemoteSetupScreen(
                 PhoneInputServer.Field(stringResource(R.string.dns_custom_secondary)),
             ),
             onValues = { values ->
-                remoteSetupDns(values)?.let { (primary, secondary) -> viewModel.setCustomDns(primary, secondary) }
+                val dns = remoteSetupDns(values)
                 val entry = remoteSetupPlaylist(values, defaultName)
                 if (entry != null) {
-                    viewModel.addRemoteIptvPlaylist(entry)
+                    // The DNS is applied first, inside the same job, before the source is saved.
+                    viewModel.addRemoteIptvPlaylist(entry, dns)
                     received = true
+                } else {
+                    dns?.let { (primary, secondary) -> viewModel.setCustomDns(primary, secondary) }
                 }
             },
             qrSize = 200.dp,

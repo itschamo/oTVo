@@ -38,6 +38,7 @@ import com.google.gson.stream.JsonReader
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -1202,6 +1203,12 @@ class IptvRepository @Inject constructor(
         val sourceSignature: String = "",
         val discoveredEpgUrls: List<String> = emptyList()
     )
+
+    /** Active profile + sources: what a provider VOD category id belongs to (cache keys). */
+    suspend fun vodCatalogScopeKey(): String {
+        val config = observeConfig().first()
+        return "${profileManager.getProfileIdSync()}|${activePlaylists(config).hashCode()}|${activeStalkerPortals(config).hashCode()}"
+    }
 
     fun observeConfig(): Flow<IptvConfig> {
         if (!com.arflix.tv.BuildConfig.PARTNER_MANAGEMENT_ENABLED) return observePersonalConfig()
@@ -3144,8 +3151,12 @@ class IptvRepository @Inject constructor(
     /** Live TV channels moved by the user (other category, auto-group order). Local to this device and profile. */
     fun observeChannelLayout(): Flow<com.arflix.tv.data.model.ChannelLayout> =
         profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
-            decodeChannelLayout(prefs[channelLayoutKey()].orEmpty())
-        }.distinctUntilChanged()
+            prefs[channelLayoutKey()].orEmpty()
+        }
+            // Decoded only when this key changes, not on every settings write, and off the main thread.
+            .distinctUntilChanged()
+            .map { decodeChannelLayout(it) }
+            .flowOn(Dispatchers.Default)
 
     suspend fun updateChannelLayout(
         transform: (com.arflix.tv.data.model.ChannelLayout) -> com.arflix.tv.data.model.ChannelLayout,

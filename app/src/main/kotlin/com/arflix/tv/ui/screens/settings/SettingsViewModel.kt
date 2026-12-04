@@ -2520,21 +2520,24 @@ class SettingsViewModel @Inject constructor(
         val secondaryIp = secondary.trim()
         if (!UdpDns.isValidIpv4(primaryIp)) return false
         if (secondaryIp.isNotEmpty() && !UdpDns.isValidIpv4(secondaryIp)) return false
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                OkHttpProvider.setCustomDnsServers(primaryIp, secondaryIp)
-            }
-            context.settingsDataStore.edit { prefs ->
-                prefs[dnsCustomPrimaryKey] = primaryIp
-                if (secondaryIp.isEmpty()) prefs.remove(dnsCustomSecondaryKey) else prefs[dnsCustomSecondaryKey] = secondaryIp
-            }
-            _uiState.value = _uiState.value.copy(
-                dnsCustomPrimary = primaryIp,
-                dnsCustomSecondary = secondaryIp
-            )
-            applyDnsProvider("custom")
-        }
+        viewModelScope.launch { saveCustomDns(primaryIp, secondaryIp) }
         return true
+    }
+
+    /** Stores and activates already validated DNS servers; returns once requests use them. */
+    private suspend fun saveCustomDns(primaryIp: String, secondaryIp: String) {
+        withContext(Dispatchers.IO) {
+            OkHttpProvider.setCustomDnsServers(primaryIp, secondaryIp)
+        }
+        context.settingsDataStore.edit { prefs ->
+            prefs[dnsCustomPrimaryKey] = primaryIp
+            if (secondaryIp.isEmpty()) prefs.remove(dnsCustomSecondaryKey) else prefs[dnsCustomSecondaryKey] = secondaryIp
+        }
+        _uiState.value = _uiState.value.copy(
+            dnsCustomPrimary = primaryIp,
+            dnsCustomSecondary = secondaryIp
+        )
+        applyDnsProvider("custom")
     }
 
     private suspend fun applyDnsProvider(value: String) {
@@ -3926,9 +3929,14 @@ class SettingsViewModel @Inject constructor(
         if (updated != current) persistStalkerPortals(updated)
     }
 
-    /** Adds a source sent from a phone or PC, after the stored list so none is lost. */
-    fun addRemoteIptvPlaylist(entry: IptvPlaylistEntry) {
+    /**
+     * Adds a source sent from a phone or PC, after the stored list so none is lost. [dns]
+     * (validated IPv4 servers) is active before the source is saved, so its first download
+     * does not go through the ISP resolver.
+     */
+    fun addRemoteIptvPlaylist(entry: IptvPlaylistEntry, dns: Pair<String, String>? = null) {
         viewModelScope.launch {
+            dns?.let { (primary, secondary) -> saveCustomDns(primary, secondary) }
             val stored = withContext(Dispatchers.IO) { iptvRepository.observePersonalConfig().first() }.playlists
             _uiState.value = _uiState.value.copy(iptvPlaylists = stored)
             saveIptvPlaylists(stored + entry)

@@ -2288,7 +2288,8 @@ class MediaRepository @Inject constructor(
 
     private suspend fun resolveVodSeeds(seeds: List<IptvRepository.VodCatalogSeed>): List<MediaItem> = coroutineScope {
         if (seeds.isEmpty()) return@coroutineScope emptyList()
-        val permits = Semaphore(6)
+        // TMDB lookups by hardware tier: 1 (LITE) / 2 (BALANCED) / 3 (FULL), not a fixed 6.
+        val permits = Semaphore(com.arflix.tv.util.PerformanceMode.tier.artworkConcurrency.coerceAtLeast(1))
         seeds.map { seed ->
             async {
                 permits.withPermit {

@@ -340,6 +340,7 @@ class SearchViewModel @Inject constructor(
     /** Loads apart from the TMDB rows: the provider's VOD list can be a large download. */
     private fun loadIptvNewRow(type: DiscoverType) {
         iptvNewRowJob?.cancel()
+        iptvCategoryRequest = null
         iptvCategoryJob?.cancel()
         _uiState.update { it.copy(iptvNewRow = null, iptvCategories = emptyList(), iptvCategoryRow = null) }
         iptvNewRowJob = viewModelScope.launch(Dispatchers.IO) {
@@ -366,10 +367,11 @@ class SearchViewModel @Inject constructor(
     }
 
     private var iptvCategoryJob: Job? = null
+    @Volatile private var iptvCategoryRequest: Any? = null
 
     /** Opens one provider category from the panel; the screen moves the focus once the row is there. */
     /** Resolved provider categories (row id -> titles), so reopening one is instant. Few entries: titles only. */
-    // shortcut: not cleared when the IPTV provider changes, only with this ViewModel; key it by provider if that matters.
+    // Keyed by profile + active sources too: category ids ("12") repeat from one provider to another.
     private val iptvCategoryCache = object : LinkedHashMap<String, List<MediaItem>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MediaItem>>?): Boolean =
             size > IPTV_CATEGORY_CACHE_SIZE
@@ -383,29 +385,37 @@ class SearchViewModel @Inject constructor(
             else -> return
         }
         val rowId = "${type}_iptvcat_$categoryId"
+        // A cancelled or older request never replaces the row of the category opened since.
+        val request = Any()
+        iptvCategoryRequest = request
         fun publish(items: List<MediaItem>) {
             val row = Category(id = rowId, title = label, items = items)
-            _uiState.update { if (it.selectedType == type) it.copy(iptvCategoryRow = row) else it }
+            _uiState.update {
+                if (iptvCategoryRequest === request && it.selectedType == type) it.copy(iptvCategoryRow = row) else it
+            }
         }
         iptvCategoryJob?.cancel()
-        synchronized(iptvCategoryCache) { iptvCategoryCache[rowId] }?.let { cached ->
-            publish(cached)
-            return
-        }
         iptvCategoryJob = viewModelScope.launch(Dispatchers.IO) {
+            val cacheKey = "${iptvRepository?.vodCatalogScopeKey().orEmpty()}|$rowId"
+            synchronized(iptvCategoryCache) { iptvCategoryCache[cacheKey] }?.let { cached ->
+                publish(cached)
+                return@launch
+            }
             // Two updates at most (a first screenful, then the page): the row is not rebuilt per title.
             val items = mediaRepository.loadIptvCategoryRow(mediaType, categoryId, IPTV_CATEGORY_ROW_LIMIT) { first ->
                 first.forEach { mediaRepository.cacheItem(it) }
                 publish(first)
             }
             items.forEach { mediaRepository.cacheItem(it) }
-            if (items.isNotEmpty()) synchronized(iptvCategoryCache) { iptvCategoryCache[rowId] = items }
+            if (items.isNotEmpty()) synchronized(iptvCategoryCache) { iptvCategoryCache[cacheKey] = items }
+            ensureActive()
             publish(items)
         }
     }
 
     /** Closes the opened provider category row (the history row takes the first place instead). */
     fun closeIptvCategory() {
+        iptvCategoryRequest = null
         iptvCategoryJob?.cancel()
         _uiState.update { it.copy(iptvCategoryRow = null) }
     }
