@@ -296,15 +296,6 @@ class DiscoverFiltersTest {
         assertEquals(listOf("ja", "ko", "hi"), DISCOVER_LANGUAGES)
     }
 
-    @Test fun everyOfferedLanguageHasATextOfItsOwnRatherThanAnEnglishFallback() {
-        // The English-only table in Constants is the trap here: a language without its own text
-        // would read "Japanese" in the German menu.
-        DISCOVER_LANGUAGES.forEach { code ->
-            assertNotNull("no text for $code", languageNameRes(code))
-        }
-        assertNull("a code nobody offers has no text either", languageNameRes("de"))
-    }
-
     @Test fun aLanguageSwitchesTheRowsOverToTheGridLikeEveryOtherFilter() {
         assertTrue(SearchUiState(language = "ko").hasDiscoverFilters)
         assertFalse(SearchUiState(language = null).hasDiscoverFilters)

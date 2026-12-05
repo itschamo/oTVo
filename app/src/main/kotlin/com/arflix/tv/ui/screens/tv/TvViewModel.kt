@@ -46,6 +46,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
@@ -125,7 +126,20 @@ class TvViewModel @Inject constructor(
     private val sportsRepository: com.arflix.tv.data.repository.SportsRepository,
     val sportsAddons: com.arflix.tv.data.repository.SportsAddonRepository,
     private val profileManager: com.arflix.tv.data.repository.ProfileManager,
+    private val tvHistoryRepository: com.arflix.tv.data.repository.TvHistoryRepository,
 ) : ViewModel() {
+
+    /** TV history (live + replay), newest first: the player's recent row and the Historique panel. */
+    val tvHistory: StateFlow<List<com.arflix.tv.data.repository.TvHistoryEntry>> = tvHistoryRepository.observe()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    fun recordTvHistory(entry: com.arflix.tv.data.repository.TvHistoryEntry) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { tvHistoryRepository.record(entry) } }
+    }
+
+    fun clearTvHistory() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { tvHistoryRepository.clear() } }
+    }
 
     suspend fun loadSportsGuideArtwork() = sportsRepository.loadGuideArtwork()
 

@@ -109,6 +109,7 @@ import com.arflix.tv.util.deviceHasTouchScreen
 import com.arflix.tv.util.findActivity
 import com.arflix.tv.util.settingsDataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -426,6 +427,17 @@ class MainActivity : ComponentActivity() {
             }.collectAsStateWithLifecycle(initialValue = initialAppLanguage)
             LaunchedEffect(appLanguage) {
                 mediaRepository.get().contentLanguage = appLanguage
+            }
+            // Default audio follows the OS language until the profile picks one itself.
+            LaunchedEffect(activeProfileId) {
+                val profileId = profileManager.get().getProfileId()
+                val key = profileManager.get().profileStringKeyFor(profileId, "default_audio_language")
+                val autoKey = profileManager.get().profileStringKeyFor(profileId, com.arflix.tv.util.AUTO_DEFAULT_AUDIO_KEY_NAME)
+                runCatching {
+                    this@MainActivity.settingsDataStore.edit { prefs ->
+                        com.arflix.tv.util.followSystemAudioLanguage(prefs, key, autoKey, com.arflix.tv.util.systemAudioLanguage())
+                    }
+                }
             }
             val deviceType = when (deviceModeOverride) {
                 "tv" -> DeviceType.TV
@@ -903,6 +915,15 @@ fun ArflixApp(
     val canResolvePartnerLink = canOpenPendingLink && authState !is AuthState.Loading &&
         currentRoute != null && currentRoute != Screen.Login.route && currentRoute != Screen.ProfileSelection.route &&
         partnerLifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    // oTVo always opens on Home: a back stack restored after a process restart must not reopen TV, Films or Settings.
+    // Runs once per activity, before the pending launcher/partner links below navigate on top of Home.
+    LaunchedEffect(Unit) {
+        val restored = navController.currentDestination?.route?.substringBefore('?') ?: return@LaunchedEffect
+        if (restored in setOf(Screen.Home.route, Screen.ProfileSelection.route, Screen.Login.route, Screen.RemoteSetup.route)) return@LaunchedEffect
+        if (!navController.popBackStack(Screen.Home.route, inclusive = false)) {
+            navController.navigate(Screen.Home.route) { popUpTo(0) { inclusive = true }; launchSingleTop = true }
+        }
+    }
     var partnerRetry by remember(pendingPartnerOpenLink?.ticket) { mutableStateOf(0) }
     var partnerLinkFailed by remember(pendingPartnerOpenLink?.ticket) { mutableStateOf(false) }
     var iptvFullscreen by remember { mutableStateOf(false) }

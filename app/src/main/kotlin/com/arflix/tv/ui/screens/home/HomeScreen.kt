@@ -990,7 +990,8 @@ fun HomeScreen(
     val focusState = rememberSaveable(currentProfile?.id, saver = HomeFocusState.Saver) { HomeFocusState() }
     // TV Home has no billboard: the focus-driven hero above the rows replaces it. A focus
     // state saved while the old billboard held focus must not keep pointing at it.
-    LaunchedEffect(Unit) { focusState.isHeroFocused = false }
+    // Entering Home (from the side navigation or a restored state) puts the focus on the rows: the pill stays hidden.
+    LaunchedEffect(Unit) { focusState.isHeroFocused = false; focusState.isSidebarFocused = false }
     val fastScrollThresholdMs = 650L
     // How long the D-pad must sit still before the hero starts a live IPTV preview.
     // This gates only the IPTV branch of heroVideoUrl (collection MP4s skip it), so it is
@@ -2752,7 +2753,11 @@ internal fun HomeInputLayer(
                             } else {
                                 when (val navItem = topBarFocusedItem(focusState.sidebarFocusIndex, hasProfile)) {
                                     SidebarItem.SEARCH -> onNavigateToSearch()
-                                    SidebarItem.HOME -> Unit
+                                    // Like Settings: choosing Home closes the pill and returns to the rows.
+                                    SidebarItem.HOME -> {
+                                        focusState.isSidebarFocused = false
+                                        focusState.lastNavEventTime = SystemClock.elapsedRealtime()
+                                    }
                                     SidebarItem.WATCHLIST -> onNavigateToWatchlist()
                                     SidebarItem.TV -> onNavigateToTv(null, null)
                                     SidebarItem.SETTINGS -> onNavigateToSettings()

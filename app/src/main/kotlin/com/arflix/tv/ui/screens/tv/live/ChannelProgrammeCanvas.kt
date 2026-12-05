@@ -44,8 +44,6 @@ internal fun ChannelProgrammeCanvas(
     val measurer = rememberTextMeasurer(cacheSize = 4)
     val progressColor = liveAccent()
     val time = formatClock(program.startUtcMillis)
-    val minutes = ((program.endUtcMillis - program.startUtcMillis) / 60_000L).coerceAtLeast(0)
-    val duration = stringResource(R.string.live_label_duration_min, minutes)
     val badge = when {
         width < 150.dp -> null
         isPast && isCatchupSupported -> stringResource(R.string.live_badge_archive)
@@ -70,14 +68,11 @@ internal fun ChannelProgrammeCanvas(
             val badgeWidth = badgeLayout?.let { it.size.width + 8.dp.toPx() } ?: 0f
             val titleX = if (badgeLayout != null) badgeWidth + 6.dp.toPx() else 0f
             val title = measurer.measure(program.title,
-                LiveType.CellTitle.copy(color = titleColor, fontSize = 10.sp, lineHeight = 12.sp),
-                overflow = TextOverflow.Ellipsis, maxLines = if (width < 120.dp) 2 else 1,
+                // Same size/weight as the channel name, one line, no start/end time inside the cell.
+                LiveType.CellTitle.copy(color = titleColor, fontSize = 11.sp, lineHeight = 13.sp),
+                overflow = TextOverflow.Ellipsis, maxLines = 1,
                 constraints = Constraints(maxWidth = (available - titleX).toInt().coerceAtLeast(1)))
-            val footer = if (width >= 120.dp) measurer.measure(
-                "$time - ${formatClock(program.endUtcMillis)}",
-                LiveType.TimeMono.copy(color = LiveColors.FgDim, fontSize = 8.sp, lineHeight = 10.sp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                constraints = Constraints(maxWidth = available)) else null
+            val titleY = ((size.height - title.size.height) / 2f).coerceAtLeast(0f)
             onDrawBehind {
                 val origin = Offset(1.dp.toPx(), 1.dp.toPx())
                 val cellSize = Size((size.width - 2.dp.toPx()).coerceAtLeast(0f), (size.height - 2.dp.toPx()).coerceAtLeast(0f))
@@ -85,13 +80,13 @@ internal fun ChannelProgrammeCanvas(
                 drawRoundRect(if (isNow) LiveColors.FocusBg else LiveColors.Panel, origin, cellSize, radius)
                 if (isNow && nowProgress > 0f) drawLiveProgress(nowProgress, progressColor)
                 if (badgeLayout != null) {
+                    val badgeY = (size.height - badgeLayout.size.height) / 2f
                     drawRoundRect(LiveColors.PanelRaised,
-                        Offset(x, 5.dp.toPx()), Size(badgeWidth, badgeLayout.size.height + 1.dp.toPx()), CornerRadius(3.dp.toPx()))
+                        Offset(x, badgeY - 0.5.dp.toPx()), Size(badgeWidth, badgeLayout.size.height + 1.dp.toPx()), CornerRadius(3.dp.toPx()))
                     drawText(badgeLayout, color = LiveColors.FgDim,
-                        topLeft = Offset(x + 4.dp.toPx(), 5.5.dp.toPx()))
+                        topLeft = Offset(x + 4.dp.toPx(), badgeY))
                 }
-                drawText(title, topLeft = Offset(x + titleX, 5.dp.toPx()))
-                if (footer != null) drawText(footer, topLeft = Offset(x, size.height - 5.dp.toPx() - footer.size.height))
+                drawText(title, topLeft = Offset(x + titleX, titleY))
             }
         })
 }

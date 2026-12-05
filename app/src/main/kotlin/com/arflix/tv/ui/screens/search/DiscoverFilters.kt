@@ -9,7 +9,7 @@ import com.arflix.tv.util.ContentRating
  * leaves it again as soon as it has done its job.
  */
 enum class DiscoverFilterId {
-    TYPE, GENRE, SORT, RATING, YEAR, CERTIFICATION, LANGUAGE, HIDE_WATCHED, CLEAR
+    TYPE, GENRE, SORT, RATING, CERTIFICATION, HIDE_WATCHED, CLEAR
 }
 
 /**

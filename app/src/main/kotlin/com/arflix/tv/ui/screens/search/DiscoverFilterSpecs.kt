@@ -2,9 +2,7 @@ package com.arflix.tv.ui.screens.search
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.FilterAltOff
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.StarBorder
@@ -14,7 +12,6 @@ import androidx.compose.ui.res.stringResource
 import com.arflix.tv.R
 import com.arflix.tv.ui.components.movieGenreNameRes
 import com.arflix.tv.ui.components.tvGenreNameRes
-import java.util.Calendar
 
 /**
  * Builds the discover row and its panels out of the current filter state.
@@ -31,10 +28,7 @@ internal data class DiscoverFilterActions(
     val onMatchAllGenres: (Boolean) -> Unit,
     val onSelectSort: (SortOption) -> Unit,
     val onSetRating: (RatingFilter) -> Unit,
-    val onSelectDecade: (Decade?) -> Unit,
-    val onSelectYear: (Int?) -> Unit,
     val onSelectCertification: (String?) -> Unit,
-    val onSelectLanguage: (String?) -> Unit,
     val onToggleHideWatched: () -> Unit,
     val onClearFilters: () -> Unit,
     val onOpenPanel: (DiscoverFilterId) -> Unit
@@ -43,8 +37,6 @@ internal data class DiscoverFilterActions(
 /** How wide each captioned row of tiles is. Narrow enough that a phone never has to clip one. */
 private const val MATCH_COLUMNS = 4
 private const val VOTE_COLUMNS = 5
-private const val DECADE_COLUMNS = 4
-private const val YEAR_COLUMNS = 5
 private const val DROPDOWN_COLUMNS = 2
 
 /** The marks under the rating bar. They label the bar; they are not values one can pick. */
@@ -77,7 +69,7 @@ internal fun SortOption.localizedLabel(): String = stringResource(
 )
 
 /**
- * The seven chips of the approved design, in its order, plus the reset chip behind them.
+ * The chips of the approved design (oTVo: no year or language chip), in its order, plus the reset chip behind them.
  *
  * The reset chip is the one entry that comes and goes: it joins the row once a filter is set and
  * leaves again the moment it has cleared them, which is why it is added last and conditionally
@@ -100,9 +92,7 @@ internal fun discoverChips(
     add(genreChip(state, actions))
     add(sortChip(state, actions))
     add(ratingChip(state, actions))
-    add(yearChip(state, actions))
     add(certificationChip(state, certifications, actions))
-    add(languageChip(state, actions))
     add(hideWatchedChip(state, actions))
     if (showsClearChip(state)) add(clearChip(actions))
 }
@@ -194,25 +184,6 @@ private fun formatRating(value: Double): String =
     else String.format(java.util.Locale.getDefault(), "%.1f", value)
 
 @Composable
-private fun yearChip(state: SearchUiState, actions: DiscoverFilterActions) = DiscoverChip(
-    id = DiscoverFilterId.YEAR,
-    key = "year",
-    label = stringResource(R.string.search_filter_year),
-    // A decade alone already filters (J1), so the chip has to be able to say "2010s" as well
-    // as "2014" — otherwise a set filter would look unset.
-    value = state.year?.toString() ?: state.decade?.let { decadeLabel(it) },
-    icon = Icons.Default.DateRange,
-    isSet = state.year != null || state.decade != null,
-    onActivate = { actions.onOpenPanel(DiscoverFilterId.YEAR) }
-)
-
-/** "2020s" / "older" — what one decade tile says. */
-@Composable
-private fun decadeLabel(decade: Decade): String =
-    if (decade.isTail) stringResource(R.string.search_filter_decade_older)
-    else stringResource(R.string.search_filter_decade, decadeLabelNumber(decade.start))
-
-@Composable
 private fun certificationChip(
     state: SearchUiState,
     certifications: List<String>,
@@ -232,38 +203,6 @@ private fun certificationChip(
         onActivate = { if (enabled) actions.onOpenPanel(DiscoverFilterId.CERTIFICATION) }
     )
 }
-
-/**
- * The name of an offered original language, as a text of our own.
- *
- * `Constants.getLanguageName` looks like the obvious source and is not usable here: its table is
- * English only (`"ja" to "Japanese"`), so it would write "Japanese" into the German menu — the
- * exact kind of leftover the German translation is busy removing. `null` for anything not
- * offered, which can only happen if [DISCOVER_LANGUAGES] and this list drift apart.
- */
-internal fun languageNameRes(code: String): Int? = when (code) {
-    "ja" -> R.string.search_filter_language_ja
-    "ko" -> R.string.search_filter_language_ko
-    "hi" -> R.string.search_filter_language_hi
-    else -> null
-}
-
-@Composable
-private fun languageLabel(code: String): String =
-    languageNameRes(code)?.let { stringResource(it) } ?: code
-
-@Composable
-private fun languageChip(state: SearchUiState, actions: DiscoverFilterActions) = DiscoverChip(
-    id = DiscoverFilterId.LANGUAGE,
-    key = "language",
-    label = stringResource(R.string.search_filter_language),
-    // Only once one is chosen: with nothing set the chip would read "Language: Any", which
-    // looks like a filter that is on and says nothing the label does not already say.
-    value = state.language?.let { languageLabel(it) },
-    icon = Icons.Default.Language,
-    isSet = state.language != null,
-    onActivate = { actions.onOpenPanel(DiscoverFilterId.LANGUAGE) }
-)
 
 @Composable
 private fun hideWatchedChip(state: SearchUiState, actions: DiscoverFilterActions) = DiscoverChip(
@@ -309,9 +248,7 @@ internal fun filterPanelSpec(
     DiscoverFilterId.GENRE -> genrePanel(state, actions)
     DiscoverFilterId.SORT -> sortPanel(state, actions)
     DiscoverFilterId.RATING -> ratingPanel(state, actions)
-    DiscoverFilterId.YEAR -> yearPanel(state, actions)
     DiscoverFilterId.CERTIFICATION -> certificationPanel(state, certifications, actions)
-    DiscoverFilterId.LANGUAGE -> languagePanel(state, actions)
     DiscoverFilterId.HIDE_WATCHED -> null
     // The reset chip acts on the press itself; there is nothing to choose behind it.
     DiscoverFilterId.CLEAR -> null
@@ -464,64 +401,6 @@ private fun ratingValues(
 }
 
 @Composable
-private fun yearPanel(state: SearchUiState, actions: DiscoverFilterActions): FilterPanelSpec {
-    val any = stringResource(R.string.search_filter_any)
-    val currentYear = Calendar.getInstance().get(Calendar.YEAR)
-    val decades = decadeOptions(currentYear)
-    val decadeTiles = listOf(
-        PanelOption("decade_any", any, state.decade == null) { actions.onSelectDecade(null) }
-    ) + decades.map { decade ->
-        PanelOption(
-            key = "decade_${decade.start}",
-            label = decadeLabel(decade),
-            isSelected = state.decade == decade,
-            onToggle = { actions.onSelectDecade(decade) }
-        )
-    }
-    val sections = buildList {
-        add(
-            PanelSection(
-                key = "year_decade",
-                caption = stringResource(R.string.search_filter_decade_caption),
-                entries = PanelEntries.Tiles(decadeTiles),
-                columns = DECADE_COLUMNS
-            )
-        )
-        // The exact year only exists inside a decade — without one there is nothing to narrow,
-        // and offering 1950 to 2026 in one list is the complaint this panel was rebuilt for.
-        state.decade?.let { decade ->
-            val years = yearsIn(decade, currentYear)
-            add(
-                PanelSection(
-                    key = "year_exact",
-                    caption = stringResource(R.string.search_filter_exact_year),
-                    entries = PanelEntries.Tiles(
-                        listOf(
-                            PanelOption("year_any", any, state.year == null) { actions.onSelectYear(null) }
-                        ) + years.map { year ->
-                            PanelOption(
-                                key = "year_$year",
-                                label = year.toString(),
-                                isSelected = state.year == year,
-                                onToggle = { actions.onSelectYear(year) }
-                            )
-                        }
-                    ),
-                    columns = YEAR_COLUMNS
-                )
-            )
-        }
-    }
-    return FilterPanelSpec(
-        id = DiscoverFilterId.YEAR,
-        title = stringResource(R.string.search_filter_year),
-        subtitle = state.year?.toString() ?: state.decade?.let { decadeLabel(it) },
-        sections = sections,
-        footer = stringResource(R.string.search_filter_year_hint)
-    )
-}
-
-@Composable
 private fun certificationPanel(
     state: SearchUiState,
     certifications: List<String>,
@@ -547,40 +426,5 @@ private fun certificationPanel(
         // The labels are data, not translations: they follow the certification body of the
         // content country, so "12" here is an FSK 12 and a "15" in the UK is a BBFC 15.
         footer = stringResource(R.string.search_filter_age_movies_only)
-    )
-}
-
-/**
- * "Any" and the three languages, one at a time.
- *
- * Built like the age panel because it answers the same shape of question — one value out of a
- * short fixed list — and a second panel layout for the same question would only be a second
- * place to keep in step.
- */
-@Composable
-private fun languagePanel(
-    state: SearchUiState,
-    actions: DiscoverFilterActions
-): FilterPanelSpec {
-    val any = stringResource(R.string.search_filter_any)
-    val options = listOf(
-        PanelOption("lang_any", any, state.language == null) { actions.onSelectLanguage(null) }
-    ) + DISCOVER_LANGUAGES.map { code ->
-        PanelOption(
-            key = "lang_$code",
-            label = languageLabel(code),
-            isSelected = state.language == code,
-            onToggle = { actions.onSelectLanguage(code) }
-        )
-    }
-    return FilterPanelSpec(
-        id = DiscoverFilterId.LANGUAGE,
-        title = stringResource(R.string.search_filter_language),
-        sections = listOf(
-            PanelSection(key = "lang_list", entries = PanelEntries.Tiles(options))
-        ),
-        // Spelled out because the two languages on this screen are easy to mix up: this one
-        // picks which titles show up, the one in the settings picks the words around them.
-        footer = stringResource(R.string.search_filter_language_hint)
     )
 }

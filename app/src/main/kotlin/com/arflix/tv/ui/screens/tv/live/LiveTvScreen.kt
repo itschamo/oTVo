@@ -2,6 +2,7 @@
 
 package com.arflix.tv.ui.screens.tv.live
 
+import com.arflix.tv.ui.theme.AnimationConstants
 import com.arflix.tv.network.iptvProviderCooldownMs
 import com.arflix.tv.network.IptvProviderRequestGuard
 import com.arflix.tv.network.isIptvProviderRequestPaused
@@ -150,6 +151,7 @@ import com.arflix.tv.data.model.MediaItem as ArvioMediaItem
 import com.arflix.tv.data.model.Profile
 import com.arflix.tv.data.model.PlaylistGroupKey
 import com.arflix.tv.data.repository.IptvRepository
+import com.arflix.tv.data.repository.TvHistoryEntry
 import com.arflix.tv.data.repository.IptvPlaybackTarget
 import com.arflix.tv.data.repository.StalkerPortalSupport
 import com.arflix.tv.data.repository.isVodPlaylistEntry
@@ -215,6 +217,9 @@ private const val GuidePagedLoadStepRows = 192
 private const val GuideVisibleFirstRows = 28
 private const val GuideVisibleFirstRowsAllChannels = 18
 private const val CatchupSeekStepMs = 30_000L
+private const val CatchupNudgeStepMs = 60_000L
+private const val CatchupNudgeSettleMs = 350L
+private const val TvHistoryDwellMs = 10_000L
 // The EPG index query chunks its own channel-id arguments. Keeping the outer
 // scan batch larger avoids reopening the same SQLite cursors dozens of times
 // for a 50k+ provider while keeping event/channel maps bounded on TV.
@@ -2286,7 +2291,8 @@ fun LiveTvScreen(
         delay(LiveNowSettleMs)
         val startedAt = android.os.SystemClock.elapsedRealtime()
         val loaded = try {
-            withContext(Dispatchers.IO) {
+            // CPU-bound classification; the SQLite reads switch to IO inside.
+            withContext(Dispatchers.Default) {
                 loadAutoSortRows(
                     repository = viewModel.iptvRepository,
                     scopeKey = liveNowScopeKey,
@@ -2704,6 +2710,9 @@ fun LiveTvScreen(
     // the focus. While it is not engaged the arrow keys stay with playback.
     var hudEngaged by remember { mutableStateOf(false) }
     var lastZapAtMs by remember { mutableLongStateOf(0L) }
+    // Historique panel opened from the player's action row; it owns the remote while open.
+    var tvHistoryOpen by remember { mutableStateOf(false) }
+    val tvHistory by viewModel.tvHistory.collectAsStateWithLifecycle()
 
     // A subtitle or audio list is opened from the engaged controls; closing it goes back to
     // them, with focus on the button that opened it, even if the HUD timed out meanwhile.
@@ -2719,7 +2728,7 @@ fun LiveTvScreen(
     // focus: the HUD timing out behind it must not hand the arrows back to channel zapping.
     LaunchedEffect(isHudVisible) {
         if (!isHudVisible && isFullScreen && !fullscreenGuideOpen && !quickZapOpen &&
-            !subtitlePickerOpen && !audioPickerOpen
+            !subtitlePickerOpen && !audioPickerOpen && !tvHistoryOpen
         ) {
             runCatching { fsFocus.requestFocus() }
         }
@@ -3046,6 +3055,10 @@ fun LiveTvScreen(
             focusZone = LiveTvFocusZone.SPORTS
             sportsFocusSignal++
         }
+    }
+    // Entering TV with a restored state still on the pill: the focus goes to the categories, the pill stays hidden.
+    LaunchedEffect(Unit) {
+        if (!isTouchDevice && focusZone == LiveTvFocusZone.TOPBAR) openCategoryDrawer()
     }
 
     fun requestCategoryLockToggle(playlistId: String?, groupName: String, wasLocked: Boolean) {
@@ -4154,6 +4167,89 @@ fun LiveTvScreen(
         hudPokeSignal++
     }
 
+    // Replay Left/Right (overlay hidden): ±60 s. A held key only moves the preview target and
+    // seeks once it settles, so the stream is not reloaded on every repeat.
+    var catchupNudgeTargetMs by remember { mutableStateOf<Long?>(null) }
+    val catchupNudgeJob = remember { arrayOfNulls<Job>(1) }
+    fun nudgeCatchup(deltaMs: Long, repeated: Boolean) {
+        val program = playingCatchupProgram ?: return
+        val duration = catchupAvailableDuration(program, System.currentTimeMillis())
+        val base = catchupNudgeTargetMs ?: (catchupUrlAnchorOffsetMs + exoPlayer.currentPosition.coerceAtLeast(0L))
+        val target = (base + deltaMs).coerceIn(0L, (duration - 1_000L).coerceAtLeast(0L))
+        catchupNudgeTargetMs = target
+        hudPokeSignal++
+        catchupNudgeJob[0]?.cancel()
+        catchupNudgeJob[0] = coroutineScope.launch {
+            if (repeated) delay(CatchupNudgeSettleMs)
+            seekToPosition(target)
+            // Presses close together add up from the target, not from a stream still seeking.
+            delay(CatchupNudgeSettleMs)
+            catchupNudgeTargetMs = null
+        }
+    }
+    LaunchedEffect(playingChannelId, playingCatchupProgram) {
+        catchupNudgeJob[0]?.cancel()
+        catchupNudgeTargetMs = null
+    }
+
+    // Historique / recent card: back to that channel, live, or to the replay at its saved position.
+    fun resumeTvHistory(entry: TvHistoryEntry) {
+        tvHistoryOpen = false
+        hudEngaged = false
+        hudHideSignal++
+        val saved = entry.channel
+        val channel = visibleEnrichedState.value.index.byId[saved.id]
+            ?: saved.enrichForFastStartup(saved.providerChannelNumber?.trim()?.toIntOrNull() ?: 1)
+                .also { retainedPlayingChannel = it }
+        if (entry.isReplay && entry.programEndMs > entry.programStartMs) {
+            val program = IptvProgram(
+                title = entry.programTitle.orEmpty(),
+                description = entry.programDescription,
+                startUtcMillis = entry.programStartMs,
+                endUtcMillis = entry.programEndMs,
+            )
+            playProgramInFullscreen(program, channel)
+            // A finished replay starts over rather than on its last second.
+            catchupPlaybackOffsetMs = entry.positionMs.takeIf { it < entry.durationMs - 30_000L } ?: 0L
+        } else {
+            playLiveFullscreen(channel)
+        }
+    }
+
+    // TV history: after a short dwell (zapping is not watching), the channel/programme and the
+    // playback position are saved every 30 s and once more when playback moves on.
+    LaunchedEffect(playingChannel?.id, playingCatchupProgram, currentNowNext?.now?.startUtcMillis) {
+        val channel = playingChannel?.takeIf { !it.id.startsWith("sports-addon:") } ?: return@LaunchedEffect
+        val replay = playingCatchupProgram
+        val program = replay ?: currentNowNext?.now
+        var last: TvHistoryEntry? = null
+        try {
+            delay(TvHistoryDwellMs)
+            var tick = 0
+            while (true) {
+                if (playerIsPlaying || replay != null) {
+                    val now = System.currentTimeMillis()
+                    last = TvHistoryEntry(
+                        channel = channel.source,
+                        programTitle = program?.title,
+                        programDescription = program?.description,
+                        programStartMs = program?.startUtcMillis ?: 0L,
+                        programEndMs = program?.endUtcMillis ?: 0L,
+                        isReplay = replay != null,
+                        watchedAt = now,
+                        positionMs = if (replay != null) playerPositionMs else program?.let { (now - it.startUtcMillis).coerceAtLeast(0L) } ?: 0L,
+                        durationMs = if (replay != null) playerDurationMs else program?.let { it.endUtcMillis - it.startUtcMillis } ?: 0L,
+                    )
+                    if (tick % 6 == 0) last?.let(viewModel::recordTvHistory)
+                    tick++
+                }
+                delay(5_000L)
+            }
+        } finally {
+            last?.let(viewModel::recordTvHistory)
+        }
+    }
+
     // When the selected channel changes, swap media item.
     val currentStreamUrl = remember(playingChannel, playingCatchupProgram, catchupUrlAnchorOffsetMs) {
         val ch = playingChannel ?: return@remember initialStreamUrl
@@ -4850,8 +4946,8 @@ fun LiveTvScreen(
                                                 SidebarItem.SEARCH -> onNavigateToSearch()
                                                 SidebarItem.HOME -> onNavigateToHome()
                                                 SidebarItem.WATCHLIST -> onNavigateToWatchlist()
-                                                SidebarItem.TV -> if (sportsSelected) {
-                                                    // Back from the standalone Sports view: TV opens on its categories.
+                                                SidebarItem.TV -> {
+                                                    // Like Settings: TV closes the pill and opens on its categories (also back from Sports).
                                                     sportsSelected = false
                                                     openCategoryDrawer()
                                                 }
@@ -5379,7 +5475,9 @@ fun LiveTvScreen(
                 val depthScale = 0.92f + 0.08f * fsProgress
 
                 BackHandler(enabled = isFullScreen) {
-                    if (fullscreenGuideOpen) {
+                    if (tvHistoryOpen) {
+                        tvHistoryOpen = false
+                    } else if (fullscreenGuideOpen) {
                         fullscreenGuideOpen = false
                         hudPokeSignal++
                     } else if (!quickZapOpen) {
@@ -5418,6 +5516,13 @@ fun LiveTvScreen(
                                     true
                                 }
                                 else -> false
+                            }
+                        } else if (tvHistoryOpen) {
+                            if (ev.key == Key.Back || ev.key == Key.Escape) {
+                                tvHistoryOpen = false
+                                true
+                            } else {
+                                false
                             }
                         } else if (quickZapOpen) {
                             false
@@ -5473,8 +5578,9 @@ fun LiveTvScreen(
                             val zapDelta = when (ev.key) {
                                 Key.ChannelUp -> 1
                                 Key.ChannelDown -> -1
-                                Key.DirectionUp -> if (playingCatchupProgram == null) 1 else 0
-                                Key.DirectionDown -> if (playingCatchupProgram == null) -1 else 0
+                                // With the controls engaged Up/Down move between the overlay rows.
+                                Key.DirectionUp -> if (playingCatchupProgram == null && !hudEngaged) 1 else 0
+                                Key.DirectionDown -> if (playingCatchupProgram == null && !hudEngaged) -1 else 0
                                 else -> 0
                             }
                             if (zapDelta != 0) {
@@ -5486,6 +5592,15 @@ fun LiveTvScreen(
                                         hudPokeSignal++
                                     }
                                 }
+                                return@onPreviewKeyEvent true
+                            }
+
+                            // Replay, overlay hidden: Left/Right step ±60 s straight away
+                            // (held keys included); live keeps Left for the channel groups.
+                            if (!hudEngaged && playingCatchupProgram != null &&
+                                (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight)
+                            ) {
+                                nudgeCatchup(if (ev.key == Key.DirectionRight) CatchupNudgeStepMs else -CatchupNudgeStepMs, !firstPress)
                                 return@onPreviewKeyEvent true
                             }
 
@@ -5587,7 +5702,7 @@ fun LiveTvScreen(
                         preparingText = liveAiPreparingSeconds?.let { stringResource(R.string.live_ai_subs_preparing, it) },
                     )
                 }
-                if (isFullScreen && !fullscreenGuideOpen && !quickZapOpen) {
+                if (isFullScreen && !fullscreenGuideOpen && !quickZapOpen && !tvHistoryOpen) {
                     val categoryTitle = playingChannel?.source?.group?.takeIf { it.isNotBlank() }
                         ?: visibleEnrichedState.value.tree.byId(selectedCategoryId)?.label
                         ?: selectedCategoryId
@@ -5605,7 +5720,7 @@ fun LiveTvScreen(
                         isCatchupMode = playingCatchupProgram != null,
                         isPlaying = if (playingCatchupProgram != null) playerPlayWhenReady else playerIsPlaying,
                         isBuffering = playerIsBuffering,
-                        playbackPositionMs = playerPositionMs,
+                        playbackPositionMs = { playerPositionMs },
                         playbackDurationMs = playerDurationMs,
                         onBackClick = if (isTouchDevice) {
                             {
@@ -5736,7 +5851,31 @@ fun LiveTvScreen(
                         // a tap is the only way to reach them, so they stay part
                         // of what a tap brings up, exactly as before.
                         showControls = isTouchDevice || hudEngaged,
+                        seekPreviewMs = catchupNudgeTargetMs,
+                        actionRow = {
+                            HudRecentRow(
+                                entries = tvHistory,
+                                onOpenHistory = {
+                                    hudEngaged = false
+                                    tvHistoryOpen = true
+                                },
+                                onSelect = ::resumeTvHistory,
+                                onClear = {
+                                    viewModel.clearTvHistory()
+                                    // The focused tile goes away with the history: put the controls away.
+                                    hudEngaged = false
+                                    hudHideSignal++
+                                },
+                            )
+                        },
                         modifier = Modifier,
+                    )
+                }
+                if (isFullScreen && tvHistoryOpen) {
+                    TvHistoryPanel(
+                        entries = tvHistory,
+                        onSelect = ::resumeTvHistory,
+                        onDismiss = { tvHistoryOpen = false },
                     )
                 }
                 FullscreenGuideOverlay(
@@ -5860,8 +5999,9 @@ fun LiveTvScreen(
             }
         }
 
-            LaunchedEffect(isFullScreen, fullscreenGuideOpen, quickZapOpen, playingCatchupProgram, subtitlePickerOpen, audioPickerOpen) {
-                if (isFullScreen && !fullscreenGuideOpen && !quickZapOpen && !subtitlePickerOpen && !audioPickerOpen) {
+            LaunchedEffect(isFullScreen, fullscreenGuideOpen, quickZapOpen, playingCatchupProgram, subtitlePickerOpen, audioPickerOpen, tvHistoryOpen) {
+                if (!isFullScreen) tvHistoryOpen = false
+                if (isFullScreen && !fullscreenGuideOpen && !quickZapOpen && !subtitlePickerOpen && !audioPickerOpen && !tvHistoryOpen) {
                     delay(50L)
                     // With the controls engaged the HUD places focus in its button row (it sits
                     // inside this box, so the keys above still reach it); taking focus back here
@@ -5894,8 +6034,8 @@ fun LiveTvScreen(
 
         AnimatedVisibility(
             visible = searchOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(AnimationConstants.overlayMs(200))),
+            exit = fadeOut(tween(AnimationConstants.overlayMs(150))),
             modifier = Modifier.fillMaxSize(),
         ) {
             LiveTextScaleScope(liveTextScale) {
@@ -6446,8 +6586,8 @@ fun FullscreenSourcesOverlay(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         AnimatedVisibility(
             visibleState = transition,
-            enter = fadeIn() + slideInHorizontally { it / 2 },
-            exit = fadeOut() + slideOutHorizontally { it / 2 },
+            enter = fadeIn(tween(AnimationConstants.overlayMs(220))) + slideInHorizontally(tween(AnimationConstants.overlayMs(220))) { it / 2 },
+            exit = fadeOut(tween(AnimationConstants.overlayMs(180))) + slideOutHorizontally(tween(AnimationConstants.overlayMs(180))) { it / 2 },
             modifier = Modifier.fillMaxSize()
         ) {
             Box(

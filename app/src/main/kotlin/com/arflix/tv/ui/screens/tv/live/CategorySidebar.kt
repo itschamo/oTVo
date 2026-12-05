@@ -1,4 +1,5 @@
 package com.arflix.tv.ui.screens.tv.live
+import com.arflix.tv.ui.theme.AnimationConstants
 import com.arflix.tv.util.LocalDeviceType
 
 import androidx.compose.animation.animateColorAsState
@@ -177,12 +178,12 @@ fun CategorySidebar(
     val targetWidth = if (expanded || fixedViewport) sidebarWidth else 0.dp
     val animatedWidth by animateDpAsState(
         targetValue = targetWidth,
-        animationSpec = tween(durationMillis = 240),
+        animationSpec = tween(durationMillis = AnimationConstants.overlayMs(240)),
         label = "sidebar-width",
     )
     val contentAlpha by animateFloatAsState(
         targetValue = if (expanded || fixedViewport) 1f else 0f,
-        animationSpec = tween(durationMillis = 180),
+        animationSpec = tween(durationMillis = AnimationConstants.overlayMs(180)),
         label = "sidebar-content-alpha",
     )
     // Keep the content mounted until the width animation finishes. Removing it

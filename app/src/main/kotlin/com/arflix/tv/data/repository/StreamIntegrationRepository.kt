@@ -272,7 +272,7 @@ class StreamIntegrationRepository @Inject constructor(
                             id = "telegram",
                             rawProviderKeys = listOf("telegram_native", "telegram"),
                             displayName = "Telegram",
-                            subtitle = "Direct streaming",
+                            subtitle = context.getString(com.arflix.tv.R.string.stream_integration_telegram_subtitle),
                             type = StreamIntegrationType.TELEGRAM,
                             isEnabled = true,
                             targetConfigId = "telegram"

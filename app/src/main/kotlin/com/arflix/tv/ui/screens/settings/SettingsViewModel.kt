@@ -93,6 +93,7 @@ import com.arflix.tv.updater.AppUpdate
 import com.arflix.tv.updater.AppUpdateRepository
 import com.arflix.tv.updater.UpdatePreferences
 import com.arflix.tv.updater.VersionUtils
+import com.arflix.tv.util.AUDIO_LANGUAGE_OPTIONS
 import com.arflix.tv.util.LAST_APP_LANGUAGE_KEY
 import com.arflix.tv.util.resolveAppLanguage
 import com.arflix.tv.util.IPTV_EPG_VOD_ACTIONS_ENABLED_KEY
@@ -1797,6 +1798,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             context.settingsDataStore.edit { prefs ->
                 prefs[defaultAudioLanguageKey()] = language
+                prefs.remove(profileManager.profileStringKey(com.arflix.tv.util.AUTO_DEFAULT_AUDIO_KEY_NAME))
             }
             _uiState.value = _uiState.value.copy(
                 defaultAudioLanguage = language,
@@ -1883,55 +1885,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun loadAudioLanguageOptions(current: String): List<String> {
-        val defaults = listOf(
-            "Auto (Original)",
-            "None",
-            "English",
-            "Arabic",
-            "Bengali",
-            "Bulgarian",
-            "Chinese",
-            "Croatian",
-            "Czech",
-            "Danish",
-            "Dutch",
-            "Estonian",
-            "Finnish",
-            "French",
-            "German",
-            "Greek",
-            "Gujarati",
-            "Hebrew",
-            "Hindi",
-            "Hungarian",
-            "Indonesian",
-            "Italian",
-            "Japanese",
-            "Kannada",
-            "Korean",
-            "Lithuanian",
-            "Malayalam",
-            "Marathi",
-            "Norwegian",
-            "Persian",
-            "Polish",
-            "Portuguese",
-            "Portuguese (Brazil)",
-            "Punjabi",
-            "Romanian",
-            "Russian",
-            "Serbian",
-            "Slovak",
-            "Slovenian",
-            "Spanish",
-            "Swedish",
-            "Tamil",
-            "Telugu",
-            "Thai",
-            "Turkish",
-            "Ukrainian",
-            "Vietnamese"
-        )
+        val defaults = AUDIO_LANGUAGE_OPTIONS
         return buildList {
             if (current.isNotBlank()) add(current)
             addAll(defaults)

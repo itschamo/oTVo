@@ -1,5 +1,4 @@
 package com.arflix.tv.ui.screens.tv.live
-import androidx.compose.foundation.basicMarquee
 
 import androidx.compose.ui.geometry.CornerRadius
 
@@ -30,7 +29,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,7 +118,6 @@ fun ChannelRow(
     }
     val foreground = if (visuallyFocused) Color.Black else LiveColors.Fg
     val secondary = if (visuallyFocused) Color.Black.copy(alpha = .7f) else LiveColors.FgDim
-    val now = nowNext?.now
     val animatedBorderWidth = if (visuallyFocused) LiveDims.FocusBorder else 0.dp
     Row(
         modifier = modifier
@@ -279,11 +276,12 @@ fun ChannelRow(
         Spacer(Modifier.width(6.dp))
 
         // ─ name / program / progress / time ──────────────────
+        // Name alone and centred: same axis as the logo and the programme titles, no clock-driven child.
         Column(
             modifier = Modifier
                 .weight(1f)
                 .clipToBounds(),
-            verticalArrangement = Arrangement.spacedBy(1.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -295,9 +293,8 @@ fun ChannelRow(
                     ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false).then(if (visuallyFocused) Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE, initialDelayMillis = 1000,
-                    ) else Modifier),
+                    // No marquee: it restarted an animation on every row the D-pad crossed.
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (isFavorite) {
                     Spacer(Modifier.width(4.dp))
@@ -327,18 +324,7 @@ fun ChannelRow(
                     )
                 }
             }
-            // Only the thin progress underline stays here — programme info
-            // itself is shown exclusively in the time-aligned grid cells to
-            // the right, not smeared across the channel name column.
-            val progress = remember(now, clockTickMillis) { progressOf(now) }
-            if (progress != null && rowHeight >= 48.dp) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.width(80.dp).height(2.dp),
-                    color = if (visuallyFocused) Color.Black else liveAccent(),
-                    trackColor = LiveColors.Divider,
-                )
-            }
+            // Live progress is drawn once, in the on-air programme cell (drawLiveProgress).
         }
 
         // ─ stacked badges (quality + lang) ───────────────────

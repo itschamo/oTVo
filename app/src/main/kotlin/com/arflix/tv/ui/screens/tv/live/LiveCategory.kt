@@ -201,6 +201,12 @@ private fun IptvChannel.metadataQuality(): Quality = qualityFromLabel(qualityLab
     ?: qualityFromText(name).takeUnless { it == Quality.UNKNOWN }
     ?: qualityFromText(group)
 
+private val COUNTRY_HEAD = Regex("""^\s*[\[(|]?\s*([A-Za-z]{2,3})\s*[\])|:\-]""")
+
+/** [countryFromText], read first from a leading tag ("FR|", "|FR|", "[FR]", "FR:") without splitting the whole text. */
+fun countryFromPrefix(text: String): String? =
+    COUNTRY_HEAD.find(text)?.groupValues?.get(1)?.let(::countryFromText) ?: countryFromText(text)
+
 /** Extract a 2-letter bucket code from a group/channel name. Accepts ISO
  *  country codes or language prefixes (EN, JA, …) commonly used in IPTV. */
 fun countryFromText(text: String): String? {

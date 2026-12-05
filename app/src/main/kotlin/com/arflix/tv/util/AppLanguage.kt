@@ -18,6 +18,66 @@ import java.util.Locale
 val LocalAppLanguage = staticCompositionLocalOf { "en-US" }
 val LAST_APP_LANGUAGE_KEY = stringPreferencesKey("last_app_language")
 
+/** Languages the app offers (Settings > Language), as content-language tags. */
+val TMDB_LANGUAGES = listOf(
+    "af-ZA" to "Afrikaans",
+    "sq-AL" to "Albanian (Shqip)",
+    "ar-SA" to "Arabic",
+    "eu-ES" to "Basque (Euskara)",
+    "bn-BD" to "Bengali",
+    "bg-BG" to "Bulgarian",
+    "ca-ES" to "Catalan",
+    "zh-CN" to "Chinese (Simplified)",
+    "zh-TW" to "Chinese (Traditional)",
+    "hr-HR" to "Croatian (Hrvatski)",
+    "cs-CZ" to "Czech (Cesky)",
+    "da-DK" to "Danish (Dansk)",
+    "nl-NL" to "Dutch (Nederlands)",
+    "en-US" to "English",
+    "et-EE" to "Estonian",
+    "tl-PH" to "Filipino/Tagalog",
+    "fi-FI" to "Finnish (Suomi)",
+    "fr-FR" to "French (Francais)",
+    "gl-ES" to "Galician (Galego)",
+    "de-DE" to "German (Deutsch)",
+    "el-GR" to "Greek",
+    "gu-IN" to "Gujarati",
+    "he-IL" to "Hebrew",
+    "hi-IN" to "Hindi",
+    "hu-HU" to "Hungarian (Magyar)",
+    "id-ID" to "Indonesian",
+    "it-IT" to "Italian (Italiano)",
+    "ja-JP" to "Japanese",
+    "kn-IN" to "Kannada",
+    "ko-KR" to "Korean",
+    "lv-LV" to "Latvian",
+    "lt-LT" to "Lithuanian",
+    "ms-MY" to "Malay",
+    "ml-IN" to "Malayalam",
+    "mr-IN" to "Marathi",
+    "no-NO" to "Norwegian (Norsk)",
+    "fa-IR" to "Persian (Farsi)",
+    "pl-PL" to "Polish (Polski)",
+    "pt-PT" to "Portuguese (Portugues)",
+    "pt-BR" to "Português (Brasil)",
+    "pa-IN" to "Punjabi",
+    "ro-RO" to "Romanian (Romana)",
+    "ru-RU" to "Russian",
+    "sr-RS" to "Serbian (Srpski)",
+    "sk-SK" to "Slovak (Slovensky)",
+    "sl-SI" to "Slovenian (Slovenscina)",
+    "es-ES" to "Spanish (Espanol)",
+    "sw-KE" to "Swahili",
+    "sv-SE" to "Swedish (Svenska)",
+    "ta-IN" to "Tamil",
+    "te-IN" to "Telugu",
+    "th-TH" to "Thai",
+    "tr-TR" to "Turkish (Turkce)",
+    "uk-UA" to "Ukrainian",
+    "ur-PK" to "Urdu",
+    "vi-VN" to "Vietnamese"
+)
+
 fun defaultAppLanguage(): String {
     // Locale.getDefault() is changed by the app's own language override.
     val systemLocale = ConfigurationCompat.getLocales(Resources.getSystem().configuration)[0]
@@ -45,8 +105,118 @@ internal fun defaultAppLanguage(systemLocale: Locale): String {
         language == "ja" -> "ja-JP"
         language == "ko" -> "ko-KR"
         language == "pl" -> "pl-PL"
-        else -> "en-US"
+        else -> offeredLanguageTag(language, country) ?: "en-US"
     }
+}
+
+/** The offered tag for an OS language not handled above (Swedish, Czech, Hebrew…), or null if the app has none. */
+private fun offeredLanguageTag(language: String, country: String): String? {
+    // Android still reports some legacy ISO 639 codes.
+    val lang = when (language) {
+        "iw" -> "he"
+        "in" -> "id"
+        "nb", "nn" -> "no"
+        "fil" -> "tl"
+        else -> language
+    }
+    return TMDB_LANGUAGES.firstOrNull { it.first == "$lang-$country" }?.first
+        ?: TMDB_LANGUAGES.firstOrNull { it.first.substringBefore('-') == lang }?.first
+}
+
+/** What Settings > Language & audio > Default audio offers; stored as these English names. */
+val AUDIO_LANGUAGE_OPTIONS: List<String> = listOf(
+    "Auto (Original)",
+    "None",
+    "English",
+    "Arabic",
+    "Bengali",
+    "Bulgarian",
+    "Chinese",
+    "Croatian",
+    "Czech",
+    "Danish",
+    "Dutch",
+    "Estonian",
+    "Finnish",
+    "French",
+    "German",
+    "Greek",
+    "Gujarati",
+    "Hebrew",
+    "Hindi",
+    "Hungarian",
+    "Indonesian",
+    "Italian",
+    "Japanese",
+    "Kannada",
+    "Korean",
+    "Lithuanian",
+    "Malayalam",
+    "Marathi",
+    "Norwegian",
+    "Persian",
+    "Polish",
+    "Portuguese",
+    "Portuguese (Brazil)",
+    "Punjabi",
+    "Romanian",
+    "Russian",
+    "Serbian",
+    "Slovak",
+    "Slovenian",
+    "Spanish",
+    "Swedish",
+    "Tamil",
+    "Telugu",
+    "Thai",
+    "Turkish",
+    "Ukrainian",
+    "Vietnamese"
+)
+
+/** The Default audio entry for the OS language, or null to keep "Auto (Original)". */
+fun systemAudioLanguage(): String? =
+    systemAudioLanguage(ConfigurationCompat.getLocales(Resources.getSystem().configuration)[0] ?: Locale.US)
+
+/** Profile key holding the Default audio value oTVo set from the OS; gone once the user picks one. */
+const val AUTO_DEFAULT_AUDIO_KEY_NAME = "default_audio_language_auto"
+
+/**
+ * Keeps Default audio on the OS language while the user has not chosen it: an absent value, or
+ * one equal to what we wrote last time ([autoKey]), is replaced; anything else is a manual choice.
+ */
+fun followSystemAudioLanguage(
+    prefs: androidx.datastore.preferences.core.MutablePreferences,
+    key: Preferences.Key<String>,
+    autoKey: Preferences.Key<String>,
+    system: String?
+) {
+    val current = prefs[key]
+    val auto = prefs[autoKey]
+    val untouched = current == null || (auto != null && current == auto)
+    if (!untouched) {
+        if (auto != null) prefs.remove(autoKey)
+        return
+    }
+    if (system == null) {
+        // OS language not offered: back to the safe default rather than a stale language.
+        if (current != null) prefs.remove(key)
+        prefs.remove(autoKey)
+        return
+    }
+    prefs[key] = system
+    prefs[autoKey] = system
+}
+
+internal fun systemAudioLanguage(systemLocale: Locale): String? {
+    val language = systemLocale.language.lowercase(Locale.ROOT)
+    val name = when (language) {
+        "" -> return null
+        "pt" -> if (systemLocale.country.equals("BR", ignoreCase = true)) "Portuguese (Brazil)" else "Portuguese"
+        "nb", "nn", "no" -> "Norwegian"
+        else -> Locale(language).getDisplayLanguage(Locale.ENGLISH)
+    }
+    return name.takeIf { it in AUDIO_LANGUAGE_OPTIONS && it != "Auto (Original)" && it != "None" }
 }
 
 fun resolveAppLanguage(
@@ -89,6 +259,33 @@ fun localizedAppContext(context: Context, languageTag: String): Context {
 fun tr(text: String): String {
     if (text.isBlank()) return text
     @StringRes val resId: Int? = when (text.trim()) {
+        "Choose a source or add titles to your watchlist." -> R.string.library_choose_source_hint
+        "Choose library" -> R.string.library_choose
+        "Clear search" -> R.string.library_clear_search
+        "Connect server" -> R.string.library_connect_server
+        "Could not update this source. Retry" -> R.string.library_source_update_failed
+        "Done" -> R.string.library_done
+        "Episode" -> R.string.library_episode
+        "Filters" -> R.string.library_filters
+        "Library unavailable" -> R.string.library_unavailable
+        "Lists" -> R.string.library_lists
+        "My lists" -> R.string.library_my_lists
+        "New list" -> R.string.library_new_list
+        "No lists found matching \"%s\"" -> R.string.library_no_lists_matching
+        "No lists yet" -> R.string.library_no_lists_yet
+        "No matching lists" -> R.string.library_no_matching_lists
+        "No titles found" -> R.string.library_no_titles
+        "Personal list" -> R.string.library_personal_list
+        "Reset" -> R.string.library_reset
+        "Saved" -> R.string.library_saved
+        "Search library" -> R.string.library_search
+        "Search library…" -> R.string.library_search_ellipsis
+        "Sort" -> R.string.library_sort
+        "Type" -> R.string.library_type
+        "Watchlists" -> R.string.library_watchlists
+        "Your custom catalogs and personal lists appear here." -> R.string.library_custom_lists_hint
+        "lists" -> R.string.library_lists_lower
+        "titles" -> R.string.library_titles_lower
         "Homeserver" -> R.string.library_homeserver_tab
         "Calendar" -> R.string.library_calendar
         "All watchlists" -> R.string.calendar_all_watchlists

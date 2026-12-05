@@ -51,4 +51,34 @@ class AppLanguageTest {
         )
         assertEquals("pt-PT", resolveAppLanguage(blank, "primary") { "pt-PT" })
     }
+
+    @Test fun systemLanguagePicksAnOfferedDefaultAudioOrNothing() {
+        mapOf("fr-FR" to "French", "de-AT" to "German", "pt-BR" to "Portuguese (Brazil)",
+            "pt-PT" to "Portuguese", "nb-NO" to "Norwegian", "en-US" to "English").forEach { (device, expected) ->
+            assertEquals(device, expected, systemAudioLanguage(Locale.forLanguageTag(device)))
+        }
+        assertEquals(null, systemAudioLanguage(Locale.forLanguageTag("zz-ZZ")))
+    }
+
+    @Test fun otherOfferedOsLanguagesAreFollowedInsteadOfEnglish() {
+        mapOf("sv-SE" to "sv-SE", "cs" to "cs-CZ", "iw-IL" to "he-IL", "nb-NO" to "no-NO", "da-DK" to "da-DK")
+            .forEach { (device, expected) ->
+                assertEquals(device, expected, defaultAppLanguage(Locale.forLanguageTag(device)))
+            }
+    }
+
+    @Test fun defaultAudioFollowsTheOsUntilTheUserPicksOne() {
+        val key = stringPreferencesKey("profile_p_default_audio_language")
+        val auto = stringPreferencesKey("profile_p_$AUTO_DEFAULT_AUDIO_KEY_NAME")
+        val prefs = mutablePreferencesOf()
+        followSystemAudioLanguage(prefs, key, auto, "French")
+        assertEquals("French", prefs[key])
+        followSystemAudioLanguage(prefs, key, auto, "German") // OS language changed
+        assertEquals("German", prefs[key])
+        followSystemAudioLanguage(prefs, key, auto, null) // unsupported OS language: safe default
+        assertEquals(null, prefs[key])
+        prefs[key] = "Spanish" // manual choice
+        followSystemAudioLanguage(prefs, key, auto, "French")
+        assertEquals("Spanish", prefs[key])
+    }
 }

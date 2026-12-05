@@ -36,7 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import coil.compose.AsyncImage
@@ -499,13 +501,17 @@ private fun VideoCard(
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 private fun LiveBug(modifier: Modifier = Modifier) {
-    val transition = rememberInfiniteTransition(label = "live-bug")
-    val alpha by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "live-alpha",
-    )
+    // LITE: steady dot, an endless pulse keeps the frame clock busy on weak boxes.
+    val alpha: State<Float> = if (com.arflix.tv.util.PerformanceMode.isLite) {
+        remember { mutableFloatStateOf(1f) }
+    } else {
+        rememberInfiniteTransition(label = "live-bug").animateFloat(
+            initialValue = 1f,
+            targetValue = 0.55f,
+            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+            label = "live-alpha",
+        )
+    }
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
@@ -517,7 +523,7 @@ private fun LiveBug(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .size(8.dp)
-                .graphicsLayer { this.alpha = alpha }
+                .graphicsLayer { this.alpha = alpha.value }
                 .background(LiveColors.LiveRed, CircleShape),
         )
         Text(

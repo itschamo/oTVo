@@ -40,6 +40,7 @@ import javax.inject.Singleton
 
 @Singleton
 class SportsRepository @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val streamRepository: StreamRepository,
     private val streamApi: StreamApi,
     private val sportsMetadataRepository: SportsMetadataRepository,
@@ -169,9 +170,9 @@ class SportsRepository @Inject constructor(
             items = listOf(
                 placeholderItem(
                     key = "empty",
-                    title = "No live events found",
-                    subtitle = "Sports addon",
-                    overview = "The installed sports addon did not return live event cards yet."
+                    title = context.getString(com.arflix.tv.R.string.sports_no_live_events),
+                    subtitle = context.getString(com.arflix.tv.R.string.sports_addon_label),
+                    overview = context.getString(com.arflix.tv.R.string.sports_no_live_events_desc)
                 )
             )
         )
@@ -318,9 +319,9 @@ class SportsRepository @Inject constructor(
             items = listOf(
                 placeholderItem(
                     key = "locked",
-                    title = "Add Sports Live TV Addon",
-                    subtitle = "Required for playback",
-                    overview = "Install a sports live TV addon before oTVo can show or play live sports events.",
+                    title = context.getString(com.arflix.tv.R.string.sports_add_live_addon),
+                    subtitle = context.getString(com.arflix.tv.R.string.sports_required_for_playback),
+                    overview = context.getString(com.arflix.tv.R.string.sports_add_live_addon_desc),
                     badge = "LOCKED"
                 )
             )

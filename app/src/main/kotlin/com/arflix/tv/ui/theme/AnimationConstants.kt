@@ -37,6 +37,13 @@ object AnimationConstants {
     /** Backdrop dissolve duration */
     const val DURATION_BACKDROP_DISSOLVE = 200
 
+    /** Menu/panel/overlay open-close by hardware tier: LITE instant, BALANCED 60 %, FULL 80 % (snappier D-pad). */
+    fun overlayMs(ms: Int): Int = when (com.arflix.tv.util.PerformanceMode.tier) {
+        com.arflix.tv.util.PerformanceTier.LITE -> 0
+        com.arflix.tv.util.PerformanceTier.BALANCED -> ms * 3 / 5
+        com.arflix.tv.util.PerformanceTier.FULL -> ms * 4 / 5
+    }
+
     // ============================================
     // STAGGER DELAYS
     // ============================================

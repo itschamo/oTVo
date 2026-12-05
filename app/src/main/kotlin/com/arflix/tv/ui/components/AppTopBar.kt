@@ -164,9 +164,8 @@ fun AppTopBar(
         }
 
         // ── Left: floating navigation pill ──
-        // Always shown on Home; Films/Series hide it like Settings until Left brings the focus to it.
-        val catalogue = selectedItem == SidebarItem.HOME
-        if (isFocused || catalogue) Column(
+        // Every section hides it like Settings until Left (or Back) brings the focus to it.
+        if (isFocused) Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 16.dp)

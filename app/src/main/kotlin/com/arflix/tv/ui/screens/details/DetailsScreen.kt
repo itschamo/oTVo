@@ -179,7 +179,6 @@ import com.arflix.tv.ui.components.EpisodeContextMenu
 import com.arflix.tv.ui.components.KeepScreenOn
 import com.arflix.tv.ui.components.SeasonContextMenu
 import com.arflix.tv.ui.components.LoadingIndicator
-import com.arflix.tv.ui.components.AppTopBar
 import com.arflix.tv.ui.components.AppTopBarContentTopInset
 import com.arflix.tv.ui.components.CardLayoutMode
 import com.arflix.tv.ui.components.DetailsTvHeroLayout
@@ -191,7 +190,6 @@ import com.arflix.tv.ui.components.resolveDetailsBackdropHeightDp
 import com.arflix.tv.ui.components.MobileDetailsArtwork
 import com.arflix.tv.ui.components.mobileDetailsArtworkSource
 import com.arflix.tv.ui.components.rememberCatalogueRowLayoutMode
-import com.arflix.tv.ui.components.SidebarItem
 import com.arflix.tv.ui.components.SkeletonDetailsPage
 import com.arflix.tv.ui.components.SkeletonEpisodeCard
 import com.arflix.tv.ui.components.StreamSelector
@@ -203,17 +201,13 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.key.onKeyEvent
 import com.arflix.tv.ui.components.ListPickerMenu
 import com.arflix.tv.ui.components.Toast
-import com.arflix.tv.ui.components.topBarFocusedItem
-import com.arflix.tv.ui.components.topBarMaxIndex
 import com.arflix.tv.ui.focus.arvioManualBringIntoViewBoundary
 import com.arflix.tv.ui.focus.arvioDpadFocusGroup
 import com.arflix.tv.ui.focus.isArvioDpadNavigationKey
-import com.arflix.tv.ui.focus.DetailsFocusIndices
 import com.arflix.tv.ui.focus.DetailsSectionContent
 import com.arflix.tv.ui.focus.FocusSection
 import com.arflix.tv.ui.focus.handleLeft
 import com.arflix.tv.ui.focus.handleRight
-import com.arflix.tv.ui.focus.isAtLeftmost
 import com.arflix.tv.ui.focus.moveDownSection
 import com.arflix.tv.ui.focus.moveUpSection
 import com.arflix.tv.ui.focus.rememberArvioDpadRepeatGate
@@ -328,13 +322,6 @@ fun DetailsScreen(
     var similarIndex by remember { mutableIntStateOf(0) }
     var collectionIndex by remember { mutableIntStateOf(0) }
 
-    // Sidebar state
-    var isSidebarFocused by remember { mutableStateOf(false) }
-    val hasProfile = currentProfile != null
-    val maxSidebarIndex = topBarMaxIndex(hasProfile)
-    var sidebarFocusIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.HOME, hasProfile)) }
-    com.arflix.tv.ui.components.ReconcileTopBarFocus(sidebarFocusIndex, hasProfile) { sidebarFocusIndex = it }
-
     // Stream Selector state
     var showStreamSelector by remember { mutableStateOf(false) }
     var showTrailerPlayer by remember { mutableStateOf(false) }
@@ -418,7 +405,6 @@ fun DetailsScreen(
             castIndex = 0
             reviewIndex = 0
             similarIndex = 0
-            isSidebarFocused = false
             hasEnteredDetails = true
         }
         viewModel.loadDetails(mediaType, mediaId, initialSeason, initialEpisode)
@@ -782,43 +768,16 @@ fun DetailsScreen(
                             true
                         }
                         Key.DirectionLeft -> {
-                            if (isSidebarFocused) {
-                                if (sidebarFocusIndex > 0) {
-                                    sidebarFocusIndex = (sidebarFocusIndex - 1).coerceIn(0, maxSidebarIndex)
-                                }
-                                true
-                            } else {
-                                // At the leftmost item focus goes to the sidebar;
-                                // otherwise move within the section (rules in TvFocusCoordinator).
-                                val atLeftmost = isAtLeftmost(
-                                    focusedSection,
-                                    DetailsFocusIndices(
-                                        buttonIndex, episodeIndex, ratingsIndex, seasonIndex,
-                                        castIndex, reviewIndex, similarIndex, collectionIndex
-                                    )
-                                )
-                                if (atLeftmost) {
-                                    // The section index stays put, so Down/Right returns to the same element.
-                                    isSidebarFocused = true
-                                    true
-                                } else {
-                                    handleLeft(
-                                        focusedSection, buttonIndex, episodeIndex, ratingsIndex, seasonIndex, castIndex, reviewIndex, similarIndex, collectionIndex,
-                                        { buttonIndex = it }, { episodeIndex = it }, { ratingsIndex = it }, { seasonIndex = it },
-                                        { castIndex = it }, { reviewIndex = it }, { similarIndex = it },
-                                        { collectionIndex = it }
-                                    )
-                                }
-                            }
+                            // No side navigation in details: Left at the first item is swallowed, Back leaves.
+                            handleLeft(
+                                focusedSection, buttonIndex, episodeIndex, ratingsIndex, seasonIndex, castIndex, reviewIndex, similarIndex, collectionIndex,
+                                { buttonIndex = it }, { episodeIndex = it }, { ratingsIndex = it }, { seasonIndex = it },
+                                { castIndex = it }, { reviewIndex = it }, { similarIndex = it },
+                                { collectionIndex = it }
+                            )
                         }
                         Key.DirectionRight -> {
-                            if (isSidebarFocused) {
-                                if (sidebarFocusIndex < maxSidebarIndex) {
-                                    sidebarFocusIndex = (sidebarFocusIndex + 1).coerceIn(0, maxSidebarIndex)
-                                }
-                                true
-                            } else {
-                                handleRight(
+                            handleRight(
                                     focusedSection, buttonIndex, episodeIndex, ratingsIndex, seasonIndex, castIndex, reviewIndex, similarIndex, collectionIndex,
                                     maxActionButtonIndex,
                                     uiState.episodes.size,
@@ -832,12 +791,9 @@ fun DetailsScreen(
                                     { castIndex = it }, { reviewIndex = it }, { similarIndex = it },
                                     { collectionIndex = it }
                                 )
-                            }
                         }
                         Key.DirectionUp -> {
-                            if (isSidebarFocused) {
-                                true
-                            } else {
+                            run {
                                 // Vertical section order (rules in TvFocusCoordinator):
                                 // BUTTONS -> SEASONS -> EPISODES -> RATINGS -> CAST
                                 //   -> REVIEWS -> COLLECTION -> SIMILAR
@@ -856,18 +812,12 @@ fun DetailsScreen(
                                     isTv = isTV,
                                     hasRatingsSection = isTV && hasEpisodes && uiState.showEpisodeRatings && hasAnyValidRating
                                 )
-                                if (focusedSection == FocusSection.BUTTONS) {
-                                    isSidebarFocused = true
-                                }
                                 focusedSection = moveUpSection(focusedSection, content)
                                 true
                             }
                         }
                         Key.DirectionDown -> {
-                            if (isSidebarFocused) {
-                                isSidebarFocused = false
-                                true
-                            } else {
+                            run {
                                 // Vertical section order (rules in TvFocusCoordinator):
                                 // BUTTONS -> SEASONS -> EPISODES -> RATINGS -> CAST
                                 //   -> REVIEWS -> COLLECTION -> SIMILAR
@@ -891,25 +841,9 @@ fun DetailsScreen(
                             }
                         }
                         Key.Enter, Key.DirectionCenter -> {
-                            if (!isSidebarFocused && focusedSection == FocusSection.SEASONS) {
+                            if (focusedSection == FocusSection.SEASONS) {
                                 if (seasonSelectDownAtMs == 0L) {
                                     seasonSelectDownAtMs = SystemClock.elapsedRealtime()
-                                }
-                                return@onPreviewKeyEvent true
-                            }
-                            if (isSidebarFocused) {
-                                if (hasProfile && sidebarFocusIndex == 0) {
-                                    onSwitchProfile()
-                                } else {
-                                    when (val navItem = topBarFocusedItem(sidebarFocusIndex, hasProfile)) {
-                                        SidebarItem.SEARCH -> onNavigateToSearch()
-                                        SidebarItem.HOME -> onNavigateToHome()
-                                        SidebarItem.WATCHLIST -> onNavigateToWatchlist()
-                                        SidebarItem.TV -> onNavigateToTv()
-                                        SidebarItem.SETTINGS -> onNavigateToSettings()
-                                        SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem)
-                                        null -> Unit
-                                    }
                                 }
                                 return@onPreviewKeyEvent true
                             }
@@ -966,7 +900,7 @@ fun DetailsScreen(
                         else -> false
                     }
                 } else if (event.type == KeyEventType.KeyUp && (event.key == Key.Enter || event.key == Key.DirectionCenter)) {
-                    if (!isSidebarFocused && focusedSection == FocusSection.SEASONS && seasonSelectDownAtMs > 0L) {
+                    if (focusedSection == FocusSection.SEASONS && seasonSelectDownAtMs > 0L) {
                         val heldMs = SystemClock.elapsedRealtime() - seasonSelectDownAtMs
                         seasonSelectDownAtMs = 0L
                         if (heldMs >= 900L) {
@@ -1059,7 +993,6 @@ fun DetailsScreen(
                         playLabel = effectivePlayLabel,
                         showEpisodeRatings = uiState.showEpisodeRatings,
                         hasTrailer = uiState.trailerKey != null,
-                        contentHasFocus = !isSidebarFocused,
                         usePosterCards = usePosterCards,
                         isMobile = isMobile,
                         spoilerBlurEnabled = spoilerBlurEnabled,
@@ -1080,15 +1013,7 @@ fun DetailsScreen(
             }
         }
 
-        if (!LocalDeviceType.current.isTouchDevice()) {
-            AppTopBar(
-                selectedItem = SidebarItem.HOME,
-                isFocused = isSidebarFocused,
-                focusedIndex = sidebarFocusIndex,
-                profile = currentProfile
-            )
-        }
-
+        // No side navigation pill in details (TV): content keeps the full width, Back returns to the list.
         // Person Modal
         PersonModal(
             isVisible = uiState.showPersonModal,

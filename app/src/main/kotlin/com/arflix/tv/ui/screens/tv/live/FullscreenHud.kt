@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.arflix.tv.ui.theme.AnimationConstants
 import com.arflix.tv.R
 import com.arflix.tv.data.model.IptvNowNext
 import com.arflix.tv.util.LocalDeviceType
@@ -109,7 +110,8 @@ fun FullscreenHud(
     isCatchupMode: Boolean = false,
     isPlaying: Boolean = true,
     isBuffering: Boolean = false,
-    playbackPositionMs: Long = 0L,
+    // Read lazily inside the visible HUD only: the caller no longer recomposes on each position tick.
+    playbackPositionMs: () -> Long = { 0L },
     playbackDurationMs: Long = 0L,
     onBackClick: (() -> Unit)? = null,
     onGuideClick: (() -> Unit)? = null,
@@ -130,6 +132,10 @@ fun FullscreenHud(
     showControls: Boolean = true,
     /** Bumped when a list opened from the controls (subtitles, audio) closes: focus returns to its button. */
     refocusSignal: Int = 0,
+    /** Replay ±60 s target while the arrows are pressed: shown as a bare progress line without the controls. */
+    seekPreviewMs: Long? = null,
+    /** Row under the controls (recent channels, Historique, Effacer); composed only with the controls. */
+    actionRow: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var visible by remember { mutableStateOf(true) }
@@ -162,8 +168,9 @@ fun FullscreenHud(
     }
 
     var clockMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
+    // Ticks only while the HUD is shown: a hidden HUD costs no frame work during playback.
+    LaunchedEffect(visible) {
+        while (visible) {
             clockMillis = System.currentTimeMillis()
             delay(1_000)
         }
@@ -254,8 +261,8 @@ fun FullscreenHud(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(200)),
+        enter = fadeIn(tween(AnimationConstants.overlayMs(200))),
+        exit = fadeOut(tween(AnimationConstants.overlayMs(200))),
         modifier = modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -349,12 +356,14 @@ fun FullscreenHud(
             // Elapsed time passed on current show
             var frozenElapsedMs by remember(channel?.id, now?.startUtcMillis) { mutableStateOf<Long?>(null) }
 
-            val currentElapsedShowMs = if (isCatchupMode) {
-                playbackPositionMs
+            val currentElapsedShowMs = if (seekPreviewMs != null) {
+                seekPreviewMs
+            } else if (isCatchupMode) {
+                playbackPositionMs()
             } else if (now != null && now.startUtcMillis > 0L) {
                 (clockMillis - now.startUtcMillis).coerceAtLeast(0L)
             } else {
-                playbackPositionMs
+                playbackPositionMs()
             }
 
             // Freeze the timer while buffering so it doesn't continue advancing
@@ -526,6 +535,20 @@ fun FullscreenHud(
                     }
                 }
 
+                if (!showControls && seekPreviewMs != null) {
+                    // Discreet position feedback for the replay arrows: nothing focusable.
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(
+                            Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(8.dp)).background(LiveColors.Panel),
+                        ) {
+                            Box(Modifier.fillMaxWidth(progress).height(4.dp).background(liveAccent()))
+                        }
+                        Text(
+                            text = "$positionText / ${formatPlaybackDuration(totalShowMs)}",
+                            style = LiveType.TimeMono.copy(color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium),
+                        )
+                    }
+                }
                 // Seek bar and control buttons together are "the controls".
                 if (showControls) {
                     // --- Row 2: Full-Width Seek Bar with Scrubber Ball ---
@@ -668,6 +691,7 @@ fun FullscreenHud(
                             }
                         },
                     )
+                    actionRow?.invoke()
                 }
             }
         }

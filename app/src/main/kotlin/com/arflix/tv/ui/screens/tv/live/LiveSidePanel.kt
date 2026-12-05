@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
+import com.arflix.tv.ui.theme.AnimationConstants
 import com.arflix.tv.R
 import com.arflix.tv.data.model.IptvNowNext
 import com.arflix.tv.data.model.IptvProgram
@@ -163,8 +164,8 @@ internal fun LiveSidePanel(
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(180)),
-        exit = slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(150)),
+        enter = slideInHorizontally(tween(AnimationConstants.overlayMs(240), easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(AnimationConstants.overlayMs(180))),
+        exit = slideOutHorizontally(tween(AnimationConstants.overlayMs(200), easing = FastOutSlowInEasing)) { -it / 3 } + fadeOut(tween(AnimationConstants.overlayMs(150))),
         modifier = modifier.fillMaxSize(),
     ) {
         Box(
@@ -272,13 +273,13 @@ internal fun LiveSidePanel(
                     .fillMaxHeight()
                     .background(Color.Black.copy(alpha = 0.93f))
                     .padding(start = 32.dp, end = 24.dp, top = 28.dp, bottom = 28.dp)
-                    .animateContentSize(tween(200)),
+                    .animateContentSize(tween(AnimationConstants.overlayMs(200))),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 AnimatedVisibility(
                     visible = level == SidePanelLevel.Groups,
-                    enter = expandHorizontally(tween(200)) + fadeIn(tween(160)),
-                    exit = shrinkHorizontally(tween(180)) + fadeOut(tween(120)),
+                    enter = expandHorizontally(tween(AnimationConstants.overlayMs(200))) + fadeIn(tween(AnimationConstants.overlayMs(160))),
+                    exit = shrinkHorizontally(tween(AnimationConstants.overlayMs(180))) + fadeOut(tween(AnimationConstants.overlayMs(120))),
                 ) {
                     SidePanelGroupsColumn(
                         categories = categories,
@@ -302,8 +303,8 @@ internal fun LiveSidePanel(
                 )
                 AnimatedVisibility(
                     visible = epgChannel != null,
-                    enter = expandHorizontally(tween(200)) + fadeIn(tween(160)),
-                    exit = shrinkHorizontally(tween(180)) + fadeOut(tween(120)),
+                    enter = expandHorizontally(tween(AnimationConstants.overlayMs(200))) + fadeIn(tween(AnimationConstants.overlayMs(160))),
+                    exit = shrinkHorizontally(tween(AnimationConstants.overlayMs(180))) + fadeOut(tween(AnimationConstants.overlayMs(120))),
                 ) {
                     val channel = epgChannel ?: selectedChannel
                     if (channel != null) {

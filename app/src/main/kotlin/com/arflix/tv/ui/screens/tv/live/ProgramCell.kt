@@ -2,8 +2,6 @@ package com.arflix.tv.ui.screens.tv.live
 
 import androidx.compose.ui.layout.layout
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -110,12 +108,6 @@ fun ProgramCell(
     val progressColor = liveAccent()
     val foreground = if (focused) Color.Black else LiveColors.Fg
     val secondary = if (focused) Color.Black.copy(alpha = .7f) else LiveColors.FgDim
-    val muted = if (focused) Color.Black.copy(alpha = .65f) else LiveColors.FgMute
-    val contentAlpha = animateFloatAsState(
-        targetValue = if (isPast && !focused && !isCatchupSupported) 0.55f else 1f,
-        animationSpec = tween(durationMillis = 90),
-        label = "program-cell-alpha",
-    )
     Box(
         modifier = modifier
             .height(rowHeight)
@@ -126,7 +118,7 @@ fun ProgramCell(
             // blocks visually empty. Total horizontal overhead is now 8dp.
             .padding(horizontal = 1.dp, vertical = 1.dp)
             .then(if (isPast && !isCatchupSupported) Modifier.graphicsLayer {
-                alpha = contentAlpha.value
+                alpha = if (focused) 1f else 0.55f
             } else Modifier)
             .then(
                 if (focusable && focusRequester != null) {
@@ -210,7 +202,7 @@ fun ProgramCell(
                         content.placeRelative(shift, 0)
                     }
                 },
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val nowMs = clockTickMillis
@@ -227,8 +219,9 @@ fun ProgramCell(
                 }
                 Text(
                     text = program.title,
-                    style = LiveType.CellTitle.copy(color = foreground, fontSize = 10.sp, lineHeight = 12.sp),
-                    maxLines = if (width < 120.dp) 2 else 1,
+                    // Same size and weight as the channel name: one regular line per row.
+                    style = LiveType.CellTitle.copy(color = foreground, fontSize = 11.sp, lineHeight = 13.sp),
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -240,23 +233,6 @@ fun ProgramCell(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            }
-            if (width >= 120.dp) Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = formatClock(program.startUtcMillis),
-                    style = LiveType.TimeMono.copy(color = muted, fontSize = 8.sp, lineHeight = 10.sp),
-                )
-                val mins = ((program.endUtcMillis - program.startUtcMillis) / 60_000L)
-                    .coerceAtLeast(0L)
-                if (mins > 0) {
-                    Text(
-                        text = stringResource(R.string.live_label_duration_min, mins),
-                        style = LiveType.TimeMono.copy(color = muted, fontSize = 8.sp, lineHeight = 10.sp),
-                    )
-                }
             }
         }
     }

@@ -81,7 +81,7 @@ class MobileCatchupDeviceTest {
             CompositionLocalProvider(LocalDeviceType provides DeviceType.PHONE) {
                 Box(Modifier.fillMaxSize()) {
                     FullscreenHud(channel = null, nowNext = IptvNowNext(now = past), pokeSignal = 0,
-                        isCatchupMode = true, playbackPositionMs = 120_000L, playbackDurationMs = 1_800_000L,
+                        isCatchupMode = true, playbackPositionMs = { 120_000L }, playbackDurationMs = 1_800_000L,
                         onBackClick = {}, onRewindClick = { clicks.add("rewind") },
                         onFastForwardClick = { clicks.add("forward") }, onReplayClick = { clicks.add("restart") },
                         onGoLiveClick = {}, onGuideClick = {}, onSeekToPosition = {})

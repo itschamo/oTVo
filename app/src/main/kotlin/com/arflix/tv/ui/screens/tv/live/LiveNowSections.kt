@@ -245,7 +245,8 @@ private val VARIANT_NOISE = Regex(
     "\\b(?:fhd|uhd|4k|8k|hd|sd|hq|lq|hdr|hdr10|dolby|vision|hevc|h265|h 265|h264|x265|1080[pi]?|720[pi]?|2160[pi]?|" +
         "50 ?fps|60 ?fps|fps|backup|bkp|raw|multi|vip|ott|sat|alt|test|\\d{1,2} ?bit)\\b"
 )
-private val COUNTRY_PREFIX = Regex("^\\s*(?:\\[[^\\]]{1,6}]|\\([^)]{1,6}\\)|[a-z]{2,3}\\s*[|:\\-]|[a-z]{2,3}\\s+(?=\\S))")
+// "|FR| TF1" too: the leading pipe must not keep "fr" in the dedupe key.
+private val COUNTRY_PREFIX = Regex("^\\s*\\|?\\s*(?:\\[[^\\]]{1,6}]|\\([^)]{1,6}\\)|[a-z]{2,3}\\s*[|:\\-]|[a-z]{2,3}\\s+(?=\\S))")
 private val BRACKETED = Regex("[\\[(][^\\])]*[\\])]")
 private val SPACES = Regex("\\s+")
 

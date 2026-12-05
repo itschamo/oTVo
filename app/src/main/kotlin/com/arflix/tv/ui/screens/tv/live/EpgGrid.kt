@@ -96,7 +96,7 @@ import com.arflix.tv.ui.focus.arvioManualBringIntoViewBoundary
 import com.arflix.tv.util.LocalDeviceType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -487,7 +487,8 @@ fun EpgGrid(
         }
             .filterNotNull()
             .distinctUntilChanged()
-            .debounce(100L)
+            // sample, not debounce: a held Down never pauses 100 ms, so debounce fired only on release.
+            .sample(100L)
             .collect { (first, last) ->
                 if (first <= ChannelWindowPrefetchThreshold && channelWindowOffset > 0) {
                     onRequestPreviousChannels()
@@ -510,7 +511,7 @@ fun EpgGrid(
         }
             .filterNotNull()
             .distinctUntilChanged()
-            .debounce(150L)
+            .sample(150L)
             .collect { (first, last) ->
                 currentVisibleRange(first + channelWindowOffset, last + channelWindowOffset)
             }
@@ -913,25 +914,17 @@ fun EpgGrid(
                                     indexGuide.now != null || indexGuide.next != null || indexGuide.later != null ||
                                     indexGuide.upcoming.isNotEmpty() || indexGuide.recent.isNotEmpty()
                                 )
-                                val guideAttempted = ch.id in epgAttemptedChannelIds
                                 val rowHasGuideIdentity = !ch.source.epgId.isNullOrBlank() ||
                                     !ch.source.tvgName.isNullOrBlank()
-                                val placeholderTitle = when {
-                                    isGuideLoading -> stringResource(R.string.live_placeholder_loading_guide)
-                                    !rowHasGuideIdentity -> stringResource(R.string.live_empty_no_programme)
-                                    // If index has data, never show "pending" or "no match" —
-                                    // the index is the source of truth for catalog presence.
-                                    indexHasGuide -> ""
-                                    isIndexPending -> stringResource(R.string.live_placeholder_guide_pending)
-                                    hasGuideSource && (guideAttempted || !isIndexPending) -> stringResource(R.string.live_placeholder_no_guide_matched)
-                                    hasGuideSource -> stringResource(R.string.live_placeholder_guide_pending)
-                                    else -> stringResource(R.string.live_placeholder_no_guide_source)
-                                }
+                                // Discreet, TiviMate-like: "…" while the guide may still come, an empty cell otherwise.
+                                val placeholderTitle = if (
+                                    !indexHasGuide && rowHasGuideIdentity && (isGuideLoading || isIndexPending)
+                                ) "…" else ""
                                 ProgramsRow(
                                     channel = ch,
                                     programs = rowPrograms,
                                     placeholderTitle = placeholderTitle,
-                                    noProgrammeData = stringResource(R.string.live_empty_no_programme),
+                                    noProgrammeData = "",
                                     clockTickMillis = clockTickMillis,
                                     windowStartMillis = windowStartMillis,
                                     windowEndMillis = windowEndMillis,

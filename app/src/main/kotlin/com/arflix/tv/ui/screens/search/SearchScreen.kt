@@ -119,7 +119,6 @@ import com.arflix.tv.ui.components.LoadingIndicator
 import com.arflix.tv.ui.components.CardLayoutMode
 import com.arflix.tv.ui.components.AppTopBar
 import com.arflix.tv.ui.components.AppTopBarContentTopInset
-import com.arflix.tv.ui.components.SideNavContentStartPadding
 import com.arflix.tv.ui.components.MediaCard
 import com.arflix.tv.ui.components.SidebarItem
 import com.arflix.tv.ui.components.topBarFocusedItem
@@ -306,8 +305,19 @@ fun SearchScreen(
             focusZone = FocusZone.RESULTS
         }
     }
+    // Entering Search/Films/Series with a restored state still on the pill: focus the content, the pill stays hidden.
+    LaunchedEffect(Unit) {
+        if (tvBrowse && focusZone == FocusZone.SIDEBAR) focusZone = if (tvSearchMode) FocusZone.SEARCH_INPUT else FocusZone.RESULTS
+    }
 
     val searchFocusRequester = remember { FocusRequester() }
+    // Search chosen in the pill: the bar only appears with the type, so focus it once it is composed.
+    LaunchedEffect(tvBrowse && focusZone == FocusZone.SEARCH_INPUT && tvSearchMode) {
+        if (tvBrowse && focusZone == FocusZone.SEARCH_INPUT && tvSearchMode && !isSearchEditing) {
+            androidx.compose.runtime.withFrameNanos { }
+            runCatching { searchFocusRequester.requestFocus() }
+        }
+    }
     val filtersFocusRequester = remember { FocusRequester() }
     val recentFocusRequester = remember { FocusRequester() }
     val resultsFocusRequester = remember { FocusRequester() }
@@ -330,10 +340,7 @@ fun SearchScreen(
             onMatchAllGenres = viewModel::setMatchAllGenres,
             onSelectSort = viewModel::selectSort,
             onSetRating = viewModel::setRating,
-            onSelectDecade = viewModel::selectDecade,
-            onSelectYear = viewModel::selectYear,
             onSelectCertification = viewModel::selectCertification,
-            onSelectLanguage = viewModel::selectLanguage,
             onToggleHideWatched = { viewModel.setHideWatched(!viewModel.uiState.value.hideWatched) },
             onClearFilters = viewModel::clearDiscoverFilters,
             onOpenPanel = { id ->
@@ -580,6 +587,34 @@ fun SearchScreen(
     // Films/Series rows (no query, no filter grid): Left from the leftmost element opens the
     // categories panel first; a second Left goes on to the side navigation.
     val categoriesAvailable = tvBrowse && !tvSearchMode && !showGrid && activeCategories.isNotEmpty()
+    // Films/Series: every category is a grid of BROWSE_GRID_COLUMNS posters a line (see RowsLayer).
+    val browseGridMode = categoriesAvailable
+    // Up/Down move one grid line; past a category's edge they enter the neighbouring one on the same column.
+    fun moveBrowseGridLine(down: Boolean): Boolean {
+        val cols = BROWSE_GRID_COLUMNS
+        val size = activeCategories.getOrNull(currentRowIndex)?.items?.size ?: 0
+        val col = currentItemIndex % cols
+        val target = currentItemIndex + if (down) cols else -cols
+        when {
+            down && target < size -> currentItemIndex = target
+            // Short last line: land on its last poster.
+            down && currentItemIndex / cols < (size - 1) / cols -> currentItemIndex = size - 1
+            !down && target >= 0 -> currentItemIndex = target
+            down && currentRowIndex < activeCategories.lastIndex -> {
+                moveResultRow(1)
+                val n = activeCategories.getOrNull(currentRowIndex)?.items?.size ?: 0
+                currentItemIndex = col.coerceAtMost(n - 1).coerceAtLeast(0)
+            }
+            !down && currentRowIndex > 0 -> {
+                moveResultRow(-1)
+                val n = activeCategories.getOrNull(currentRowIndex)?.items?.size ?: 0
+                currentItemIndex = (((n - 1).coerceAtLeast(0) / cols) * cols + col).coerceAtMost(n - 1).coerceAtLeast(0)
+            }
+            else -> return false
+        }
+        resultsLastNavEventTime = SystemClock.elapsedRealtime()
+        return true
+    }
     // Panel entries: "Historique" first (Films and Series), the existing rows (minus an opened
     // history or provider row), then the IPTV provider's categories for this type, in the
     // provider's order with its own labels.
@@ -948,6 +983,7 @@ fun SearchScreen(
                             moveGridFocus(-gridColumns)
                             true
                         }
+                        else if (browseGridMode && moveBrowseGridLine(down = false)) true
                         else if (!hasGridResults && currentRowIndex > 0) {
                             moveResultRow(-1)
                             true
@@ -1014,6 +1050,7 @@ fun SearchScreen(
                             moveGridFocus(gridColumns)
                             true
                         }
+                        else if (browseGridMode) { moveBrowseGridLine(down = true); true }
                         else if (currentRowIndex < activeCategories.size - 1) {
                             moveResultRow(1)
                             true
@@ -1034,7 +1071,8 @@ fun SearchScreen(
                             true
                         }
                         else {
-                            if (currentItemIndex > 0) {
+                            // Grid: the first column opens the categories panel, a line never wraps.
+                            if (if (browseGridMode) currentItemIndex % BROWSE_GRID_COLUMNS > 0 else currentItemIndex > 0) {
                                 resultsLastNavEventTime = SystemClock.elapsedRealtime()
                                 currentItemIndex--
                             } else focusCategoriesOrSidebar()
@@ -1068,7 +1106,7 @@ fun SearchScreen(
                         else {
                             val cats = activeCategories.filter { it.items.isNotEmpty() }
                             val maxItem = (cats.getOrNull(currentRowIndex)?.items?.size ?: 1) - 1
-                            if (currentItemIndex < maxItem) {
+                            if (currentItemIndex < maxItem && (!browseGridMode || currentItemIndex % BROWSE_GRID_COLUMNS < BROWSE_GRID_COLUMNS - 1)) {
                                 resultsLastNavEventTime = SystemClock.elapsedRealtime()
                                 currentItemIndex++
                             }
@@ -1094,7 +1132,7 @@ fun SearchScreen(
                         FocusZone.PANEL, FocusZone.CATEGORIES -> false
                         FocusZone.SIDEBAR -> {
                             if (hasProfile && sidebarFocusIndex == 0) onSwitchProfile()
-                            else when (val navItem = topBarFocusedItem(sidebarFocusIndex, hasProfile)) { SidebarItem.SEARCH -> viewModel.selectType(DiscoverType.ALL); SidebarItem.HOME -> onNavigateToHome(); SidebarItem.WATCHLIST -> onNavigateToWatchlist(); SidebarItem.TV -> onNavigateToTv(); SidebarItem.SETTINGS -> onNavigateToSettings(); SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem); null -> Unit }
+                            else when (val navItem = topBarFocusedItem(sidebarFocusIndex, hasProfile)) { SidebarItem.SEARCH -> { viewModel.selectType(DiscoverType.ALL); focusZone = FocusZone.SEARCH_INPUT }; SidebarItem.HOME -> onNavigateToHome(); SidebarItem.WATCHLIST -> onNavigateToWatchlist(); SidebarItem.TV -> onNavigateToTv(); SidebarItem.SETTINGS -> onNavigateToSettings(); SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem); null -> Unit }
                             true
                         }
                         FocusZone.BROWSE_BAR -> {
@@ -1198,8 +1236,8 @@ fun SearchScreen(
                 )
                 .then(
                     if (isTouchDevice) Modifier
-                    // TV: the start margin keeps the posters clear of the side navigation.
-                    else Modifier.padding(start = SideNavContentStartPadding, end = if (isCompactHeight) 20.dp else 28.dp)
+                    // TV: the pill is hidden outside its focus, so the content takes the full width with symmetric margins.
+                    else Modifier.padding(horizontal = if (isCompactHeight) 20.dp else 28.dp)
                 )
         ) {
             // ── Compact bar (TV): the Filters action on the right ──
@@ -1391,6 +1429,7 @@ fun SearchScreen(
                     // Row-based content (discover rows or search results) - HomeScreen pattern
                     key(uiState.query) { RowsLayer(
                         heroMode = tvBrowse,
+                        gridColumns = if (browseGridMode) BROWSE_GRID_COLUMNS else null,
                         categories = activeCategories,
                         cardLogoUrls = activeLogoUrls,
                         currentRowIndex = currentRowIndex,
@@ -1676,6 +1715,8 @@ private fun RowsLayer(
     modifier: Modifier = Modifier,
     /** TV browse: poster cards without a caption (the hero shows it), rating badge, "i / n" counter. */
     heroMode: Boolean = false,
+    /** Films/Series (TV): each category is a grid of this many posters a line instead of one horizontal row. */
+    gridColumns: Int? = null,
     /** Cards ticked in the History selection ("type_id"). */
     selectedKeys: Set<String> = emptySet(),
     /** Key help shown after the current row's title (History row). */
@@ -1690,7 +1731,13 @@ private fun RowsLayer(
 
     val listState = rememberLazyListState()
     var lastAppliedTargetIndex by remember { mutableIntStateOf(-1) }
-    val targetIndex = currentRowIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
+    // Grid mode: one list entry per line (category index, line); the title rides on line 0.
+    val gridLines = remember(categories, gridColumns) {
+        gridColumns?.let { cols -> categories.flatMapIndexed { c, cat -> List(maxOf(1, (cat.items.size + cols - 1) / cols)) { c to it } } }
+    }
+    val targetIndex = if (gridLines != null && gridColumns != null) {
+        gridLines.indexOf(currentRowIndex to currentItemIndex / gridColumns).coerceAtLeast(0)
+    } else currentRowIndex.coerceIn(0, (categories.size - 1).coerceAtLeast(0))
 
     // Only move the results viewport in response to actual D-pad navigation on TV.
     if (!isTouchDevice) {
@@ -1716,8 +1763,124 @@ private fun RowsLayer(
         }
     }
 
+    val rowTitle: @Composable (Category, Boolean) -> Unit = { category, isCurrentRow ->
+        Row(
+            modifier = Modifier.padding(
+                start = if (isTouchDevice) 16.dp else focusBleedPadding,
+                bottom = if (isTouchDevice) 4.dp else 4.dp,
+                top = if (isTouchDevice) 0.dp else 4.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                localizedDiscoverRowTitle(category),
+                style = if (isTouchDevice) {
+                    // Same row title as the phone Home screen.
+                    ArflixTypography.sectionTitle.copy(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp
+                    )
+                } else {
+                    ArvioSkin.typography.sectionTitle.copy(fontSize = 15.sp)
+                },
+                color = if (isTouchDevice) Color.White else Color.White.copy(alpha = if (isCurrentRow) 0.9f else 0.5f)
+            )
+            // shortcut: counts the loaded titles (20-30), not the catalogue total; page the rows to show more.
+            if (heroMode && isCurrentRow && category.items.isNotEmpty()) {
+                Text(
+                    "${currentItemIndex.coerceIn(0, category.items.lastIndex) + 1} / ${category.items.size}",
+                    style = ArvioSkin.typography.sectionTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
+                    color = Color.White.copy(alpha = 0.55f)
+                )
+            }
+            if (isCurrentRow && currentRowHint != null) {
+                Text(
+                    currentRowHint,
+                    style = ArvioSkin.typography.sectionTitle.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
+                    color = Color.White.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+    val posterCard: @Composable (Category, Int, MediaItem, Dp, Boolean, Boolean, Boolean) -> Unit =
+        { category, itemIdx, item, itemWidth, isPortrait, showCaption, isCurrentRow ->
+        val isLandscapeRow = !isPortrait && (category.id == YOUTUBE_SEARCH_ROW_ID ||
+            category.id == SEARCH_LIVE_ROW_ID || category.id == SEARCH_REPLAY_ROW_ID)
+        val itemIsFocused = !isTouchDevice && isCurrentRow && itemIdx == currentItemIndex
+        Box {
+        MediaCard(
+            item = item.copy(
+                title = buildCardTitle(item),
+                subtitle = buildCardSubtitle(item),
+                releaseDate = null,
+                year = ""
+            ),
+            width = itemWidth,
+            isLandscape = !isPortrait,
+            logoImageUrl = cardLogoUrls["${item.mediaType}_${item.id}"]?.takeUnless { gridColumns != null && com.arflix.tv.util.PerformanceMode.isLite },
+            showProgress = false,
+            // One line for YouTube, so the channel and length below it stay in view.
+            titleMaxLines = if (isLandscapeRow) 1 else 2,
+            subtitleMaxLines = 1,
+            showTitle = showCaption,
+            showSubtitle = showCaption,
+            isFocusedOverride = itemIsFocused,
+            enableSystemFocus = false,
+            artworkPainter = youTubeSearchCardPainter(item),
+            onFocused = {},
+            onClick = { onItemClick(item) },
+            modifier = Modifier.testTag("search-card-${category.id}-${item.mediaType}-${item.id}")
+                .semantics { selected = itemIsFocused }
+                .then(if (isTouchDevice) Modifier.clickable { onItemClick(item) } else Modifier)
+        )
+        if (heroMode && item.tmdbRating.isNotBlank()) {
+            PosterRatingBadge(item.tmdbRating, Modifier.align(Alignment.TopStart).padding(6.dp))
+        }
+        if ("${item.mediaType}_${item.id}" in selectedKeys) {
+            Icon(
+                Icons.Default.CheckCircle, contentDescription = null, tint = Pink,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            )
+        }
+        }
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
+        if (gridLines != null && gridColumns != null) {
+            // 8 posters fill the width between two symmetric focus margins; LITE skips the logo overlays (no extra image requests).
+            val gap = 14.dp
+            val cardWidth = (maxWidth - focusBleedPadding * 2 - gap * (gridColumns - 1)) / gridColumns
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(top = focusBleedPadding / 2, bottom = maxHeight * 0.6f),
+                modifier = Modifier.fillMaxSize().arvioDpadFocusGroup()
+            ) {
+                items(gridLines.size, key = { "${categories[gridLines[it].first].id}:${gridLines[it].second}" }, contentType = { "SearchScreen.gridLine" }) { lineIndex ->
+                    val (catIndex, line) = gridLines[lineIndex]
+                    val category = categories[catIndex]
+                    val isCurrentRow = isFocused && catIndex == currentRowIndex
+                    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = if (!isFocused || catIndex <= currentRowIndex) 1f else 0.3f }) {
+                        if (line == 0) rowTitle(category, isCurrentRow)
+                        Row(
+                            modifier = Modifier.padding(start = focusBleedPadding, end = focusBleedPadding, top = 6.dp, bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(gap)
+                        ) {
+                            val from = line * gridColumns
+                            for (itemIdx in from until minOf(from + gridColumns, category.items.size)) {
+                                val item = category.items[itemIdx]
+                                posterCard(category, itemIdx, item, cardWidth, true, false, isCurrentRow)
+                            }
+                        }
+                    }
+                }
+            }
+        } else LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
                 top = if (isTouchDevice) 4.dp else focusBleedPadding / 2,
@@ -1761,48 +1924,7 @@ private fun RowsLayer(
 
                 val rowContent = @Composable {
                     Column(modifier = Modifier.fillMaxWidth().testTag("search-row-${category.id}")) {
-                        Row(
-                            modifier = Modifier.padding(
-                                start = if (isTouchDevice) 16.dp else focusBleedPadding,
-                                bottom = if (isTouchDevice) 4.dp else 4.dp,
-                                top = if (isTouchDevice) 0.dp else 4.dp
-                            ),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                localizedDiscoverRowTitle(category),
-                                style = if (isTouchDevice) {
-                                    // Same row title as the phone Home screen.
-                                    ArflixTypography.sectionTitle.copy(
-                                        fontSize = 20.sp,
-                                        lineHeight = 26.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.2).sp
-                                    )
-                                } else {
-                                    ArvioSkin.typography.sectionTitle.copy(fontSize = 15.sp)
-                                },
-                                color = if (isTouchDevice) Color.White else Color.White.copy(alpha = if (isCurrentRow) 0.9f else 0.5f)
-                            )
-                            // shortcut: counts the loaded titles (20-30), not the catalogue total; page the rows to show more.
-                            if (heroMode && isCurrentRow && category.items.isNotEmpty()) {
-                                Text(
-                                    "${currentItemIndex.coerceIn(0, category.items.lastIndex) + 1} / ${category.items.size}",
-                                    style = ArvioSkin.typography.sectionTitle.copy(fontSize = 13.sp, fontWeight = FontWeight.Normal),
-                                    color = Color.White.copy(alpha = 0.55f)
-                                )
-                            }
-                            if (isCurrentRow && currentRowHint != null) {
-                                Text(
-                                    currentRowHint,
-                                    style = ArvioSkin.typography.sectionTitle.copy(fontSize = 12.sp, fontWeight = FontWeight.Normal),
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        rowTitle(category, isCurrentRow)
 
                         // The keyed lazy item saves this state across disposal and navigation.
                         val rowState = rememberLazyListState()
@@ -1846,44 +1968,7 @@ private fun RowsLayer(
                             horizontalArrangement = Arrangement.spacedBy(if (isTouchDevice) 14.dp else 18.dp)
                         ) {
                             itemsIndexed(category.items, key = { _, item -> "${item.mediaType}_${item.id}" }, contentType = { _, _ -> "SearchScreen.category" }) { itemIdx, item ->
-                                val itemIsFocused = !isTouchDevice && isCurrentRow && itemIdx == currentItemIndex
-                                Box {
-                                MediaCard(
-                                    item = item.copy(
-                                        title = buildCardTitle(item),
-                                        subtitle = buildCardSubtitle(item),
-                                        releaseDate = null,
-                                        year = ""
-                                    ),
-                                    width = itemWidth,
-                                    isLandscape = !isPortrait,
-                                    logoImageUrl = cardLogoUrls["${item.mediaType}_${item.id}"],
-                                    showProgress = false,
-                                    // One line for YouTube, so the channel and length below it stay in view.
-                                    titleMaxLines = if (isLandscapeRow) 1 else 2,
-                                    subtitleMaxLines = 1,
-                                    showTitle = showCaption,
-                                    showSubtitle = showCaption,
-                                    isFocusedOverride = itemIsFocused,
-                                    enableSystemFocus = false,
-                                    artworkPainter = youTubeSearchCardPainter(item),
-                                    onFocused = {},
-                                    onClick = { onItemClick(item) },
-                                    modifier = Modifier.testTag("search-card-${category.id}-${item.mediaType}-${item.id}")
-                                        .semantics { selected = itemIsFocused }
-                                        .then(if (isTouchDevice) Modifier.clickable { onItemClick(item) } else Modifier)
-                                )
-                                if (heroMode && item.tmdbRating.isNotBlank()) {
-                                    PosterRatingBadge(item.tmdbRating, Modifier.align(Alignment.TopStart).padding(6.dp))
-                                }
-                                if ("${item.mediaType}_${item.id}" in selectedKeys) {
-                                    Icon(
-                                        Icons.Default.CheckCircle, contentDescription = null, tint = Pink,
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
-                                            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                                    )
-                                }
-                                }
+                                posterCard(category, itemIdx, item, itemWidth, isPortrait, showCaption, isCurrentRow)
                             }
                         }
                     }
@@ -2063,6 +2148,8 @@ internal const val SEARCH_LIVE_ROW_ID = "s_live"
 internal const val HISTORY_ROW_ID = "browse_history"
 internal const val SEARCH_REPLAY_ROW_ID = "s_replay"
 private const val SEARCH_RESULT_ROW_LIMIT = 30
+/** Films/Series (TV): posters per grid line. */
+internal const val BROWSE_GRID_COLUMNS = 8
 
 /**
  * PANEL is the open list under a filter chip. It is its own zone because while it is open the

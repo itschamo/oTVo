@@ -25,10 +25,16 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   Toujours lire `PerformanceMode.tier` avant tout appel réseau/cache coûteux.
 - **Accès à la navigation latérale** : flèche gauche (DPAD_LEFT) depuis l'élément le plus à gauche d'une zone amène le focus sur la pilule
   (Accueil : 1re affiche d'une rangée ; Films/Séries : d'abord le panneau Catégories (`focusCategoriesOrSidebar`), puis la pilule au 2e appui ; Réglages : liste des sections — on y arrive directement (`Zone.SECTION`), OK sur l'icône Réglages y renvoie, la pilule est dessinée après le contenu ;
-  TV : liste des catégories `CategorySidebar.onMoveLeft` ; fiche détail : `isAtLeftmost` → `isSidebarFocused`, l'index de section est conservé). Retour y mène toujours aussi (`EXIT_TV`). Haut dans la TV s'arrête à la recherche.
+  TV : liste des catégories `CategorySidebar.onMoveLeft` ; fiche détail Films/Séries : **aucune pilule** (ni `AppTopBar` ni état sidebar dans `DetailsScreen`), Gauche au 1er élément est absorbée, Haut sur les boutons ne sort pas, seul Retour quitte ; focus initial sur Lire (`FocusSection.BUTTONS`, index 0), marges du contenu symétriques sans réserve de pilule). Retour y mène toujours aussi (`EXIT_TV`). Haut dans la TV s'arrête à la recherche.
   En plein écran TV, Gauche reste réservée au `LiveSidePanel` (replay).
-- **Barre latérale** (`AppTopBar.kt`) : pilule quasi opaque (~95 %, liseré + ombre hors LITE), toujours visible sur l'Accueil seulement (Films/Séries la masquent comme Réglages tant qu'elle n'a pas le focus),
-  dessinée après le contenu de chaque écran pour rester au premier plan. Le contenu TV commence à `SideNavContentStartPadding` (104 dp).
+- **Barre latérale** (`AppTopBar.kt`) : pilule quasi opaque (~95 %, liseré + ombre hors LITE), affichée **uniquement quand elle a le focus**, dans toutes
+  les sections (Accueil compris), dessinée après le contenu de chaque écran pour rester au premier plan. Valider une section dans la pilule (Accueil, TV, Films,
+  Séries, Sports, Recherche, Réglages) la masque et met le focus sur le 1er élément du contenu, comme Réglages : Accueil → rangées (`isSidebarFocused = false`),
+  TV → catégories (`openCategoryDrawer`), Recherche → barre de recherche, Films/Séries → 1re affiche. Une entrée dans une section avec un état restauré
+  encore sur la pilule (`restoreState`) ramène aussi le focus au contenu (`LaunchedEffect(Unit)` dans Home/LiveTv/Search). Gauche au bord / Retour la réaffichent.
+  Le contenu Accueil/TV commence encore à `SideNavContentStartPadding` (104 dp) ; Recherche/Films/Séries n'ont plus cette réserve : marges symétriques 28 dp (20 dp en hauteur compacte).
+- **Démarrage sur Accueil** (`MainActivity`, `LaunchedEffect(Unit)` près de `partnerRetry`) : une pile restaurée (redémarrage du processus) sur une autre
+  section est ramenée à Accueil (hors Login/ProfileSelection/RemoteSetup) ; les liens lanceur/partenaire naviguent ensuite par-dessus.
 - **Catalogues sans carrousel** : le billboard Netflix (Top 10 en carrousel) et le réglage « Netflix style » sont supprimés
   (préférence `netflix_home_style`, état Settings/Home, synchro cloud, migration ; une clé `netflixHomeStyle` envoyée par un serveur partenaire est ignorée).
   `NetflixHome.kt` ne sert plus qu'aux pages de service (`ServiceHomeScreen`). Pas de résumé sous les miniatures de l'Accueil.
@@ -40,8 +46,14 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   (`EpgGrid`), sans « Suivant » ni fanart. Les talk-shows/débats vont en Divertissement (`TALK_SHOW`).
 - **Hero** (`MiniPlayer.kt`, `GuideProgrammeSummary` + `ProgrammePoster`) : affiche EPG → `CardArtworkLookup` (respecte le palier) → logo chaîne ;
   titre, horaire, progression, résumé de 3 lignes max masqué si vide. Ni casting ni budget.
+- **Grille EPG (style TiviMate)** : logo, nom de chaîne et titre du programme centrés sur le même axe, même police (`CellTitle` 11 sp W500, 1 ligne,
+  ellipse) ; ni heure début/fin ni durée dans les cases (`ProgramCell`, `ChannelProgrammeCanvas`), ni marquee ni barre de progression dans `ChannelRow`
+  (la progression reste dans la case en cours) ; sans EPG : « … » si le guide peut encore arriver, sinon case vide. Pas d'animation d'alpha par case.
+  Plage visible remontée par `sample` (pas `debounce`) : touche Bas maintenue → la fenêtre guide (−36/+72 chaînes, `onGuideVisibleRange`) et le cache
+  `retainGuideWindows` (1000 chaînes) suivent pendant le défilement.
 - **Plein écran, flèche gauche** : `LiveSidePanel` s'ouvre avec chaînes + replay de la chaîne active (replay mis à jour après 150 ms de pause sur Haut/Bas,
   Droite = entrer dans les programmes).
+- **Replay ±60 s / Historique TV** (`LiveTvScreen`) : en replay, overlay non engagé, Gauche/Droite = `nudgeCatchup` ±60 s (borné 0..durée dispo) ; appui maintenu = cible cumulée (`catchupNudgeTargetMs`, aperçu `FullscreenHud.seekPreviewMs`) puis un seul seek après 350 ms ; en direct Gauche ouvre toujours le `LiveSidePanel`. Overlay engagé (OK) : Haut/Bas ne zappent plus (navigation entre rangées), rangée `HudRecentRow` (Historique, chaînes récentes, Effacer) sous les contrôles. `TvHistoryRepository` (DataStore dédié `tv_history`, par profil, 100 entrées, clé chaîne + début du programme, `IptvChannel` complet stocké) alimenté après 10 s de lecture puis toutes les 30 s (+ à la sortie) ; `TvHistoryPanel` (liste par jour + détail) ; OK = `resumeTvHistory` (direct, ou replay à `positionMs`). Test : `TvHistoryTest`.
 - **Retour long** (`LiveTvScreen.kt`, `BackHoldState`, `BackLongPressMs` = 500 ms) : minuteur coroutine sur l'appui ; à 500 ms → `resumeLiveFullscreen()`
   (chaîne en cours ou dernière vue). Appui court → `onBackPressedDispatcher.onBackPressed()` au relâchement. Jamais de réinjection de KeyEvent.
 - **Fallback EPG free-epg.de** (`data/repository/FreeEpgFallback.kt` + `IptvRepository.fillMissingGuideFromFreeEpg`, déclenché par
@@ -75,9 +87,24 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   filtre exact par `categoryId` dans `getDelegatedVodCatalogSeeds`) et devient la 1re rangée ; le focus y passe une fois chargée (vide → le panneau reste). Indisponible en grille filtrée et en Recherche (Gauche → pilule directement).
   Le panneau utilise `Modifier.sideNavSurface()` (AppTopBar.kt, même dégradé ~95 %, liseré, ombre hors LITE ; défilement sans animation en LITE).
 
+- **Grille Films / Séries (TV)** : `RowsLayer(gridColumns = BROWSE_GRID_COLUMNS)` (8) quand `browseGridMode` (= `categoriesAvailable`) : chaque catégorie
+  devient une grille de 8 affiches par ligne sur toute la largeur (largeur calculée depuis `maxWidth`), une entrée `LazyColumn` par ligne (titre sur la ligne 0).
+  Gauche/Droite ne passent jamais d'une ligne à l'autre ; Gauche en 1re colonne → panneau Catégories ; Haut/Bas (`moveBrowseGridLine`) ±8, puis catégorie
+  voisine sur la même colonne ; Haut depuis la 1re ligne de la 1re catégorie → Filtres/barre. Images : lignes paresseuses, Coil à la taille de la carte,
+  pas de logo superposé en LITE. La Recherche garde ses rangées horizontales.
 - **Entrée Films / Séries (TV)** : comme Réglages, ouvrir Films ou Séries (pilule ou `SideNavigation.pendingDiscoverType`) masque la pilule et met le focus
   sur la 1re affiche de la 1re rangée (`FocusZone.RESULTS`, jamais l'icône Filtres) ; tant que les rangées chargent, la barre garde le focus natif.
   Gauche depuis le bord → panneau Catégories, Gauche encore → pilule (inchangé).
+- **Filtres Films / Séries** (`DiscoverFilterSpecs.discoverChips`) : plus de puces Année (décennie/année) ni Langue ; `DiscoverFilterId` sans `YEAR`/`LANGUAGE`.
+  L'état `decade`/`year`/`language` du `SearchViewModel` reste (jamais défini depuis l'UI). Libellés traduits via `values-fr`.
+- **Langue OS** : sans choix explicite (`profile_*_content_language` / `last_app_language`), l'app suit la langue système (`defaultAppLanguage`) :
+  toute langue de `TMDB_LANGUAGES` (déplacée dans util/AppLanguage.kt ; codes hérités iw/in/nb/fil normalisés), sinon repli `en-US`.
+  Audio par défaut : `MainActivity` appelle `followSystemAudioLanguage` à chaque profil actif : écrit `systemAudioLanguage()` (nom anglais de
+  `AUDIO_LANGUAGE_OPTIONS`) dans `default_audio_language` et la même valeur dans le témoin `default_audio_language_auto` ; tant que les deux
+  sont égaux (ou la clé absente) il suit l'OS, langue non proposée → clé retirée (« Auto (Original) »). Un choix manuel
+  (`SettingsViewModel.setDefaultAudioLanguage`) retire le témoin et n'est plus jamais écrasé. Test : `AppLanguageTest`.
+  Textes : jamais de littéral affiché en dur dans le Kotlin ; `strings.xml` + `values-fr` (complet), ou une entrée `tr()` → `R.string`
+  (clés Bibliothèque `library_*`). Les données restent en anglais et sont localisées à l'affichage (`liveCategoryLabel`, titres de rangées par id).
 - **Historique Films / Séries** : `ViewingHistoryRepository` (local, par profil, DataStore `viewing_history_v1`, 300 titres max, une entrée par film/série)
   alimenté par `PlayerViewModel.saveProgress` après 60 s de lecture (jamais live/sport) ; indépendant de Trakt/Simkl/cloud (retirer n'efface aucune marque « vu »).
   1re entrée du panneau Catégories (`historyEntries`, avant Nouveautés / New Releases / catégories fournisseur) ; ouverte, elle devient la 1re rangée
@@ -105,7 +132,12 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   titre `Tri automatique` au-dessus de la bascule (`SidebarTitle` : gras souligné, texte simple non focalisable) ; plus d'en-tête de section « AUTO ».
   Doublons : clé `liveNowChannelKey`, une entrée par chaîne (FHD > HD > inconnu > SD), 4K+ jamais fusionnée ; Favoris fusionnés aussi
   (`AutoSortRows.representativeId` + `autoSortRepresentatives`). Lecture : après échec des relances live, `nextVariant` enchaîne FHD → HD → SD (jamais en replay).
-  Scan unique (IO, `visitStoredChannelLabels` + chaînes en mémoire) à l'activation ou au changement de ses entrées. Test : `LiveAutoSortTest`.
+  Mots-clés du titre élargis (Sports : DAZN, F1, MotoGP, Canal+ Live, Prime Video… ; Cinéma : action, thriller, drame… ; Découverte : Arte, RMC Story, géo…) ;
+  exceptions exactes `GENERAL_EXACT` (Canal+, Comédie+ = Généraliste), TF1 Séries Films / Série Club = Séries. Le préfixe pays (`|FR|`, `[FR]`, `FR:`) sert au filtre de langue
+  (`countryFromPrefix`, mémorisé par groupe) et est retiré avant le classement et dans `liveNowChannelKey`. `loadAutoSortRows` tourne sur `Dispatchers.Default`
+  (lectures SQLite / cache iptv-org en `withContext(IO)`), classe une seule fois (`classifyAutoSortFirst`, puis `classifyAutoSortLater` pour les seules chaînes en attente)
+  et mémorise `classifyAutoSortText(group)` par groupe.
+  Scan unique (Default, `visitStoredChannelLabels` + chaînes en mémoire) à l'activation ou au changement de ses entrées. Test : `LiveAutoSortTest`.
   `AutoSortRows` ne garde que des **ids** par groupe (+ chaînes déjà en mémoire) : le groupe ouvert est lu dans le store à la sélection
   (`loadAutoSortChannels`), jamais toute la langue. Résultat gardé dans `TvViewModel.cachedAutoSortRows` (comme `cachedLiveNowRows`) ;
   `inputKey` (périmètre, filtres, version iptv-org `TvViewModel.autoSortCatalogVersion`, nombre de chaînes, langue) : mêmes entrées → pas de nouveau scan,
@@ -133,6 +165,10 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `SettingsViewModel.addRemoteIptvPlaylist(entry, dns)` (même effet que Réglages > DNS personnalisé, `saveCustomDns` attendu dans la même
   tâche **avant** l'enregistrement de la source : le 1er téléchargement n'utilise jamais le DNS du FAI) ; vide ou invalide → DNS inchangé.
   Test : `RemoteSetupDnsTest`.
+- **Fluidité** : durées d'ouverture/fermeture des panneaux et overlays TV via `AnimationConstants.overlayMs(ms)` (LITE instantané, BALANCED 60 %, FULL 80 %)
+  pour `LiveSidePanel`, tiroir `CategorySidebar`, HUD plein écran, recherche TV ; jamais de `fadeIn()`/`slideIn` sans durée explicite sur TV.
+  `FullscreenHud.playbackPositionMs` est un `() -> Long` lu seulement dans le HUD visible (pas de recomposition de `LiveTvScreen` à chaque tick) ;
+  l'horloge du HUD ne tourne que s'il est affiché. Pas d'animation infinie en LITE (pastille LIVE du Hero fixe).
 - **Guide des actions TV** (`LiveTvScreen`) : `actionGuideNowNext` est un `GuideOverlay` (EpgProgramActions.kt, lecture par clé, égalité
   par identité), jamais une copie de `snapshot.nowNext` ; la table des clés d'identité EPG n'est construite (lazy) qu'à la première action.
 
@@ -145,7 +181,8 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   image Unraid GHCR `unraid-web`, `build-check` des sites, `labeler`) sont supprimés : ils publiaient vers l'infrastructure d'ARVIO.
 
 ## Build & Déploiement Shield
-- **Git local uniquement** : le remote `origin` (dépôt ARVIO d'origine) a été retiré ; ne jamais faire de `git push` ni réajouter ce remote.
+- **Git** : `origin` = dépôt public de l'utilisateur `itschamo/oTVo` (branche `refonte-ui`, releases `v1.x` ; les tags locaux `v2.x` viennent d'ARVIO).
+  Pousser seulement sur demande ; ne jamais réajouter le dépôt ARVIO d'origine ni committer l'IP de la Shield (dépôt public).
 - `JAVA_HOME="%USERPROFILE%\.jdks\jdk-21.0.13.1+2"` (le JBR d'Android Studio est en Java 25, refusé par Gradle 8.13).
 - **Signature** : keystore dédié `%USERPROFILE%\.android\keystores\otvo-release.jks` (PKCS12, alias `otvo`), lu via `keystore.properties`
   à la racine (chemin + mots de passe). Les deux sont hors Git (`.gitignore` : `keystore.properties`, `*.jks`, `*.keystore`) : ne jamais les committer,

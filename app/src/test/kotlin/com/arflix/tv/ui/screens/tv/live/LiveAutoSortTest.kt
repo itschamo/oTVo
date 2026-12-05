@@ -35,6 +35,33 @@ class LiveAutoSortTest {
     }
 
     @Test
+    fun titleKeywordsWinAndKeepTheirExceptions() {
+        assertThat(classifyAutoSort("|FR| DAZN 1", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.Sports)
+        assertThat(classifyAutoSort("FR: Canal+ Live 3", "FR| CANAL+", Quality.FHD)).isEqualTo(AutoSortGroup.Sports)
+        assertThat(classifyAutoSort("[FR] Prime Video Ligue 1", "FR| DIVERS", Quality.FHD)).isEqualTo(AutoSortGroup.Sports)
+        assertThat(classifyAutoSort("FR | MotoGP", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.Sports)
+        assertThat(classifyAutoSort("|FR| Action", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.Cinema)
+        assertThat(classifyAutoSort("|FR| Ciné+ Comédie", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.Cinema)
+        assertThat(classifyAutoSort("|FR| Comédie+", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.General)
+        assertThat(classifyAutoSort("|FR| Série Club", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.Series)
+        assertThat(classifyAutoSort("|FR| Arte", "FR| TNT", Quality.HD)).isEqualTo(AutoSortGroup.Discovery)
+        assertThat(classifyAutoSort("|FR| RMC Story", "FR| TNT", Quality.HD)).isEqualTo(AutoSortGroup.Discovery)
+        assertThat(classifyAutoSort("|FR| Toute l'Histoire", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.Discovery)
+        // "TF1" never reads as F1.
+        assertThat(classifyAutoSort("|FR| TF1", "FR| DIVERS", Quality.HD)).isEqualTo(AutoSortGroup.General)
+    }
+
+    @Test
+    fun countryPrefixIsReadForLanguageAndIgnoredForTheKey() {
+        val fr = autoSortLanguageCodes("fr")
+        assertThat(autoSortMatchesLanguage("[FR] TF1", "", fr)).isTrue()
+        assertThat(autoSortMatchesLanguage("|FR| TF1", "", fr)).isTrue()
+        assertThat(autoSortMatchesLanguage("TF1", "", fr)).isFalse()
+        val key = liveNowChannelKey("TF1")
+        listOf("|FR| TF1", "[FR] TF1", "FR: TF1", "FR | TF1 HD").forEach { assertThat(liveNowChannelKey(it)).isEqualTo(key) }
+    }
+
+    @Test
     fun laterSignalsOnlyWhenEarlierOnesAreSilent() {
         // Signal 2: provider group, then EPG category.
         assertThat(classifyAutoSort("Chaîne Y", "FR| DOCUMENTAIRES", Quality.HD, epgCategory = "Film"))
