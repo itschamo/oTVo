@@ -2182,6 +2182,9 @@
     <string name="live_auto_sort_enable">Turn on auto sort</string>
     <string name="live_auto_sort_disable">Back to provider order</string>
     <string name="live_section_dynamic_epg">Dynamic EPG</string>
+    <string name="live_now_toggle">Dynamic EPG categories</string>
+    <string name="live_now_toggle_on">On: sections by what is airing now</string>
+    <string name="live_now_toggle_off">Off: no guide scan, saves resources</string>
     <string name="live_section_auto_sort_title">Auto sort</string>
     <string name="live_auto_general">General</string>
     <string name="live_auto_cinema">Cinema</string>
@@ -2266,4 +2269,6 @@
     <string name="tv_history_replay">REPLAY</string>
     <string name="tv_history_watched_at">Watched at %1$s</string>
     <string name="tv_history_resume_at">Resume at %1$s</string>
+    <string name="launcher_vod_channels">Android TV home screen rows</string>
+    <string name="launcher_vod_channels_desc">Show New movies and New series from your IPTV provider on the Android TV home screen.</string>
 </resources>

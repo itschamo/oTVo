@@ -75,6 +75,9 @@
     <string name="live_auto_sort_enable">Ενεργοποίηση αυτόματης ταξινόμησης</string>
     <string name="live_auto_sort_disable">Επιστροφή στη σειρά του παρόχου</string>
     <string name="live_section_dynamic_epg">Δυναμικό EPG</string>
+    <string name="live_now_toggle">Δυναμικές κατηγορίες EPG</string>
+    <string name="live_now_toggle_on">Ενεργές: ενότητες βάσει όσων προβάλλονται τώρα</string>
+    <string name="live_now_toggle_off">Ανενεργές: χωρίς σάρωση οδηγού, εξοικονόμηση πόρων</string>
     <string name="live_section_auto_sort_title">Αυτόματη ταξινόμηση</string>
     <string name="live_auto_general">Γενικά</string>
     <string name="live_auto_cinema">Κινηματογράφος</string>

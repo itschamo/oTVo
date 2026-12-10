@@ -1919,6 +1919,9 @@
     <string name="live_auto_sort_enable">Automatische Sortierung aktivieren</string>
     <string name="live_auto_sort_disable">Zur Anbieter-Reihenfolge zurück</string>
     <string name="live_section_dynamic_epg">Dynamischer EPG</string>
+    <string name="live_now_toggle">Dynamische EPG-Kategorien</string>
+    <string name="live_now_toggle_on">An: Bereiche nach laufendem Programm</string>
+    <string name="live_now_toggle_off">Aus: kein Guide-Scan, spart Ressourcen</string>
     <string name="live_section_auto_sort_title">Automatische Sortierung</string>
     <string name="live_auto_general">Allgemein</string>
     <string name="live_auto_cinema">Kino</string>

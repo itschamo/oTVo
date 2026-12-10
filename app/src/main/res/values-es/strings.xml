@@ -2144,6 +2144,9 @@
     <string name="live_auto_sort_enable">Activar el orden automático</string>
     <string name="live_auto_sort_disable">Volver al orden del proveedor</string>
     <string name="live_section_dynamic_epg">EPG dinámica</string>
+    <string name="live_now_toggle">Categorías dinámicas EPG</string>
+    <string name="live_now_toggle_on">Activadas: secciones según lo que se emite</string>
+    <string name="live_now_toggle_off">Desactivadas: sin análisis de la guía, ahorra recursos</string>
     <string name="live_section_auto_sort_title">Orden automático</string>
     <string name="live_auto_general">Generalistas</string>
     <string name="live_auto_cinema">Cine</string>

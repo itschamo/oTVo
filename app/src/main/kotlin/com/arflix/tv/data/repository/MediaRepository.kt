@@ -3429,9 +3429,17 @@ class MediaRepository @Inject constructor(
     }
 
     /** Titles and known-for rows share one request; optional artwork must not delay them. */
-    suspend fun searchWithPeople(query: String, maxPeople: Int = 3): MediaSearchResults = coroutineScope {
+    suspend fun searchWithPeople(query: String, maxPeople: Int = 3, type: MediaType? = null): MediaSearchResults = coroutineScope {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return@coroutineScope MediaSearchResults(emptyList(), emptyList())
+        // Films/Series search: one typed request, no people rows.
+        if (type != null) {
+            val typed = if (type == MediaType.MOVIE) tmdbApi.searchMovies(apiKey, trimmed, language = contentLanguage)
+                else tmdbApi.searchTv(apiKey, trimmed, language = contentLanguage)
+            val items = typed.results.map { it.toMediaItem(type) }.distinctBy { it.id }
+            cacheItems(items)
+            return@coroutineScope MediaSearchResults(items, emptyList())
+        }
 
         val response = tmdbApi.searchMulti(apiKey, trimmed, language = contentLanguage)
         val items = response.results
@@ -3471,6 +3479,9 @@ class MediaRepository @Inject constructor(
     }
 
     /** Native addon items matching [query] (see [StreamRepository.searchNativeAddonCatalogs]). */
+    /** At least one enabled addon streams films/series: only then does search ask TMDB and the addons. */
+    fun hasVodStreamAddon(): kotlinx.coroutines.flow.Flow<Boolean> = streamRepository.hasVodStreamAddon()
+
     suspend fun searchNativeAddonItems(query: String): List<MediaItem> = try {
         streamRepository.searchNativeAddonCatalogs(query).flatMap { page ->
             val descriptor = AddonCatalogDescriptor(page.addonId, page.catalogType, page.catalogId)

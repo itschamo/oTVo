@@ -358,7 +358,8 @@ internal fun tvGeneralRowsForSection(section: String): List<Int> {
             listOf(39, 9, 45)
         "ai_subtitles" -> listOf(28, 29, 30, 31, 32, 33) + LIVE_AI_SUBS_ROWS
         "playback" -> listOf(10, 11, 12, 43, 44, 55, 13, 14, 34, 37, 16, 15, 40, 27, 53, 54, 60)
-        "appearance" -> listOf(17, 50, 18, 20, 21, 24, 23, 22, 41, 46, 36, 47, 56, 57) +
+        // 66: Android TV launcher rows (Nouveautés Films / Séries).
+        "appearance" -> listOf(17, 50, 18, 20, 21, 24, 23, 22, 41, 46, 36, 47, 66, 56, 57) +
             (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(58)) + 59
         "profiles" -> listOf(19)
         // 64: performance mode (Automatic / Full / Lite).
@@ -1501,6 +1502,10 @@ fun SettingsScreen(
                                                 35 -> showCustomUserAgentDialog = true
                                                 64 -> com.arflix.tv.util.PerformanceMode.cycle(context)
                                                 65 -> onNavigateToRemoteSetup()
+                                                66 -> scope.launch {
+                                                    com.arflix.tv.data.repository.LauncherVodChannels.setEnabled(
+                                                        context, !com.arflix.tv.data.repository.LauncherVodChannels.isEnabled(context))
+                                                }
                                                 27 -> viewModel.cycleVolumeBoost()
                                                 28 -> viewModel.setSubtitleAiEnabled(!uiState.subtitleAiEnabled)
                                                 29 -> showAiModelDialog = true
@@ -6693,6 +6698,14 @@ private fun TvGeneralSettingsRows(
                 }
                 37 -> SettingsToggleRow(stringResource(R.string.trailer_in_cards), stringResource(R.string.trailer_in_cards_desc), trailerInCards, focusedIndex == localIndex, onTrailerInCardsToggle, Modifier.settingsFocusSlot(localIndex))
                 50 -> SettingsToggleRow(stringResource(R.string.watchlist_on_home), stringResource(R.string.watchlist_on_home_desc), watchlistOnHome, focusedIndex == localIndex, onWatchlistOnHomeToggle, Modifier.settingsFocusSlot(localIndex))
+                66 -> {
+                    val launcherContext = LocalContext.current
+                    val launcherScope = rememberCoroutineScope()
+                    remember { com.arflix.tv.data.repository.LauncherVodChannels.isEnabled(launcherContext) }
+                    val launcherOn by com.arflix.tv.data.repository.LauncherVodChannels.enabled.collectAsState()
+                    SettingsToggleRow(stringResource(R.string.launcher_vod_channels), stringResource(R.string.launcher_vod_channels_desc), launcherOn, focusedIndex == localIndex,
+                        { on -> launcherScope.launch { com.arflix.tv.data.repository.LauncherVodChannels.setEnabled(launcherContext, on) } }, Modifier.settingsFocusSlot(localIndex))
+                }
                 59 -> SettingsToggleRow(stringResource(R.string.coming_up_on_home), stringResource(R.string.coming_up_on_home_desc), comingUpOnHome, focusedIndex == localIndex, onComingUpOnHomeToggle, Modifier.settingsFocusSlot(localIndex))
                 53 -> SettingsRow(
                     icon = Icons.Default.Storage,

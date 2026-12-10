@@ -1196,6 +1196,9 @@
     <string name="live_auto_sort_enable">Activer le tri automatique</string>
     <string name="live_auto_sort_disable">Revenir au tri du fournisseur</string>
     <string name="live_section_dynamic_epg">EPG Dynamique</string>
+    <string name="live_now_toggle">Catégories dynamiques EPG</string>
+    <string name="live_now_toggle_on">Activées : sections selon le programme en cours</string>
+    <string name="live_now_toggle_off">Désactivées : aucun scan du guide, économise les ressources</string>
     <string name="live_section_auto_sort_title">Tri automatique</string>
     <string name="live_auto_general">Généraliste</string>
     <string name="live_auto_cinema">Cinéma</string>
@@ -2370,4 +2373,6 @@
     <string name="tv_history_replay">REPLAY</string>
     <string name="tv_history_watched_at">Regardé à %1$s</string>
     <string name="tv_history_resume_at">Reprendre à %1$s</string>
+    <string name="launcher_vod_channels">Chaînes de l\'écran d\'accueil Android TV</string>
+    <string name="launcher_vod_channels_desc">Affiche Nouveautés Films et Nouveautés Séries de votre fournisseur IPTV sur l\'écran d\'accueil Android TV.</string>
 </resources>

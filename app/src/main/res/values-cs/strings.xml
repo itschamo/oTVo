@@ -67,6 +67,9 @@
     <string name="live_auto_sort_enable">Zapnout automatické řazení</string>
     <string name="live_auto_sort_disable">Zpět na pořadí poskytovatele</string>
     <string name="live_section_dynamic_epg">Dynamický EPG</string>
+    <string name="live_now_toggle">Dynamické kategorie EPG</string>
+    <string name="live_now_toggle_on">Zapnuto: sekce podle právě vysílaných pořadů</string>
+    <string name="live_now_toggle_off">Vypnuto: žádné procházení průvodce, šetří prostředky</string>
     <string name="live_section_auto_sort_title">Automatické řazení</string>
     <string name="live_auto_general">Všeobecné</string>
     <string name="live_auto_cinema">Filmy</string>

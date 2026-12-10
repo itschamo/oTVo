@@ -64,6 +64,9 @@
     <string name="live_auto_sort_enable">自動並べ替えをオン</string>
     <string name="live_auto_sort_disable">プロバイダーの順序に戻す</string>
     <string name="live_section_dynamic_epg">ダイナミックEPG</string>
+    <string name="live_now_toggle">ダイナミックEPGカテゴリ</string>
+    <string name="live_now_toggle_on">オン：放送中の番組でセクションを作成</string>
+    <string name="live_now_toggle_off">オフ：番組表をスキャンせず、リソースを節約</string>
     <string name="live_section_auto_sort_title">自動並べ替え</string>
     <string name="live_auto_general">総合</string>
     <string name="live_auto_cinema">映画</string>

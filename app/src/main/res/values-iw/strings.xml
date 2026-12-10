@@ -2120,6 +2120,9 @@
     <string name="live_auto_sort_enable">הפעלת מיון אוטומטי</string>
     <string name="live_auto_sort_disable">חזרה לסדר של הספק</string>
     <string name="live_section_dynamic_epg">EPG דינמי</string>
+    <string name="live_now_toggle">קטגוריות EPG דינמיות</string>
+    <string name="live_now_toggle_on">מופעל: מקטעים לפי מה שמשודר עכשיו</string>
+    <string name="live_now_toggle_off">כבוי: ללא סריקת מדריך, חוסך משאבים</string>
     <string name="live_section_auto_sort_title">מיון אוטומטי</string>
     <string name="live_auto_general">כללי</string>
     <string name="live_auto_cinema">קולנוע</string>

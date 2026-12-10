@@ -603,6 +603,7 @@ class HomeViewModel @Inject constructor(
                     Category(IPTV_VOD_MOVIES_ROW_ID, "New movies", movies).takeIf { movies.isNotEmpty() },
                     Category(IPTV_VOD_SERIES_ROW_ID, "New series", series).takeIf { series.isNotEmpty() },
                 )
+                com.arflix.tv.data.repository.LauncherVodChannels.publish(context, movies, series)
             }
         }
     }

@@ -174,14 +174,22 @@ fun SearchScreen(
     val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
     val kidsFilterState by viewModel.kidsFilterState.collectAsStateWithLifecycle()
     // A kids profile sees results age-filtered; any other profile gets the state unchanged.
+    val isTouchDevice = LocalDeviceType.current.isTouchDevice()
     val uiState = remember(rawUiState, kidsFilterState) {
         viewModel.applyKidsFilter(rawUiState, kidsFilterState)
+    }
+    // TV Films/Series: the ViewModel searches only that type; the Search destination (ALL) stays global.
+    LaunchedEffect(isTouchDevice, rawUiState.selectedType) {
+        viewModel.setSearchScope(if (isTouchDevice) null else when (rawUiState.selectedType) {
+            DiscoverType.MOVIES -> MediaType.MOVIE
+            DiscoverType.TV_SHOWS -> MediaType.TV
+            else -> null
+        })
     }
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val aiUsePosterCards = rememberCatalogueRowLayoutMode("search:ai") == CardLayoutMode.POSTER
     val configuration = LocalConfiguration.current
     val isCompactHeight = configuration.screenHeightDp <= 780
-    val isTouchDevice = LocalDeviceType.current.isTouchDevice()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val searchBarWidth = if (isTouchDevice) configuration.screenWidthDp.dp - 32.dp
         else (configuration.screenWidthDp.dp * 0.48f).coerceIn(460.dp, 680.dp)
@@ -197,7 +205,7 @@ fun SearchScreen(
         filmResults.isNotEmpty() || seriesResults.isNotEmpty()
     val hasAiResults = uiState.isAiSearch && uiState.aiResults.isNotEmpty()
     // The on-demand YouTube row follows the four result rows; it also shows when nothing else was found.
-    val youTubeRow = youTubeSearchCategory(
+    val youTubeRow = if (!isTouchDevice && uiState.selectedType.isBrowseScoped()) null else youTubeSearchCategory(
         state = uiState,
         available = viewModel.youTubeSearchAvailable,
         isKidsProfile = kidsFilterState.isActive,
@@ -245,7 +253,11 @@ fun SearchScreen(
     // and chip row layout.
     val tvBrowse = !isTouchDevice
     // On TV the search bar exists only on the Search destination (or while a query is shown).
-    val tvSearchMode = uiState.selectedType == DiscoverType.ALL || uiState.query.isNotEmpty()
+    // Films/Series: the magnifier opens a search bar limited to that type (Back closes it).
+    var browseSearchOpen by rememberSaveable(uiState.selectedType) { mutableStateOf(false) }
+    // Which icon of the compact bar holds the focus: the magnifier or Filters.
+    var browseBarSearchFocused by remember { mutableStateOf(false) }
+    val tvSearchMode = uiState.selectedType == DiscoverType.ALL || uiState.query.isNotEmpty() || browseSearchOpen
     var focusZone by rememberSaveable { mutableStateOf(if (tvBrowse && !tvSearchMode) FocusZone.RESULTS else FocusZone.SEARCH_INPUT) }
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     // Row highlighted in the Films/Series categories panel (FocusZone.CATEGORIES).
@@ -297,6 +309,7 @@ fun SearchScreen(
         com.arflix.tv.ui.components.SideNavigation.pendingDiscoverType = null
         viewModel.selectType(pendingDiscoverType)
         if (!isTouchDevice && pendingDiscoverType != DiscoverType.ALL) {
+            if (browseSearchOpen || uiState.query.isNotEmpty()) { browseSearchOpen = false; viewModel.updateQuery("") }
             filtersOpen = false
             rowPositions.clear()
             currentRowIndex = 0
@@ -500,6 +513,16 @@ fun SearchScreen(
         focusZone = FocusZone.BROWSE_BAR
         try { browseBarFocusRequester.requestFocus() } catch (_: Exception) {}
     }
+    val browseSearchAvailable = tvBrowse && uiState.selectedType.isBrowseScoped()
+    // Back from the scoped search: the Films/Series rows again, focus on the magnifier.
+    fun closeBrowseSearch() {
+        isSearchEditing = false
+        keyboardController?.hide()
+        browseSearchOpen = false
+        viewModel.updateQuery("")
+        browseBarSearchFocused = true
+        focusBrowseBar()
+    }
     // Left from a zone's leftmost element opens the side navigation on the current tab.
     fun focusSidebar() {
         focusZone = FocusZone.SIDEBAR
@@ -641,6 +664,13 @@ fun SearchScreen(
             focusZone = FocusZone.CATEGORIES
         } else focusSidebar()
     }
+    // Films/Series: Right or Back on the side navigation folds it and returns to the grid, never to the categories panel.
+    fun sidebarBackToGrid(): Boolean {
+        if (!tvBrowse || tvSearchMode || !canEnterResults) return false
+        resultsLastNavEventTime = SystemClock.elapsedRealtime()
+        focusZone = FocusZone.RESULTS
+        return true
+    }
     fun openCategoryRow(index: Int) {
         moveResultRow(index.coerceIn(0, activeCategories.lastIndex) - currentRowIndex)
         focusZone = FocusZone.RESULTS
@@ -747,11 +777,15 @@ fun SearchScreen(
     // One BACK ladder for the D-pad handler and the system BACK: results -> drawer or bar,
     // drawer/search -> their icon in the compact bar, bar -> sidebar, sidebar -> leave.
     fun backFromZone() {
+        if (browseSearchOpen && focusZone != FocusZone.SIDEBAR && focusZone != FocusZone.PANEL) return closeBrowseSearch()
         when (focusZone) {
             // PANEL: the open panel is handled before this runs.
             FocusZone.PANEL -> Unit
             FocusZone.RESULTS -> {
-                if (filtersVisible) {
+                // TV Search: Back goes straight to the search bar, never through the Filters chips/icon.
+                if (tvBrowse && showSearchBar) {
+                    focusSearchInput()
+                } else if (filtersVisible) {
                     focusZone = FocusZone.FILTERS
                     val selectedIdx = quickFilters.indexOfFirst { it.isSet }.coerceAtLeast(0)
                     focusedFilterIndex = if (focusedFilterIndex in quickFilters.indices) focusedFilterIndex else selectedIdx
@@ -766,18 +800,19 @@ fun SearchScreen(
             FocusZone.FILTERS -> {
                 if (tvBrowse) {
                     filtersOpen = false
-                    focusBrowseBar()
+                    if (showSearchBar) focusSearchInput() else focusBrowseBar()
                 } else focusSearchInput()
             }
             FocusZone.RECENT -> focusSearchInput()
             FocusZone.SEARCH_INPUT -> {
-                // Always progress toward the sidebar so repeated Back presses can exit Search.
+                // Always progress toward the sidebar so repeated Back presses can exit Search;
+                // on TV it skips the Filters icon of the bar.
                 isSearchEditing = false
                 keyboardController?.hide()
-                if (tvBrowse) focusBrowseBar() else focusZone = FocusZone.SIDEBAR
+                if (tvBrowse) focusSidebar() else focusZone = FocusZone.SIDEBAR
             }
             FocusZone.BROWSE_BAR -> focusZone = FocusZone.SIDEBAR
-            FocusZone.SIDEBAR -> onBack()
+            FocusZone.SIDEBAR -> if (!sidebarBackToGrid()) onBack()
         }
     }
 
@@ -1002,8 +1037,10 @@ fun SearchScreen(
                 Key.DirectionDown -> when (focusZone) {
                     // PANEL and CATEGORIES are handled before this runs.
                     FocusZone.PANEL, FocusZone.CATEGORIES -> false
+                    // Physical Right arrives here (MainActivity maps it to Down while the pill owns the focus).
                     FocusZone.SIDEBAR -> {
-                        if (tvBrowse && !showSearchBar) focusBrowseBar()
+                        if (sidebarBackToGrid()) Unit
+                        else if (tvBrowse && !showSearchBar) focusBrowseBar()
                         else { focusZone = FocusZone.SEARCH_INPUT; searchFocusRequester.requestFocus() }
                         true
                     }
@@ -1062,7 +1099,11 @@ fun SearchScreen(
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
                     FocusZone.SIDEBAR -> { if (sidebarFocusIndex > 0) sidebarFocusIndex--; true }
-                    FocusZone.BROWSE_BAR -> { focusCategoriesOrSidebar(); true }
+                    FocusZone.BROWSE_BAR -> {
+                        if (browseSearchAvailable && !browseBarSearchFocused) browseBarSearchFocused = true
+                        else focusCategoriesOrSidebar()
+                        true
+                    }
                     FocusZone.RESULTS -> {
                         if (hasAiResults) false
                         else if (hasGridResults) {
@@ -1096,7 +1137,7 @@ fun SearchScreen(
                     // PANEL: the open panel is handled before this runs.
                     FocusZone.PANEL -> false
                     FocusZone.SIDEBAR -> { if (sidebarFocusIndex < maxSidebarIndex) sidebarFocusIndex++; true }
-                    FocusZone.BROWSE_BAR -> true
+                    FocusZone.BROWSE_BAR -> { browseBarSearchFocused = false; true }
                     FocusZone.RESULTS -> {
                         if (hasAiResults) false // AI grid: let native focus handle navigation
                         else if (hasGridResults) {
@@ -1135,7 +1176,16 @@ fun SearchScreen(
                             else when (val navItem = topBarFocusedItem(sidebarFocusIndex, hasProfile)) { SidebarItem.SEARCH -> { viewModel.selectType(DiscoverType.ALL); focusZone = FocusZone.SEARCH_INPUT }; SidebarItem.HOME -> onNavigateToHome(); SidebarItem.WATCHLIST -> onNavigateToWatchlist(); SidebarItem.TV -> onNavigateToTv(); SidebarItem.SETTINGS -> onNavigateToSettings(); SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem); null -> Unit }
                             true
                         }
-                        FocusZone.BROWSE_BAR -> {
+                        FocusZone.BROWSE_BAR -> if (browseSearchAvailable && browseBarSearchFocused) {
+                            if (browseSearchOpen) focusSearchInput()
+                            else {
+                                filtersOpen = false
+                                browseSearchOpen = true
+                                // The bar is composed next frame; the SEARCH_INPUT effect above focuses it.
+                                focusZone = FocusZone.SEARCH_INPUT
+                            }
+                            true
+                        } else {
                             filtersOpen = !filtersOpen
                             if (filtersOpen && showFilters && quickFilters.isNotEmpty()) focusFilters()
                             true
@@ -1243,9 +1293,11 @@ fun SearchScreen(
             // ── Compact bar (TV): the Filters action on the right ──
             if (tvBrowse) {
                 BrowseBar(
-                    isFocused = focusZone == FocusZone.BROWSE_BAR,
+                    isFocused = focusZone == FocusZone.BROWSE_BAR && !(browseSearchAvailable && browseBarSearchFocused),
                     filtersActive = filtersVisible,
                     filtersSet = uiState.hasDiscoverFilters,
+                    showSearch = browseSearchAvailable,
+                    searchFocused = focusZone == FocusZone.BROWSE_BAR && browseBarSearchFocused,
                     modifier = Modifier.focusRequester(browseBarFocusRequester).focusable()
                 )
             }
@@ -1453,8 +1505,8 @@ fun SearchScreen(
                 activeCategories.drop(rowOffset).map { localizedDiscoverRowTitle(it) } + providerCategories.map { it.second },
             focusedIndex = categoryFocusIndex,
             selectedIndex = panelSelectedIndex,
-            // Just right of the collapsed side navigation pill (16 + 60 dp).
-            modifier = Modifier.align(Alignment.CenterStart).padding(start = 88.dp)
+            // Flush with the screen's left edge (start = 0), full height.
+            modifier = Modifier.align(Alignment.CenterStart)
         )
         if (tvBrowse && historyMenuIndex >= 0) HistoryActionsMenu(
             labels = historyMenu.map { it.first },
@@ -2156,4 +2208,6 @@ internal const val BROWSE_GRID_COLUMNS = 8
  * direction keys belong to it and to nothing else — the chip row underneath must not move at
  * the same time, which is the usual way a panel ends up reordering things behind itself.
  */
+private fun DiscoverType.isBrowseScoped() = this == DiscoverType.MOVIES || this == DiscoverType.TV_SHOWS
+
 private enum class FocusZone { SIDEBAR, BROWSE_BAR, SEARCH_INPUT, RECENT, FILTERS, RESULTS, PANEL, CATEGORIES }

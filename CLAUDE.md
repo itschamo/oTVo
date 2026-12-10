@@ -28,7 +28,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   TV : liste des catégories `CategorySidebar.onMoveLeft` ; fiche détail Films/Séries : **aucune pilule** (ni `AppTopBar` ni état sidebar dans `DetailsScreen`), Gauche au 1er élément est absorbée, Haut sur les boutons ne sort pas, seul Retour quitte ; focus initial sur Lire (`FocusSection.BUTTONS`, index 0), marges du contenu symétriques sans réserve de pilule). Retour y mène toujours aussi (`EXIT_TV`). Haut dans la TV s'arrête à la recherche.
   En plein écran TV, Gauche reste réservée au `LiveSidePanel` (replay).
 - **Barre latérale** (`AppTopBar.kt`) : pilule quasi opaque (~95 %, liseré + ombre hors LITE), affichée **uniquement quand elle a le focus**, dans toutes
-  les sections (Accueil compris), dessinée après le contenu de chaque écran pour rester au premier plan. Valider une section dans la pilule (Accueil, TV, Films,
+  les sections sauf l'Accueil (`showCompactRail = true` : rail d'icônes seules sans focus, libellés quand Gauche lui donne le focus ; Droite/OK la replie), dessinée après le contenu de chaque écran pour rester au premier plan. Valider une section dans la pilule (Accueil, TV, Films,
   Séries, Sports, Recherche, Réglages) la masque et met le focus sur le 1er élément du contenu, comme Réglages : Accueil → rangées (`isSidebarFocused = false`),
   TV → catégories (`openCategoryDrawer`), Recherche → barre de recherche, Films/Séries → 1re affiche. Une entrée dans une section avec un état restauré
   encore sur la pilule (`restoreState`) ramène aussi le focus au contenu (`LaunchedEffect(Unit)` dans Home/LiveTv/Search). Gauche au bord / Retour la réaffichent.
@@ -37,13 +37,14 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   section est ramenée à Accueil (hors Login/ProfileSelection/RemoteSetup) ; les liens lanceur/partenaire naviguent ensuite par-dessus.
 - **Catalogues sans carrousel** : le billboard Netflix (Top 10 en carrousel) et le réglage « Netflix style » sont supprimés
   (préférence `netflix_home_style`, état Settings/Home, synchro cloud, migration ; une clé `netflixHomeStyle` envoyée par un serveur partenaire est ignorée).
-  `NetflixHome.kt` ne sert plus qu'aux pages de service (`ServiceHomeScreen`). Pas de résumé sous les miniatures de l'Accueil.
+  `NetflixHome.kt` ne sert plus qu'aux pages de service (`ServiceHomeScreen`). Pas de résumé sous les miniatures de l'Accueil. Ni rangée Historique ni Watchlist (`continue_watching`/`HOME_WATCHLIST_ROW_ID` filtrées dans `displayCategories` ; progression toujours enregistrée) ; « Nouveautés Films » (`IPTV_VOD_MOVIES_ROW_ID`) toujours en 1re position.
   L'Accueil TV utilise le Hero classique (`HomeHeroLayer`/`HeroSection`) qui suit l'affiche focalisée : fond, titre, année/durée/note, synopsis 2-3 lignes ;
   il est dessiné sous les rangées et la barre ; en LITE, pas d'image de fond plein écran (Accueil et Films/Séries), seulement le dégradé. Rangées TV à 92 % (`HOME_TV_ROW_SCALE`). Scrims Hero (Brush simples, sans flou) : noir quasi opaque à gauche (~70 % de la largeur) et sur la moitié basse, fondu vers le haut/droite ; idem `BrowseHeroBackdrop`. Titre de secours : `heightIn(min)` + `lineHeight` explicite (pas de rognage). Films/Séries : Hero `BrowseHero` (debounce `HERO_DEBOUNCE_MS`).
 - **Sports** : onglet dédié (`SideNavigation.pendingSports` → `SPORTS_GUIDE_CATEGORY`), pas d'entrée « Sports » dans la barre de catégories TV.
   `LiveNowSection.Sport` reste un classificateur caché (évite que le sport tombe en Divertissement).
 - **Sections dynamiques** (`LiveNowSections.kt`, `live:*`) : scan EPG « Maintenant » sur chaînes FHD/4K, rendu dans la grille Arvio standard
   (`EpgGrid`), sans « Suivant » ni fanart. Les talk-shows/débats vont en Divertissement (`TALK_SHOW`).
+  **Désactivées par défaut** : préférence profil `iptv_live_now_enabled` (`IptvRepository.observeLiveNowEnabled/setLiveNowEnabled`), bascule « Catégories dynamiques EPG » + sous-titre dans `CategorySidebar` (avant le tri auto). Off → `hiddenLiveNowSections` = toutes les sections : aucun scan, rien listé ; lue en `Boolean?` (une catégorie `live:*` restaurée n'est ramenée à « all » qu'une fois la préférence lue).
 - **Hero** (`MiniPlayer.kt`, `GuideProgrammeSummary` + `ProgrammePoster`) : affiche EPG → `CardArtworkLookup` (respecte le palier) → logo chaîne ;
   titre, horaire, progression, résumé de 3 lignes max masqué si vide. Ni casting ni budget.
 - **Grille EPG (style TiviMate)** : logo, nom de chaîne et titre du programme centrés sur le même axe, même police (`CellTitle` 11 sp W500, 1 ligne,
@@ -78,14 +79,17 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   (TheSportsDB/add-ons) + événements EPG + chaînes IPTV, logo de chaîne en secours. Mobile : comportement inchangé.
 
 - **Films / Séries (TV, `SearchScreen`)** : plus de menu d'onglets (Films / Séries TV / Anime / Recherche) ni dans l'UI ni dans le code
-  (`BROWSE_TABS`, `browseBarIndex`, `searchOpen` supprimés) ; `BrowseBar` ne garde que l'icône Filtres à droite. La recherche n'existe que
-  sur la destination Recherche (`tvSearchMode` = type `ALL` ou requête non vide). Paramètres reste dans la pilule, heure/date en haut à droite.
+  (`BROWSE_TABS`, `browseBarIndex`, `searchOpen` supprimés) ; `BrowseBar` : icône Loupe puis Filtres à droite (Gauche/Droite entre les deux, `browseBarSearchFocused`).
+  Loupe (Films/Séries) = recherche limitée au type (`browseSearchOpen`) : `SearchViewModel.setSearchScope` ⇒ TMDB `search/movie` ou `search/tv`, VOD fournisseur du seul type, ni chaînes, replays, personnes, recherche IA ni YouTube (rien n'est interrogé) ; sans add-on Stremio films/séries actif (`StreamRepository.hasVodStreamAddon`), aucune recherche (globale ou loupe) n'interroge TMDB ni les add-ons : VOD et chaînes/replays IPTV seulement (la VOD fournisseur reste rapprochée de TMDB pour ouvrir sa fiche) ;
+  Retour depuis cette recherche la ferme (requête vidée) et rend le focus à la loupe. Recherche (TV, `backFromZone`) : Retour = résultats/filtres → champ de recherche → pilule (`focusSidebar`),
+  jamais par l'icône Filtres de la barre (un panneau de filtre ouvert se ferme d'abord) ; les flèches y mènent toujours. Sinon la recherche globale reste la destination Recherche
+  (`tvSearchMode` = type `ALL`, requête non vide ou `browseSearchOpen`). Paramètres reste dans la pilule, heure/date en haut à droite.
   Gauche depuis l'élément le plus à gauche (1re carte d'une rangée, icône Filtres, 1er filtre/recherche récente) → `FocusZone.CATEGORIES` :
   `BrowseCategoryPanel` liste d'abord les rangées existantes (Nouveautés, New Releases, Trending…), puis les catégories VOD (Films) ou séries
   (Séries) du fournisseur IPTV (`SearchUiState.iptvCategories`, ordre et libellés d'origine, jamais retriés) ; Haut/Bas choisit, Droite/OK ouvre la
-  rangée, Gauche → pilule, Retour → contenu. Une catégorie fournisseur se charge à la sélection seulement (`openIptvCategory`, 60 titres,
+  rangée, Gauche → pilule (panneau fermé, pilule déployée avec libellés ; pas de rail replié dans Films/Séries), Retour → contenu. Depuis la pilule, Droite (remappée en Bas par `MainActivity`) ou Retour la replient et rendent le focus à la grille (`sidebarBackToGrid`, jamais au panneau) ; en Recherche/loupe, comportement inchangé. Une catégorie fournisseur se charge à la sélection seulement (`openIptvCategory`, 60 titres,
   filtre exact par `categoryId` dans `getDelegatedVodCatalogSeeds`) et devient la 1re rangée ; le focus y passe une fois chargée (vide → le panneau reste). Indisponible en grille filtrée et en Recherche (Gauche → pilule directement).
-  Le panneau utilise `Modifier.sideNavSurface()` (AppTopBar.kt, même dégradé ~95 %, liseré, ombre hors LITE ; défilement sans animation en LITE).
+  Le panneau est collé au bord gauche (`start = 0`), pleine hauteur (marge verticale 10 dp), coins arrondis à droite seulement (20 dp), fond quasi opaque `#0A0A0D` à 97 %, liseré fin sur le seul bord droit, ombre hors LITE ; ouverture instantanée, défilement sans animation en LITE.
 
 - **Grille Films / Séries (TV)** : `RowsLayer(gridColumns = BROWSE_GRID_COLUMNS)` (8) quand `browseGridMode` (= `categoriesAvailable`) : chaque catégorie
   devient une grille de 8 affiches par ligne sur toute la largeur (largeur calculée depuis `maxWidth`), une entrée `LazyColumn` par ligne (titre sur la ligne 0).
@@ -172,6 +176,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 - **Guide des actions TV** (`LiveTvScreen`) : `actionGuideNowNext` est un `GuideOverlay` (EpgProgramActions.kt, lecture par clé, égalité
   par identité), jamais une copie de `snapshot.nowNext` ; la table des clés d'identité EPG n'est construite (lazy) qu'à la première action.
 
+- **Chaînes launcher Android TV** (`data/repository/LauncherVodChannels.kt`, objet sans Hilt) : « Nouveautés Films » / « Nouveautés Séries » (chaînes preview `otvo_vod_new_movies`/`_series`, 15 cartes max, titre + affiche URL + synopsis 200 car.), publiées après `HomeViewModel.observeIptvVodHomeRows` et par `LauncherVodChannelsWorker` (périodique 12 h, réseau requis, ignoré en LITE). Clic → `arvio://continue/<type>/<id>` (fiche détail, même lien que Continuer à regarder). Réglages > Apparence ligne 66 (préférence appareil `launcher_vod_channels`, activée par défaut) : Off supprime les chaînes et annule le worker ; On lance `ACTION_REQUEST_CHANNEL_BROWSABLE` pour chaque chaîne non visible. Liste vide = cartes précédentes gardées.
 - **Filtre Enfants au démarrage** (`KidsContentFilter`) : niveau initial lu dans le miroir `kids_content_level` (dernier niveau vu,
   mis à jour à chaque changement) ; la lecture bloquante du profil (1 s max) ne sert plus qu'au tout premier démarrage sans miroir.
 - **Telegram retiré du binaire** : pas d'identifiants officiels, donc `libtdjni.so` est supprimé de `jniLibs` (≈ 39 Mo ARM) ;

@@ -934,14 +934,13 @@ fun HomeScreen(
             iptvVodHomeRows
         )
     }
-    val displayCategories = remember(rawDisplayCategories, homeWatchlistItems, upcomingItems, kidsFilterState) {
-        // Watch history is VOD only: live channels never appear in it.
-        val vodHistory = rawDisplayCategories.mapNotNull { row ->
-            if (row.id != "continue_watching") row
-            else row.copy(items = row.items.filterNot { it.status?.startsWith("iptv:") == true }).takeIf { it.items.isNotEmpty() }
-        }
-        val rows = withHomeWatchlistRow(deduplicateHomeCategories(vodHistory), homeWatchlistItems, enabled = true)
-        withHomeComingUpRow(rows, viewModel.filterForKids(upcomingItems, kidsFilterState))
+    val displayCategories = remember(rawDisplayCategories, upcomingItems, kidsFilterState) {
+        // Home shows neither watch history nor Watchlist (progress is still saved).
+        val catalogue = rawDisplayCategories.filterNot { it.id == "continue_watching" || it.id == HOME_WATCHLIST_ROW_ID }
+        val rows = withHomeComingUpRow(deduplicateHomeCategories(catalogue), viewModel.filterForKids(upcomingItems, kidsFilterState))
+        // "New movies" always leads, right under the hero.
+        val (newMovies, others) = rows.partition { it.id == HomeViewModel.IPTV_VOD_MOVIES_ROW_ID }
+        newMovies + others
     }
     val displayHeroItem = uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
         ?: if (uiState.categories.isEmpty()) {
@@ -3031,6 +3030,7 @@ internal fun HomeInputLayer(
                 selectedItem = SidebarItem.HOME,
                 isFocused = focusState.isSidebarFocused,
                 focusedIndex = focusState.sidebarFocusIndex,
+                showCompactRail = true,
                 profile = currentProfile,
                 profileCount = profileCount,
                 clockFormat = clockFormat,

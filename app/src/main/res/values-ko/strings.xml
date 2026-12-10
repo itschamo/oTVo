@@ -64,6 +64,9 @@
     <string name="live_auto_sort_enable">자동 정렬 켜기</string>
     <string name="live_auto_sort_disable">제공업체 순서로 돌아가기</string>
     <string name="live_section_dynamic_epg">다이내믹 EPG</string>
+    <string name="live_now_toggle">다이내믹 EPG 카테고리</string>
+    <string name="live_now_toggle_on">켜짐: 현재 방송 기준 섹션</string>
+    <string name="live_now_toggle_off">꺼짐: 편성표 스캔 없음, 리소스 절약</string>
     <string name="live_section_auto_sort_title">자동 정렬</string>
     <string name="live_auto_general">종합</string>
     <string name="live_auto_cinema">영화</string>

@@ -3136,6 +3136,18 @@ class IptvRepository @Inject constructor(
         }
     }
 
+    /** Live TV dynamic EPG sections (live:*). Off by default: no "now" scan runs until the user turns them on. */
+    fun observeLiveNowEnabled(): Flow<Boolean> =
+        profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
+            prefs[liveNowEnabledKey()] == "1"
+        }
+
+    suspend fun setLiveNowEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            if (enabled) prefs[liveNowEnabledKey()] = "1" else prefs.remove(liveNowEnabledKey())
+        }
+    }
+
     /** Live TV "Tri automatique" (auto groups instead of the provider's). Local to this device and profile. */
     fun observeAutoSort(): Flow<Boolean> =
         profileManager.activeProfileId.combine(context.settingsDataStore.data) { _, prefs ->
@@ -5376,6 +5388,7 @@ class IptvRepository @Inject constructor(
     private fun hiddenLiveNowSectionsKey(): Preferences.Key<String> =
         profileManager.profileStringKey("iptv_hidden_live_now_sections")
     private fun autoSortKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_auto_sort")
+    private fun liveNowEnabledKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_live_now_enabled")
     private fun channelLayoutKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_channel_layout")
     private fun hiddenChannelsKey(): Preferences.Key<String> = profileManager.profileStringKey("iptv_hidden_channels")
     private fun hiddenChannelsKeyFor(profileId: String): Preferences.Key<String> =

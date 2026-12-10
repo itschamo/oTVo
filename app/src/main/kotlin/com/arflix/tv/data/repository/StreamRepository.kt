@@ -667,6 +667,24 @@ class StreamRepository @Inject constructor(
             enforceOpenSubtitles(addons).map { sanitizeAddonDisplayName(it) }
         }
 
+    /**
+     * True while at least one enabled Stremio addon can stream films or series (same rules as
+     * the stream candidates). Without one, search keeps to the IPTV provider's catalogue.
+     */
+    fun hasVodStreamAddon(): Flow<Boolean> = installedAddons.map { addons ->
+        addons.any { addon ->
+            addon.isInstalled && addon.isEnabled && addon.runtimeKind == RuntimeKind.STREMIO &&
+                addon.type != AddonType.SUBTITLE && !addon.url.isNullOrBlank() &&
+                !SportsAddonCapabilities.isSportsOnlyLiveTvAddon(addon) &&
+                addon.manifest?.resources.orEmpty().let { resources ->
+                    resources.isEmpty() || resources.any { r ->
+                        (r.name.equals("stream", ignoreCase = true) || r.name.equals("streams", ignoreCase = true)) &&
+                            (supportsResourceType(r.types, "movie") || supportsResourceType(r.types, "series"))
+                    }
+                }
+        }
+    }
+
     val installedAddons: Flow<List<Addon>> = if (!com.arflix.tv.BuildConfig.PARTNER_MANAGEMENT_ENABLED || partnerDelivery == null) {
         personalAddons
     } else kotlinx.coroutines.flow.combine(personalAddons, partnerDelivery.get().deliveries) { personal, delivery ->

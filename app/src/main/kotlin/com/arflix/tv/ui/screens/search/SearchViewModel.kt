@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -317,6 +318,21 @@ class SearchViewModel @Inject constructor(
     private var cachedPeopleQuery = ""
     private var cachedPeopleResults: List<Category> = EMPTY_CATEGORIES
     private var activeSearchQuery: String? = null
+    /** TV Films/Series magnifier: only this type is searched; null = the full global search. */
+    private var searchScope: MediaType? = null
+    /** No VOD addon installed: TMDB and addon search stay off, only the IPTV provider is searched. */
+    private var tmdbSearchAllowed = false
+
+    fun setSearchScope(scope: MediaType?) {
+        if (scope == searchScope) return
+        searchScope = scope
+        // The caches hold the previous scope's results: drop them; an empty field has nothing to redo.
+        cachedSuggestionQuery = ""; cachedPeopleQuery = ""
+        val query = _uiState.value.query
+        if (query.isEmpty()) return
+        clearSearch()
+        updateQuery(query)
+    }
     private var peopleNeedingCredits: List<PersonMediaSearchResult> = emptyList()
 
     /**
@@ -328,6 +344,14 @@ class SearchViewModel @Inject constructor(
     val contentLanguage: String get() = mediaRepository.contentLanguage
 
     init {
+        // Main thread: the search caches it resets are only touched there.
+        viewModelScope.launch {
+            mediaRepository.hasVodStreamAddon().distinctUntilChanged().collect {
+                tmdbSearchAllowed = it
+                // Results cached under the other mode would be served again: drop them.
+                cachedSuggestionQuery = ""; cachedPeopleQuery = ""
+            }
+        }
         startDiscoverLoad()
         loadIptvNewRow(_uiState.value.selectedType)
         refreshHistory()
@@ -1115,20 +1139,25 @@ class SearchViewModel @Inject constructor(
     fun search() {
         val query = _uiState.value.query.trim(); if (query.length < MIN_SEARCH_QUERY_LENGTH) return
         if (searchJob?.isActive == true && activeSearchQuery == query && _uiState.value.error == null) return
-        val aiQuery = parseSmartQuery(query); if (aiQuery != null) { executeSmartSearch(aiQuery); return }
+        val scope = searchScope
+        // A scoped search is a plain title search: no AI discover across both types.
+        val tmdbAllowed = tmdbSearchAllowed
+        val aiQuery = if (scope == null && tmdbAllowed) parseSmartQuery(query) else null
+        if (aiQuery != null) { executeSmartSearch(aiQuery); return }
         searchJob?.cancel()
         activeSearchQuery = query
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = it.results.isEmpty(), error = null, isAiSearch = false) }
             // Channels, replays and provider VOD come in beside the TMDB results, row by row.
-            launch(Dispatchers.IO) { searchIptv(query) }
+            launch(Dispatchers.IO) { searchIptv(query, scope) }
             try {
-                val nativeResults = if (cachedSuggestionQuery != query || cachedPeopleQuery != query) {
-                    async(Dispatchers.IO) { mediaRepository.searchNativeAddonItems(query) }
+                val nativeResults = if (tmdbAllowed && (cachedSuggestionQuery != query || cachedPeopleQuery != query)) {
+                    async(Dispatchers.IO) { mediaRepository.searchNativeAddonItems(query).filter { scope == null || it.mediaType == scope } }
                 } else null
                 if (cachedSuggestionQuery != query || cachedPeopleQuery != query) {
                     val response = try {
-                        withContext(Dispatchers.IO) { mediaRepository.searchWithPeople(query) }
+                        if (!tmdbAllowed) MediaSearchResults(emptyList(), emptyList())
+                        else withContext(Dispatchers.IO) { mediaRepository.searchWithPeople(query, type = scope) }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -1308,11 +1337,12 @@ class SearchViewModel @Inject constructor(
 
     // ── Global search, IPTV side ────────────────────────────────────────
 
-    private suspend fun searchIptv(query: String) = coroutineScope {
+    private suspend fun searchIptv(query: String, scope: MediaType? = null) = coroutineScope {
         val repo = iptvRepository
         fun publish(change: (SearchUiState) -> SearchUiState) =
             _uiState.update { if (it.query.trim() == query) change(it) else it }
-        if (repo != null) {
+        // Films/Series search: no channels or replays, only the provider VOD of that type.
+        if (repo != null && scope == null) {
             launch {
                 val live = guarded { repo.searchLiveChannels(query, SEARCH_ROW_LIMIT) }
                     .filterNot { isAdultGroup(it.channel.group, it.channel.name) }
@@ -1346,13 +1376,13 @@ class SearchViewModel @Inject constructor(
                 publish { it.copy(replayResults = cards, iptvTargets = it.iptvTargets + targets) }
             }
         }
-        launch {
+        if (scope != MediaType.TV) launch {
             val movies = guarded { mediaRepository.searchIptvVod(MediaType.MOVIE, query, SEARCH_ROW_LIMIT) }
             movies.forEach { cacheVodResult(it) }
             publish { it.copy(vodMovieResults = movies.map { r -> r.item },
                 vodTargets = it.vodTargets + movies.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
         }
-        launch {
+        if (scope != MediaType.MOVIE) launch {
             val series = guarded { mediaRepository.searchIptvVod(MediaType.TV, query, SEARCH_ROW_LIMIT) }
             series.forEach { cacheVodResult(it) }
             publish { it.copy(vodSeriesResults = series.map { r -> r.item },

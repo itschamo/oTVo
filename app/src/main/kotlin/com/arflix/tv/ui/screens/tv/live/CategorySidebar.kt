@@ -155,6 +155,9 @@ fun CategorySidebar(
     /** Null hides the "Tri automatique" row; otherwise its current state. */
     autoSortEnabled: Boolean? = null,
     onToggleAutoSort: () -> Unit = {},
+    /** Null hides the "Catégories dynamiques EPG" switch; otherwise its current state. */
+    liveNowEnabled: Boolean? = null,
+    onToggleLiveNow: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val playlistFocus = remember { FocusRequester() }
@@ -691,7 +694,7 @@ fun CategorySidebar(
                             },
                             outlined = true,
                         )
-                        SidebarTitle(stringResource(R.string.live_section_dynamic_epg), contentVisible)
+                        if (liveNowEnabled != false) SidebarTitle(stringResource(R.string.live_section_dynamic_epg), contentVisible)
                     } else SidebarRow(
                         label = liveCategoryDisplayLabel(cat),
                         count = cat.count,
@@ -778,6 +781,41 @@ fun CategorySidebar(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+                if (liveNowEnabled != null) {
+                    item(key = "live-now-toggle", contentType = "CategorySidebar.liveNow") {
+                        val toggleKey = "live-now-toggle"
+                        SidebarRow(
+                            label = stringResource(R.string.live_now_toggle),
+                            count = 0,
+                            icon = if (liveNowEnabled) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
+                            active = liveNowEnabled,
+                            expanded = contentVisible,
+                            focusRequester = rememberCategoryRequester(
+                                key = toggleKey,
+                                id = null,
+                                selectedId = selectedId,
+                                isTopFirst = false,
+                                selectedCategoryFocusRequester = selectedCategoryFocusRequester,
+                                firstCategoryFocusRequester = firstCategoryFocusRequester,
+                                categoryFocusRequesters = categoryFocusRequesters,
+                            ),
+                            onFocused = {
+                                lastFocusedCategoryKey = toggleKey
+                                onCategoryFocused()
+                            },
+                            onClick = onToggleLiveNow,
+                        )
+                        if (contentVisible) {
+                            Text(
+                                text = stringResource(if (liveNowEnabled) R.string.live_now_toggle_on else R.string.live_now_toggle_off),
+                                style = LiveType.CatLabel.copy(color = LiveColors.FgMute, fontSize = 10.sp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp),
+                            )
                         }
                     }
                 }

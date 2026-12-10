@@ -64,6 +64,9 @@
     <string name="live_auto_sort_enable">Attiva l\'ordinamento automatico</string>
     <string name="live_auto_sort_disable">Torna all\'ordine del fornitore</string>
     <string name="live_section_dynamic_epg">EPG dinamica</string>
+    <string name="live_now_toggle">Categorie dinamiche EPG</string>
+    <string name="live_now_toggle_on">Attive: sezioni in base al programma in onda</string>
+    <string name="live_now_toggle_off">Disattive: nessuna analisi della guida, risparmia risorse</string>
     <string name="live_section_auto_sort_title">Ordinamento automatico</string>
     <string name="live_auto_general">Generalisti</string>
     <string name="live_auto_cinema">Cinema</string>

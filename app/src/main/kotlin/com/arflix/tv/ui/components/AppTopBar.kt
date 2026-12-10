@@ -120,7 +120,8 @@ fun topBarFocusedItem(focusedIndex: Int, hasProfile: Boolean): SidebarItem? {
  * highlight on the current tab) that widens to show labels while it holds focus, and the time
  * and short date at the top right. It keeps the top bar's name and index model, so every screen
  * drives it as before; MainActivity turns Up/Down into moves along it while it is focused.
- * Outside Home it only appears while focused, so it never covers a screen's own left column.
+ * Outside Home it only appears while focused, so it never covers a screen's own left column;
+ * Home ([showCompactRail]) keeps it as an icon-only rail inside its 104 dp content margin.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -128,6 +129,7 @@ fun AppTopBar(
     selectedItem: SidebarItem,
     isFocused: Boolean,
     focusedIndex: Int,
+    showCompactRail: Boolean = false,
     profile: Profile? = null,
     profileCount: Int = 1,
     clockFormat: String = "24h",
@@ -164,8 +166,8 @@ fun AppTopBar(
         }
 
         // ── Left: floating navigation pill ──
-        // Every section hides it like Settings until Left (or Back) brings the focus to it.
-        if (isFocused) Column(
+        // Hidden elsewhere until Left (or Back) focuses it; on Home a collapsed icon rail stays, labels only when focused.
+        if (isFocused || showCompactRail) Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .padding(start = 16.dp)

@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
@@ -27,6 +28,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -63,21 +68,29 @@ internal fun BrowseBar(
     isFocused: Boolean,
     filtersActive: Boolean,
     filtersSet: Boolean,
+    showSearch: Boolean = false,
+    searchFocused: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Films/Series: a search limited to the current type, left of Filters.
+        if (showSearch) BrowseBarIcon(Icons.Default.Search, stringResource(R.string.search),
+            focused = searchFocused, active = false)
         BrowseBarIcon(Icons.Default.Tune, stringResource(R.string.search_browse_filters),
             focused = isFocused, active = filtersActive || filtersSet)
     }
 }
 
+/** Flush with the screen's left edge: only the right side is rounded. */
+private val CategoryPanelShape = RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp)
+
 /**
  * Films / Series categories, in the order the catalogue delivers its rows (provider order, never
- * re-sorted). Opened by Left from the content's leftmost element; same surface as the side navigation.
+ * re-sorted). Opened by Left from the content's leftmost element; full height against the left edge.
  */
 @Composable
 internal fun BrowseCategoryPanel(
@@ -95,8 +108,16 @@ internal fun BrowseCategoryPanel(
     Column(
         modifier = modifier
             .width(300.dp)
-            .fillMaxHeight(0.86f)
-            .sideNavSurface()
+            .fillMaxHeight()
+            .padding(vertical = 10.dp)
+            .then(if (com.arflix.tv.util.PerformanceMode.isLite) Modifier else Modifier.shadow(20.dp, CategoryPanelShape))
+            .clip(CategoryPanelShape)
+            // Near-opaque so posters behind never compete with the list.
+            .background(Color(0xFF0A0A0D).copy(alpha = 0.97f))
+            .drawBehind {
+                val inset = 20.dp.toPx()
+                drawLine(Color.White.copy(alpha = 0.14f), Offset(size.width - 0.5f, inset), Offset(size.width - 0.5f, size.height - inset), 1.dp.toPx())
+            }
             .padding(horizontal = 8.dp, vertical = 16.dp)
     ) {
         Text(

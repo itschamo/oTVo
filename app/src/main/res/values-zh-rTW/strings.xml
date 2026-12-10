@@ -64,6 +64,9 @@
     <string name="live_auto_sort_enable">開啟自動排序</string>
     <string name="live_auto_sort_disable">恢復供應商排序</string>
     <string name="live_section_dynamic_epg">動態 EPG</string>
+    <string name="live_now_toggle">動態 EPG 分類</string>
+    <string name="live_now_toggle_on">開啟：依正在播出的節目分區</string>
+    <string name="live_now_toggle_off">關閉：不掃描節目表，節省資源</string>
     <string name="live_section_auto_sort_title">自動排序</string>
     <string name="live_auto_general">綜合</string>
     <string name="live_auto_cinema">電影</string>

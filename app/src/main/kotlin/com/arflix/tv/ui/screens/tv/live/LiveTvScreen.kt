@@ -625,8 +625,13 @@ fun LiveTvScreen(
     val hiddenLiveNowIds by remember(viewModel) { viewModel.iptvRepository.observeHiddenLiveNowSections() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val performanceTier = com.arflix.tv.util.PerformanceMode.tier
-    val hiddenLiveNowSections = remember(hiddenLiveNowIds, performanceTier) {
-        if (performanceTier.liveNowRows == 0) LiveNowSection.entries.toCollection(LinkedHashSet())
+    // "Catégories dynamiques EPG" (off by default). null until read: a restored live:* category is kept meanwhile.
+    val liveNowPref by remember(viewModel) { viewModel.iptvRepository.observeLiveNowEnabled() }
+        .collectAsStateWithLifecycle<Boolean?>(initialValue = null)
+    val liveNowEnabled = liveNowPref == true
+    // Off = every section hidden: the scan below short-circuits and nothing is listed.
+    val hiddenLiveNowSections = remember(hiddenLiveNowIds, performanceTier, liveNowEnabled) {
+        if (performanceTier.liveNowRows == 0 || !liveNowEnabled) LiveNowSection.entries.toCollection(LinkedHashSet())
         else hiddenLiveNowIds.mapNotNullTo(LinkedHashSet()) { LiveNowSection.fromId(it) }.apply { add(LiveNowSection.Sport) }
     }
     var liveNowRows by remember(viewModel) { mutableStateOf(viewModel.cachedLiveNowRows ?: LiveNowRows.Empty) }
@@ -1041,14 +1046,14 @@ fun LiveTvScreen(
         }
         visibleEnrichedState.value = EnrichedChannels(all = visibleChannels, tree = tree, index = index)
     }
-    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections, autoSortPref) {
+    LaunchedEffect(hiddenGroupSet, selectedCategoryId, visibleEnrichedState.value.tree, favSet, hiddenLiveNowSections, autoSortPref, liveNowPref) {
         val tree = visibleEnrichedState.value.tree
         if (selectedCategoryId == "fav" && favSet.isEmpty()) {
             selectedCategoryId = "all"
         } else if (isLiveNowCategoryId(selectedCategoryId)) {
             // Live sections are not part of the channel tree; only a hidden or unknown one falls back.
             val section = LiveNowSection.fromId(selectedCategoryId)
-            if (section == null || section in hiddenLiveNowSections) selectedCategoryId = "all"
+            if (liveNowPref != null && (section == null || section in hiddenLiveNowSections)) selectedCategoryId = "all"
         } else if (isAutoSortCategoryId(selectedCategoryId)) {
             if (autoSortPref == false) selectedCategoryId = "all"
         } else if (tree.top.isNotEmpty() && selectedCategoryId != "all" &&
@@ -2779,8 +2784,8 @@ fun LiveTvScreen(
         return list.distinct()
     }
 
-    LaunchedEffect(state.tvSessionLoaded, state.tvSession.lastGroupName, visibleEnrichedState.value.tree, playlistCategorySections, startupCategoryApplied) {
-        if (startupCategoryApplied || !state.tvSessionLoaded) return@LaunchedEffect
+    LaunchedEffect(state.tvSessionLoaded, state.tvSession.lastGroupName, visibleEnrichedState.value.tree, playlistCategorySections, startupCategoryApplied, liveNowPref) {
+        if (startupCategoryApplied || !state.tvSessionLoaded || liveNowPref == null) return@LaunchedEffect
         val tree = visibleEnrichedState.value.tree
         if (tree.top.isEmpty() && tree.global.categories.isEmpty() && playlistCategorySections.isEmpty()) return@LaunchedEffect
         selectedCategoryId = LiveTvStartup.resumeCategoryId(
@@ -5285,6 +5290,10 @@ fun LiveTvScreen(
                     // Provider groups are only hidden, never dropped: turning the auto sort off brings them back.
                     playlistSections = if (autoSortEnabled) emptyList() else playlistCategorySections,
                     autoSortEnabled = autoSortEnabled,
+                    liveNowEnabled = liveNowEnabled,
+                    onToggleLiveNow = {
+                        coroutineScope.launch { viewModel.iptvRepository.setLiveNowEnabled(!liveNowEnabled) }
+                    },
                     onToggleAutoSort = {
                         coroutineScope.launch { viewModel.iptvRepository.setAutoSort(!autoSortEnabled) }
                     },
