@@ -34,8 +34,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.ViewList
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Menu
@@ -133,9 +131,23 @@ internal object SportsHiddenPrefs {
             .getStringSet(KEY, emptySet()).orEmpty()
             .mapNotNull { name -> GuideSport.entries.firstOrNull { it.name == name } }.toSet()
 
+    /** Bumped on every change, so the sports calendar reloads (newly checked) or purges (unchecked) its leagues. */
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     fun save(context: android.content.Context, hidden: Set<GuideSport>) {
         context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit()
             .putStringSet(KEY, hidden.mapTo(HashSet()) { it.name }).apply()
+        changes.value++
+    }
+
+    private const val ONBOARDING_KEY = "sports_onboarding_completed"
+
+    /** False until the sport picker shown on the very first Sports visit is validated or closed. */
+    fun sportsOnboardingCompleted(context: android.content.Context): Boolean =
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).getBoolean(ONBOARDING_KEY, false)
+
+    fun completeSportsOnboarding(context: android.content.Context) {
+        context.getSharedPreferences(FILE, android.content.Context.MODE_PRIVATE).edit().putBoolean(ONBOARDING_KEY, true).apply()
     }
 }
 
@@ -214,13 +226,12 @@ internal fun SportsGuidePane(
     // Only a schedule refresh consumes this order. Focus alone must not rebuild
     // every catalogue and invalidate all visible lazy rows.
     val focusedOrder = remember { arrayOfNulls<Pair<String, List<String>>>(1) }
-    var artworkRetry by remember { mutableIntStateOf(0) }
-    var failedArtwork by remember(artworkRetry) { mutableStateOf(emptySet<String>()) }
     // Reopening Sports shows the rows from the last visit straight away (when they
     // were built from the same events) instead of a spinner, then refreshes them.
     val prefsContext = LocalContext.current.applicationContext
     var hiddenSports by remember { mutableStateOf(SportsHiddenPrefs.load(prefsContext)) }
-    var showSportsFilter by remember { mutableStateOf(false) }
+    // First Sports visit after install: the sport picker opens by itself (never for smart sections).
+    var showSportsFilter by remember { mutableStateOf(rowBuilder == null && !SportsHiddenPrefs.sportsOnboardingCompleted(prefsContext)) }
     var selectedLeagues by remember { mutableStateOf(SportsViewPrefs.leagues(prefsContext)) }
     var calendarView by remember { mutableStateOf(SportsViewPrefs.calendar(prefsContext)) }
     val viewOptions = SportsViewOptions(hiddenSports, selectedLeagues, calendarView)
@@ -241,7 +252,8 @@ internal fun SportsGuidePane(
             val view = viewOptions
             val built = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 // Picked championships all show in their sport's section; no per-championship menu.
-                val picked = events.filter { sportsLeagueAllowed(it, view.leagues) }
+                // Unchecked sports are dropped here, so their cards (and artwork lookups) never exist.
+                val picked = events.filter { it.sport !in view.hidden && sportsLeagueAllowed(it, view.leagues) }
                 // An image failure must not remove/reparent the focused lazy item.
                 rowBuilder?.invoke(events, now)
                     ?: if (view.calendar) sportsCalendarRows(picked, now, view.hidden, calendarLabels)
@@ -263,6 +275,12 @@ internal fun SportsGuidePane(
         }
     }
     var selected by remember { mutableStateOf<SportsGuideEvent?>(null) }
+    // Upcoming match whose reminder dialog is open (long OK on its card).
+    var reminderEvent by remember { mutableStateOf<SportsGuideEvent?>(null) }
+    val reminders by com.arflix.tv.data.repository.SportsReminders.active.collectAsState()
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.arflix.tv.data.repository.SportsReminders.load(prefsContext) }
+    }
     // The game the D-pad is on, shown large above the rows. Only the preview reads it.
     var previewEvent by remember { mutableStateOf<SportsGuideEvent?>(null) }
     var returnFocus by remember { mutableStateOf<FocusRequester?>(null) }
@@ -495,6 +513,7 @@ internal fun SportsGuidePane(
             },
             onDismiss = {
                 showSportsFilter = false
+                SportsHiddenPrefs.completeSportsOnboarding(prefsContext)
                 scope.launch { withFrameNanos { }; runCatching { sportsFilterFocus.requestFocus() } }
             },
         )
@@ -521,7 +540,7 @@ internal fun SportsGuidePane(
                     Text(
                         text = stringResource(R.string.retry),
                         color = LiveColors.Fg,
-                        modifier = Modifier.clickable { artworkRetry++; onRetry() }.padding(16.dp),
+                        modifier = Modifier.clickable(onClick = onRetry).padding(16.dp),
                     )
                     Text(
                         text = stringResource(R.string.live_groups_title),
@@ -540,6 +559,7 @@ internal fun SportsGuidePane(
                 },
                 timeLabel = ::eventTime,
                 isLive = { it.isOnAir(now) },
+                hasReminder = { it.id in reminders },
                 channelNames = { event ->
                     ((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels)
                         .distinctBy { it.id }.map { it.name }
@@ -573,6 +593,7 @@ internal fun SportsGuidePane(
                                 onDispose { cardFocus.remove(key) }
                             }
                             var focused by remember { mutableStateOf(false) }
+                            val okHeld = remember { booleanArrayOf(false) }
                             // A small lift on the focused card. Read only inside graphicsLayer,
                             // so the animation redraws the card without recomposing or relayout.
                             val focusScale by androidx.compose.animation.core.animateFloatAsState(
@@ -597,7 +618,21 @@ internal fun SportsGuidePane(
                                 }
                                 .onPreviewKeyEvent { key ->
                                     val direction = key.key.mirrorHorizontalForRtl(isRtl)
-                                    if (direction !in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) false
+                                    if (key.key == Key.Enter || key.key == Key.DirectionCenter || key.key == Key.NumPadEnter) when {
+                                        key.type == KeyEventType.KeyDown && key.nativeKeyEvent.repeatCount == 0 -> { okHeld[0] = false; false }
+                                        // Held OK (system key repeat, ~500 ms): reminder dialog for an upcoming match.
+                                        key.type == KeyEventType.KeyDown -> {
+                                            if (!okHeld[0] && !touch && event.programme.startUtcMillis > System.currentTimeMillis()) {
+                                                okHeld[0] = true
+                                                navigationJob?.cancel(); navigationTarget = null
+                                                reminderEvent = event
+                                            }
+                                            true
+                                        }
+                                        // The release of a long press must not also open the match.
+                                        else -> okHeld[0].also { okHeld[0] = false }
+                                    }
+                                    else if (direction !in listOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)) false
                                     else {
                                         if (key.type == KeyEventType.KeyDown) when (direction) {
                                             Key.DirectionUp -> if ((navigationTarget?.first ?: rowIndex) > 0) moveTo((navigationTarget?.first ?: rowIndex) - 1, navigationTarget?.second ?: index)
@@ -619,19 +654,13 @@ internal fun SportsGuidePane(
                                 .padding(2.dp)) {
                                 // Schedule rows get the same art card: the generated fallback replaces the old text-only tile.
                                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("sports-event-art").clip(RoundedCornerShape(8.dp))) {
-                                    if (event.id !in failedArtwork) {
-                                        EventArtwork(event, Modifier.fillMaxSize(), knownSize = cardArtSize) { failedArtwork = failedArtwork + event.id }
-                                    } else {
-                                        // Keep the focused card in place when an image fails.
-                                        EventFallbackArt(event, with(LocalDensity.current) {
-                                            androidx.compose.ui.unit.IntSize(cardArtSize.width.roundToPx(), cardArtSize.height.roundToPx())
-                                        })
-                                    }
+                                    EventArtwork(event, Modifier.fillMaxSize(), knownSize = cardArtSize)
                                     Row(Modifier.padding(6.dp).background(Color.Black.copy(alpha = .85f), RoundedCornerShape(8.dp))
                                         .padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (event.isOnAir(now)) Box(Modifier.padding(end = 4.dp).size(7.dp).background(LiveColors.LiveRed, RoundedCornerShape(50)))
                                         Text(eventTime(event), color = Color.White, fontSize = 10.sp, lineHeight = 12.sp)
                                     }
+                                    if (event.id in reminders) ReminderBell(Modifier.align(Alignment.TopEnd).padding(6.dp))
                                     Box(Modifier.matchParentSize().liveFocusOutline(focused, 4.dp))
                                 }
                                 Text(event.title, color = LiveColors.Fg, fontSize = if (touch) 14.sp else 11.sp, lineHeight = if (touch) 18.sp else 14.sp, fontWeight = FontWeight.Medium,
@@ -660,6 +689,7 @@ internal fun SportsGuidePane(
         }
     }
     }
+    reminderEvent?.let { SportsReminderDialog(it) { reminderEvent = null } }
     val selection = selected
     val event = selection?.let { snapshot -> events.firstOrNull { it.id == snapshot.id } }
     fun dismiss() { selected = null }
@@ -687,8 +717,7 @@ internal fun SportsGuidePane(
             .border(1.dp, LiveColors.DividerStrong, RoundedCornerShape(8.dp))
             .clip(RoundedCornerShape(8.dp)).background(LiveColors.Panel).padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if ((event ?: selection).hasEventArtwork && (event ?: selection).id !in failedArtwork)
-                    EventArtwork(event ?: selection, Modifier.width(if (narrow) 84.dp else 132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)))
+                EventArtwork(event ?: selection, Modifier.width(if (narrow) 84.dp else 132.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)), caption = false)
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(listOfNotNull(event?.let(::eventTime), event?.sport?.title).joinToString("  ·  "),
                         color = LiveColors.FgDim, fontSize = 11.sp)
@@ -803,9 +832,9 @@ private fun SportsHideDialog(
                         Text(sport.title, color = if (focused) Color.Black else LiveColors.Fg, fontSize = 14.sp,
                             modifier = Modifier.weight(1f))
                         Icon(
-                            if (visible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                            if (visible) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                             contentDescription = stringResource(if (visible) R.string.live_sports_shown else R.string.live_sports_hidden),
-                            tint = if (focused) Color.Black else if (visible) LiveColors.Fg else LiveColors.FgDim,
+                            tint = if (focused) Color.Black else if (visible) liveAccent() else LiveColors.FgDim,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -894,6 +923,11 @@ private fun channelCount(count: Int) =
     if (count == 1) stringResource(R.string.live_channel_count_one, count)
     else stringResource(R.string.live_channels_count, count)
 
+/**
+ * Match artwork, never an empty frame: (1) event thumb/fanart cropped full-frame, (2) both team
+ * badges face to face, (3) dark gradient with the sport icon. Schedule data first, then
+ * TheSportsDB (smart sections: [CardArtworkLookup]) while the card is on screen, outside Lite.
+ */
 @Composable
 private fun EventArtwork(
     event: SportsGuideEvent,
@@ -901,169 +935,75 @@ private fun EventArtwork(
     // The card's art size when the caller already knows it. Skips BoxWithConstraints,
     // whose extra subcomposition per card showed up while scrolling Sports rows.
     knownSize: androidx.compose.ui.unit.DpSize? = null,
-    onUnavailable: () -> Unit = {},
+    /** Competition and title over a bottom scrim when there is no picture; off where the text already sits beside the art. */
+    caption: Boolean = true,
 ) {
-    var loaded by remember(event.artwork) { mutableStateOf(false) }
-    var bannerFailed by remember(event.artwork) { mutableStateOf(event.artwork.isNullOrBlank()) }
-    val pair = event.teamArtwork
-    // A null model previously errored immediately in Coil; with remembered
-    // requests a missing badge URL must still count as a failed pair so the
-    // onUnavailable fallback behaves exactly as before.
-    var pairFailed by remember(pair) { mutableStateOf(pair == null || (pair.homeBadge == null && pair.awayBadge == null)) }
-    var homeLoaded by remember(pair?.homeBadge) { mutableStateOf(false) }
-    var awayLoaded by remember(pair?.awayBadge) { mutableStateOf(false) }
-    LaunchedEffect(bannerFailed, pairFailed) { if (bannerFailed && pairFailed) onUnavailable() }
     val context = LocalContext.current
     val density = LocalDensity.current
-    // Decode once per URL at card size and keep the request anchored across
-    // recompositions (clock ticks, D-Pad focus) via remember + key(), mirroring
-    // ChannelLogo. The previous raw-String models re-decoded full-res art on
-    // every pass and retried failures on each recomposition.
-    val boxModifier = modifier.background(LiveColors.Panel).testTag(if (loaded) "sports-artwork-loaded" else "sports-artwork-pending")
-    val layers: @Composable (Int, Int) -> Unit = { artW, artH ->
-        // Under the images, so it only shows while nothing real has loaded (or nothing exists).
-        if (!loaded && !(homeLoaded && awayLoaded)) EventFallbackArt(event, androidx.compose.ui.unit.IntSize(artW, artH))
-        val bannerUrl = event.artwork
-        val bannerRequest = remember(bannerUrl, artW, artH) {
-            bannerUrl?.let { url ->
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .size(artW, artH)
-                    .precision(Precision.INEXACT)
-                    .allowHardware(true)
-                    .crossfade(false)
-                    .memoryCacheKey("sports-banner|$url|${artW}x$artH")
-                    .placeholderMemoryCacheKey("sports-banner|$url|${artW}x$artH")
-                    .build()
-            }
-        }
-        val homeRequest = remember(pair?.homeBadge, artW, artH) {
-            pair?.homeBadge?.let { url ->
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .size(artW, artH)
-                    .precision(Precision.INEXACT)
-                    .allowHardware(true)
-                    .crossfade(false)
-                    .memoryCacheKey("sports-badge|$url|${artW}x$artH")
-                    .placeholderMemoryCacheKey("sports-badge|$url|${artW}x$artH")
-                    .build()
-            }
-        }
-        val awayRequest = remember(pair?.awayBadge, artW, artH) {
-            pair?.awayBadge?.let { url ->
-                ImageRequest.Builder(context)
-                    .data(url)
-                    .size(artW, artH)
-                    .precision(Precision.INEXACT)
-                    .allowHardware(true)
-                    .crossfade(false)
-                    .memoryCacheKey("sports-badge|$url|${artW}x$artH")
-                    .placeholderMemoryCacheKey("sports-badge|$url|${artW}x$artH")
-                    .build()
-            }
-        }
-        bannerRequest?.let { request ->
-            key(bannerUrl) {
-                AsyncImage(request, null, contentScale = ContentScale.Fit,
-                    onSuccess = { loaded = true }, onError = { loaded = false; bannerFailed = true },
-                    modifier = Modifier.fillMaxSize())
-            }
-        }
-        if (!loaded && pair != null) {
-            Row(Modifier.fillMaxSize().background(if (homeLoaded && awayLoaded) Color(0xFF20262C) else Color.Transparent)
-                .padding(8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                homeRequest?.let { request ->
-                    key(pair.homeBadge) {
-                        AsyncImage(request, pair.homeTeam, contentScale = ContentScale.Fit,
-                            onSuccess = { homeLoaded = true }, onError = { homeLoaded = false; pairFailed = true },
-                            modifier = Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = if (homeLoaded && awayLoaded) 1f else 0f })
-                    }
+    val known = remember(event.artwork, event.teamArtwork) {
+        SportsDbArt(event.artwork?.takeIf { it.isNotBlank() }, event.teamArtwork?.homeBadge, event.teamArtwork?.awayBadge)
+    }
+    val art by produceState(known, event.title, event.lookupSection, known) {
+        value = known
+        if (known.image != null || known.hasBadges) return@produceState
+        // Skip cards that only flash past during fast D-pad scrolling.
+        kotlinx.coroutines.delay(com.arflix.tv.util.PerformanceMode.tier.artworkDebounceMs)
+        value = if (event.lookupSection == null) SportsDbArtwork.find(context, event.title, event.programme.startUtcMillis, event.competition) ?: known
+        else CardArtworkLookup.find(context, CardArtworkLookup.kindFor(event), event.title)?.let { SportsDbArt(image = it) } ?: known
+    }
+    var imageFailed by remember(art.image) { mutableStateOf(false) }
+    var badgesFailed by remember(art.homeBadge, art.awayBadge) { mutableStateOf(false) }
+    val showImage = art.image != null && !imageFailed
+    val showBadges = !showImage && art.hasBadges && !badgesFailed
+    // With a real picture, title and competition stay only under the card.
+    val overlay = caption && !showImage && !showBadges
+    val seed = event.competition?.takeIf { it.isNotBlank() } ?: event.sport.title
+    val tint = remember(seed) { Color.hsv(((seed.lowercase().hashCode() and 0x7fffffff) % 360).toFloat(), 0.45f, 0.24f) }
+    fun request(url: String, w: Int, h: Int) = ImageRequest.Builder(context).data(url).size(w, h)
+        .precision(Precision.INEXACT).allowHardware(true).crossfade(false)
+        .memoryCacheKey("sports-art|$url|${w}x$h").placeholderMemoryCacheKey("sports-art|$url|${w}x$h").build()
+    val layers: @Composable BoxScope.(Int, Int) -> Unit = { artW, artH ->
+        if (showImage) {
+            val url = art.image!!
+            // A competition badge is a logo: whole and centred, the tinted gradient behind it.
+            AsyncImage(remember(url, artW, artH) { request(url, artW, artH) }, null,
+                contentScale = if (art.logo) ContentScale.Fit else ContentScale.Crop,
+                onError = { imageFailed = true }, modifier = Modifier.fillMaxSize().then(if (art.logo) Modifier.padding(14.dp) else Modifier))
+        } else if (showBadges) {
+            val badgeSize = (artH * 0.55f).toInt().coerceAtLeast(1)
+            Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf(art.homeBadge!! to event.teamArtwork?.homeTeam, art.awayBadge!! to event.teamArtwork?.awayTeam).forEachIndexed { index, (url, team) ->
+                    if (index == 1) Text("VS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    AsyncImage(remember(url, badgeSize) { request(url, badgeSize, badgeSize) }, team, contentScale = ContentScale.Fit,
+                        onError = { badgesFailed = true }, modifier = Modifier.weight(1f).fillMaxHeight())
                 }
-                Text("VS", color = if (homeLoaded && awayLoaded) LiveColors.Fg else Color.Transparent,
-                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                awayRequest?.let { request ->
-                    key(pair.awayBadge) {
-                        AsyncImage(request, pair.awayTeam, contentScale = ContentScale.Fit,
-                            onSuccess = { awayLoaded = true }, onError = { awayLoaded = false; pairFailed = true },
-                            modifier = Modifier.weight(1f).fillMaxHeight().graphicsLayer { alpha = if (homeLoaded && awayLoaded) 1f else 0f })
-                    }
-                }
+            }
+        } else {
+            Icon(sportIcon(event.sport), null, tint = Color.White.copy(alpha = 0.35f),
+                modifier = Modifier.align(if (overlay) Alignment.TopCenter else Alignment.Center)
+                    .padding(top = if (overlay) 10.dp else 0.dp).fillMaxHeight(if (overlay) 0.45f else 0.6f).aspectRatio(1f))
+        }
+        if (overlay) {
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))))
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) {
+                Text((event.competition ?: event.sport.title).uppercase(), color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(event.title, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
+    val boxModifier = modifier
+        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint, Color(0xFF0B0E12))))
+        .testTag(if (showImage || showBadges) "sports-artwork-loaded" else "sports-artwork-pending")
     if (knownSize != null) {
         val artW = with(density) { knownSize.width.roundToPx() }.coerceAtLeast(1)
         val artH = with(density) { knownSize.height.roundToPx() }.coerceAtLeast(1)
         Box(boxModifier) { layers(artW, artH) }
     } else BoxWithConstraints(boxModifier) {
         layers(with(density) { maxWidth.roundToPx() }.coerceAtLeast(1), with(density) { maxHeight.roundToPx() }.coerceAtLeast(1))
-    }
-}
-
-/**
- * Generated art for an event without a picture: a colour derived from the
- * competition (or sport), the sport's icon, the event name and the channel logo.
- * Works for any future fixture since it reads only the event's own data.
- */
-@Composable
-private fun EventFallbackArt(
-    event: SportsGuideEvent,
-    /** Card art size in pixels; the external thumbnail is decoded at exactly this size. */
-    sizePx: androidx.compose.ui.unit.IntSize? = null,
-) {
-    val seed = event.competition?.takeIf { it.isNotBlank() } ?: event.sport.title
-    val base = remember(seed) {
-        Color.hsv(((seed.lowercase().hashCode() and 0x7fffffff) % 360).toFloat(), 0.55f, 0.42f)
-    }
-    val broadcaster = event.channels.firstOrNull() ?: event.possibleChannels.firstOrNull()
-    val channel = remember(broadcaster?.id) { broadcaster?.enrich(0) }
-    // No event picture: the broadcasting channel's logo comes first, the generated art is the last resort.
-    val channelLogo = remember(channel?.logo) { safeChannelLogoUrl(channel?.logo) }
-    val context = LocalContext.current
-    // Looked up only while this card is composed (on screen), and only when no channel logo stands in.
-    val needsLookup = event.artwork.isNullOrBlank() && event.teamArtwork == null && channelLogo == null
-    val externalUrl by produceState<String?>(null, event.title, event.lookupSection, needsLookup) {
-        if (!needsLookup) return@produceState
-        // Skip cards that only flash past during fast D-pad scrolling (250 ms balanced, 180 ms full).
-        kotlinx.coroutines.delay(com.arflix.tv.util.PerformanceMode.tier.artworkDebounceMs)
-        value = CardArtworkLookup.find(context, CardArtworkLookup.kindFor(event), event.title)
-    }
-    var externalFailed by remember(externalUrl) { mutableStateOf(false) }
-    Box(
-        Modifier.fillMaxSize().background(
-            androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, base.copy(alpha = 0.55f), LiveColors.Panel))
-        ).padding(8.dp)
-    ) {
-        Icon(sportIcon(event.sport), null, tint = Color.White.copy(alpha = 0.16f),
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(0.9f).aspectRatio(1f))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth(0.85f)) {
-            Text((event.competition ?: event.sport.title).uppercase(), color = Color.White.copy(alpha = 0.8f),
-                fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(event.title, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        if (channel != null && channelLogo != null) {
-            ChannelLogo(channel, size = 72.dp, modifier = Modifier.align(Alignment.Center).padding(bottom = 18.dp), showPlaceholder = false)
-        } else if (channel != null) {
-            ChannelLogo(channel, size = 26.dp, modifier = Modifier.align(Alignment.TopStart), showPlaceholder = false)
-        }
-    }
-    externalUrl?.takeUnless { externalFailed }?.let { url ->
-        AsyncImage(
-            model = remember(url, sizePx) {
-                ImageRequest.Builder(context).data(url)
-                    .apply { sizePx?.let { size(it.width, it.height) } }
-                    .precision(Precision.INEXACT).allowHardware(true).crossfade(false)
-                    .memoryCacheKey("card-art|$url|${sizePx?.width}x${sizePx?.height}")
-                    .build()
-            },
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            onError = { externalFailed = true },
-            modifier = Modifier.fillMaxSize(),
-        )
     }
 }
 
@@ -1094,6 +1034,7 @@ private fun SportsFocusPreview(
     isLive: (SportsGuideEvent) -> Boolean,
     channelNames: (SportsGuideEvent) -> List<String>,
     modifier: Modifier = Modifier,
+    hasReminder: (SportsGuideEvent) -> Boolean = { false },
 ) {
     val event = eventProvider()
     Row(
@@ -1105,7 +1046,7 @@ private fun SportsFocusPreview(
         if (event == null) return@Row
         Box(Modifier.width(SportsPreviewArtWidth).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
             key(event.id) {
-                EventArtwork(event, Modifier.fillMaxSize(),
+                EventArtwork(event, Modifier.fillMaxSize(), caption = false,
                     knownSize = androidx.compose.ui.unit.DpSize(SportsPreviewArtWidth, SportsPreviewArtWidth * 9f / 16f))
             }
         }
@@ -1121,6 +1062,7 @@ private fun SportsFocusPreview(
                     if (live) Box(Modifier.padding(end = 6.dp).size(7.dp).background(LiveColors.LiveRed, RoundedCornerShape(50)))
                     Text(timeLabel(event), color = LiveColors.Fg, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium)
                 }
+                if (hasReminder(event)) ReminderBell()
                 val names = channelNames(event)
                 if (names.isNotEmpty()) {
                     Icon(Icons.Default.Tv, null, tint = LiveColors.FgDim, modifier = Modifier.size(14.dp))

@@ -25,7 +25,10 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecentSearchTest {
-    private val repository = mockk<MediaRepository>(relaxed = true)
+    private val repository = mockk<MediaRepository>(relaxed = true) {
+        // Searches reach TMDB only with a movie/series stream add-on installed.
+        every { hasVodStreamAddon() } returns kotlinx.coroutines.flow.flowOf(true)
+    }
     private val recent = mockk<RecentSearchRepository>(relaxed = true)
     private val saved = MutableStateFlow(listOf("Older"))
     private val store = ViewModelStore()

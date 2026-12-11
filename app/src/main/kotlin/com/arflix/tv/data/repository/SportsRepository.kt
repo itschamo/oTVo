@@ -28,10 +28,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import com.arflix.tv.data.model.SportsEventArtwork
-import com.arflix.tv.data.model.toSportsEventArtwork
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
@@ -76,16 +73,6 @@ class SportsRepository @Inject constructor(
         val eventId: String
     )
 
-    private val guideArtworkMutex = Mutex()
-    private var guideArtworkKey = ""
-    private var guideArtworkUntil = 0L
-    private var guideArtworkCache = emptyList<SportsEventArtwork>()
-
-    suspend fun loadGuideArtwork(): List<SportsEventArtwork> = coroutineScope {
-        val metadata = async { loadMetadata() }
-        val addons = async { loadAddonGuideArtwork() }
-        addons.await() + metadata.await()
-    }
 
     suspend fun cachedMetadata() = sportsMetadataRepository.peek()
     /** Arvio's sports metadata, enriched with ESPN scoreboards as the hardware tier allows. */
@@ -93,36 +80,6 @@ class SportsRepository @Inject constructor(
         val metadata = async { sportsMetadataRepository.load() }
         val espn = async { runCatching { espnScoreboardSource.load() }.getOrDefault(emptyList()) }
         EspnScoreboardSource.merge(metadata.await(), espn.await())
-    }
-    suspend fun loadAddonGuideArtwork(): List<SportsEventArtwork> = withContext(Dispatchers.IO) {
-        // LITE: no addon catalogue calls; BALANCED: one addon, two catalogues; FULL: two and three.
-        val tier = com.arflix.tv.util.PerformanceMode.tier
-        if (tier == com.arflix.tv.util.PerformanceTier.LITE) return@withContext emptyList()
-        val balanced = tier == com.arflix.tv.util.PerformanceTier.BALANCED
-        val addons = streamRepository.installedAddons.first().filter {
-            it.isInstalled && it.isEnabled && !it.url.isNullOrBlank() && SportsAddonCapabilities.isSportsLiveTvAddon(it)
-        }.prioritizedSportsAddons().take(if (balanced) 1 else 2)
-        val requests = addons.flatMap { addon ->
-            addon.manifest?.catalogs.orEmpty().filter(SportsAddonCapabilities::isSportsCatalog)
-                .sortedBy { catalog ->
-                    val text = "${catalog.id} ${catalog.name}".lowercase(Locale.ROOT)
-                    when { text.contains("today") -> 0; text.contains("live") -> 1; text.contains("all") -> 2; else -> 3 }
-                }.take(if (balanced) 2 else 3).map { addon to it }
-        }
-        val key = requests.joinToString { (addon, catalog) -> "${addon.url}|${catalog.type}|${catalog.id}" }
-        guideArtworkMutex.withLock {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if (key == guideArtworkKey && now < guideArtworkUntil) return@withLock guideArtworkCache
-            val result = coroutineScope {
-                requests.map { (addon, catalog) -> async {
-                    withTimeoutOrNull(5_000L) { loadCatalogMetas(addon, catalog).take(500).mapNotNull { it.toSportsEventArtwork() } }.orEmpty()
-                } }.awaitAll().flatten().distinctBy { it.key to it.background }.take(1_000)
-            }
-            guideArtworkKey = key
-            guideArtworkCache = result
-            guideArtworkUntil = now + if (result.isEmpty()) 60_000L else 10 * 60_000L
-            result
-        }
     }
 
     private val sportsCategories = listOf(
@@ -143,7 +100,6 @@ class SportsRepository @Inject constructor(
         SportsCategoryDef("other", "Other", setOf("sports_other"), setOf("other"), drawable("sports_card_other"))
     )
 
-    fun defaultHomeRows(): List<Category> = buildLockedRows()
 
     fun sportsCategoryOnlyRow(locked: Boolean = true): Category = sportsCategoryRow(locked = locked)
 

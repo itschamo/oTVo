@@ -274,7 +274,6 @@ import com.arflix.tv.ui.screens.player.preview.SeekPhase
 import com.arflix.tv.ui.screens.player.preview.SeekPreviewCapability
 import com.arflix.tv.ui.screens.player.preview.loadSeekPreviewFrame
 import com.arflix.tv.ui.screens.player.preview.nativePreviewCacheIdentity
-import com.arflix.tv.ui.screens.player.preview.acceleratedSeekPreviewStepMs
 
 enum class AspectRatioMode(val label: String, val resizeMode: Int) {
     AUTO("Auto", AspectRatioFrameLayout.RESIZE_MODE_FIT),
@@ -300,6 +299,8 @@ private const val PIP_ACTION_REWIND = "com.arflix.tv.pip.REWIND"
 private const val PIP_ACTION_PLAY_PAUSE = "com.arflix.tv.pip.PLAY_PAUSE"
 private const val PIP_ACTION_FORWARD = "com.arflix.tv.pip.FORWARD"
 private const val QUICK_SEEK_DISMISS_DELAY_MS = 2_200L
+// Films/Series/replay: D-pad, media keys and the rewind/forward buttons all jump one minute.
+private const val PLAYER_SEEK_STEP_MS = 60_000L
 private const val SEEK_PREVIEW_DEBOUNCE_MS = 60L
 private const val MAX_SUBTITLE_OFFSET_MS = 120_000L
 private const val SUBTITLE_OFFSET_STEP_MS = 100L
@@ -1468,15 +1469,6 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
                             hasActiveSubtitleCues = false
                         }
-                        val stateStr = when (playbackState) {
-                            Player.STATE_IDLE -> "IDLE"
-                            Player.STATE_BUFFERING -> "BUFFERING"
-                            Player.STATE_READY -> "READY"
-                            Player.STATE_ENDED -> "ENDED"
-                            else -> "UNKNOWN($playbackState)"
-                        }
-                        if (BuildConfig.DEBUG) {
-                        }
                     }
 
                     // Feed the selected text track's rendered cues to "Find best match" so it can
@@ -2532,7 +2524,6 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
     }
     val latestDragSeek by rememberUpdatedState(dragSeek)
     val latestFinishSeek by rememberUpdatedState(finishSeek)
-    val latestQuickSeek by rememberUpdatedState(queueQuickSeek)
 
     val waitingForSeekPreview = previewRequested && previewFrameForTarget == null && previewAvailable
     LaunchedEffect(seekInteraction.phase, seekInteraction.lastInputMs, seekInteraction.surface, waitingForSeekPreview) {
@@ -3332,19 +3323,6 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         showVolumeIndicator = true
     }
 
-    fun toggleMute() {
-        if (isMuted) {
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, volumeBeforeMute, 0)
-            currentVolume = volumeBeforeMute
-            isMuted = false
-        } else {
-            volumeBeforeMute = currentVolume
-            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
-            currentVolume = 0
-            isMuted = true
-        }
-        showVolumeIndicator = true
-    }
 
     fun selectSourceManually(stream: StreamSource): Boolean {
         if (isAddonNoticeRow(stream)) {
@@ -3943,12 +3921,12 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         }
                         Key.MediaRewind -> {
                             showControls = false
-                            queueQuickSeek(-10_000L)
+                            queueQuickSeek(-PLAYER_SEEK_STEP_MS)
                             return@onKeyEvent true
                         }
                         Key.MediaFastForward -> {
                             showControls = false
-                            queueQuickSeek(10_000L)
+                            queueQuickSeek(PLAYER_SEEK_STEP_MS)
                             return@onKeyEvent true
                         }
                         Key.MediaNext -> {
@@ -4265,7 +4243,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         Key.DirectionLeft -> {
                             if (!showControls) {
                                 queueQuickSeek(
-                                    -acceleratedSeekPreviewStepMs(event.nativeKeyEvent.repeatCount)
+                                    -PLAYER_SEEK_STEP_MS
                                 )
                                 true
                             } else {
@@ -4275,7 +4253,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         Key.DirectionRight -> {
                             if (!showControls) {
                                 queueQuickSeek(
-                                    acceleratedSeekPreviewStepMs(event.nativeKeyEvent.repeatCount)
+                                    PLAYER_SEEK_STEP_MS
                                 )
                                 true
                             } else {
@@ -4626,8 +4604,8 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         playerEngine.seekTo(targetMs)
                     }
                 },
-                onRewind10 = { skipWithoutPreview(-10_000L) },
-                onForward10 = { skipWithoutPreview(10_000L) },
+                onRewind10 = { skipWithoutPreview(-PLAYER_SEEK_STEP_MS) },
+                onForward10 = { skipWithoutPreview(PLAYER_SEEK_STEP_MS) },
                 onCycleAspectRatio = cycleAspectRatio,
                 onSelectAspectRatio = { mode ->
                     currentAspectRatioMode = AspectRatioMode.fromLabel(mode)
@@ -4862,14 +4840,17 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         Column(horizontalAlignment = Alignment.End) {
                             val currentTime = remember { mutableStateOf("") }
                             val endsAtTime = remember { mutableStateOf("") }
-                            LaunchedEffect(duration, currentPosition, clockFormat) {
+                            // Keyed on the format only: position ticks must not restart the loop nor rebuild the formatter.
+                            val clockDuration by rememberUpdatedState(duration)
+                            val clockPosition by rememberUpdatedState(currentPosition)
+                            LaunchedEffect(clockFormat) {
+                                val format = java.text.SimpleDateFormat(if (clockFormat == "12h") "h:mm a" else "HH:mm", java.util.Locale.getDefault())
                                 while (true) {
                                     val now = System.currentTimeMillis()
-                                    currentTime.value = formatPlayerClockTime(now, clockFormat)
-                                    if (duration > 0 && currentPosition >= 0) {
-                                        val remainingMs = (duration - currentPosition).coerceAtLeast(0L)
-                                        endsAtTime.value = formatPlayerClockTime(now + remainingMs, clockFormat)
-                                    } else { endsAtTime.value = "" }
+                                    currentTime.value = format.format(java.util.Date(now))
+                                    endsAtTime.value = if (clockDuration > 0 && clockPosition >= 0) {
+                                        format.format(java.util.Date(now + (clockDuration - clockPosition).coerceAtLeast(0L)))
+                                    } else ""
                                     kotlinx.coroutines.delay(1000)
                                 }
                             }
@@ -5093,7 +5074,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                                 PlayerIconButton(icon = Icons.Default.Replay10, contentDescription = stringResource(R.string.player_cd_rewind),
                                     focusRequester = rewindButtonFocusRequester, size = midBtn, iconSize = midIcon,
                                     onFocusChanged = {},
-                                    onClick = { skipWithoutPreview(-10_000L) },
+                                    onClick = { skipWithoutPreview(-PLAYER_SEEK_STEP_MS) },
                                     onLeftKey = { sourceButtonFocusRequester.requestFocus() },
                                     onRightKey = { playButtonFocusRequester.requestFocus() },
                                     onDownKey = { trackbarFocusRequester.requestFocus() })
@@ -5128,7 +5109,7 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                                 PlayerIconButton(icon = Icons.Default.Forward10, contentDescription = stringResource(R.string.player_cd_forward),
                                     focusRequester = forwardButtonFocusRequester, size = midBtn, iconSize = midIcon,
                                     onFocusChanged = {},
-                                    onClick = { skipWithoutPreview(10_000L) },
+                                    onClick = { skipWithoutPreview(PLAYER_SEEK_STEP_MS) },
                                     onLeftKey = { playButtonFocusRequester.requestFocus() },
                                     onRightKey = { aspectButtonFocusRequester.requestFocus() },
                                     onDownKey = { trackbarFocusRequester.requestFocus() })
@@ -5284,16 +5265,12 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                                         if (event.type == KeyEventType.KeyDown && trackbarFocused) {
                                             when (event.key) {
                                                 Key.DirectionLeft -> {
-                                                    val step = acceleratedSeekPreviewStepMs(
-                                                        event.nativeKeyEvent.repeatCount
-                                                    )
+                                                    val step = PLAYER_SEEK_STEP_MS
                                                     queueControlsSeek(-step)
                                                     true
                                                 }
                                                 Key.DirectionRight -> {
-                                                    val step = acceleratedSeekPreviewStepMs(
-                                                        event.nativeKeyEvent.repeatCount
-                                                    )
+                                                    val step = PLAYER_SEEK_STEP_MS
                                                     queueControlsSeek(step)
                                                     true
                                                 }
@@ -5616,6 +5593,10 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                         }
                         Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(formatTime(previewPosition), color = Color.White, style = ArflixTypography.label)
+                            // "+1 min" / "-1 min": the jump since the first press of this seek.
+                            val jumpMin = Math.round((seekInteraction.targetMs - seekInteraction.originMs) / 60_000.0)
+                            if (jumpMin != 0L) Text(if (jumpMin > 0) "+$jumpMin min" else "$jumpMin min",
+                                color = Color.White, style = ArflixTypography.label.copy(fontWeight = FontWeight.SemiBold))
                             Text(formatTime(duration), color = Color.White.copy(alpha = 0.65f), style = ArflixTypography.label)
                         }
                     }
@@ -6343,43 +6324,7 @@ private fun rememberPlayerClockFormat(): String {
     return resolvedFormat
 }
 
-private fun formatPlayerClockTime(timestampMs: Long, clockFormat: String): String {
-    val pattern = when (clockFormat) {
-        "12h" -> "h:mm a"
-        else -> "HH:mm"
-    }
-    val sdf = java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault())
-    return sdf.format(java.util.Date(timestampMs))
-}
 
-private fun handleSubtitleMenuKey(
-    key: Key,
-    currentIndex: Int,
-    maxIndex: Int,
-    setIndex: (Int) -> Unit,
-    onClose: () -> Unit,
-    onSelect: () -> Unit
-): Boolean {
-    return when (key) {
-        Key.Back, Key.Escape -> {
-            onClose()
-            true
-        }
-        Key.DirectionUp -> {
-            if (currentIndex > 0) setIndex(currentIndex - 1)
-            true
-        }
-        Key.DirectionDown -> {
-            if (currentIndex < maxIndex - 1) setIndex(currentIndex + 1)
-            true
-        }
-        Key.Enter, Key.DirectionCenter -> {
-            onSelect()
-            true
-        }
-        else -> false
-    }
-}
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -7215,23 +7160,6 @@ private fun MobileTrackItem(
     }
 }
 
-// Legacy function for backwards compatibility
-@OptIn(ExperimentalTvMaterial3Api::class)
-@Composable
-private fun SubtitleMenuItem(
-    label: String,
-    isSelected: Boolean,
-    isFocused: Boolean,
-    onClick: () -> Unit
-) {
-    TrackMenuItem(
-        label = getFullLanguageName(label),
-        subtitle = null,
-        isSelected = isSelected,
-        isFocused = isFocused,
-        onClick = onClick
-    )
-}
 
 private fun formatTime(ms: Long): String {
     if (ms <= 0) return "00:00"
@@ -7246,14 +7174,6 @@ private fun formatTime(ms: Long): String {
     }
 }
 
-private fun formatFileSize(bytes: Long): String {
-    return when {
-        bytes >= 1_073_741_824 -> String.format("%.1f GB", bytes / 1_073_741_824.0)
-        bytes >= 1_048_576 -> String.format("%.0f MB", bytes / 1_048_576.0)
-        bytes >= 1024 -> String.format("%.0f KB", bytes / 1024.0)
-        else -> "$bytes B"
-    }
-}
 
 /**
  * A YouTube collection video: its video URL, merged with the separate audio track when the

@@ -2375,4 +2375,14 @@
     <string name="tv_history_resume_at">Reprendre à %1$s</string>
     <string name="launcher_vod_channels">Chaînes de l\'écran d\'accueil Android TV</string>
     <string name="launcher_vod_channels_desc">Affiche Nouveautés Films et Nouveautés Séries de votre fournisseur IPTV sur l\'écran d\'accueil Android TV.</string>
+    <string name="sports_reminder_title">Me rappeler</string>
+    <string name="sports_reminder_at_start">À l\'heure du match</string>
+    <string name="sports_reminder_minutes_before">%d min avant</string>
+    <string name="sports_reminder_hours_before">%d h avant</string>
+    <string name="sports_reminder_cancel">Annuler le rappel</string>
+    <string name="sports_reminder_watch">Regarder</string>
+    <string name="sports_reminder_dismiss">Ignorer</string>
+    <string name="sports_reminder_starts_at">Début à %s</string>
+    <string name="sports_reminder_active">Rappel programmé</string>
+    <string name="sports_reminder_channel_name">Rappels sportifs</string>
 </resources>

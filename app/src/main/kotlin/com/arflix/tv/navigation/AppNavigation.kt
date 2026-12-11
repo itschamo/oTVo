@@ -288,6 +288,15 @@ fun AppNavigation(
         }
     }
 
+    // Sports reminder (OSD "Watch" or notification): Live TV fullscreen on the match's channel, once a profile is active.
+    val reminderChannel by com.arflix.tv.data.repository.SportsReminders.playRequest.collectAsState()
+    LaunchedEffect(reminderChannel, currentProfile?.id) {
+        val channelId = reminderChannel ?: return@LaunchedEffect
+        if (currentProfile == null) return@LaunchedEffect
+        com.arflix.tv.data.repository.SportsReminders.playRequest.value = null
+        if (!isKidsProfile) navController.navigate(Screen.Tv.createPlayRoute(channelId, null))
+    }
+
     val navigateHome: () -> Unit = {
         // Pop back to the EXISTING Home entry rather than replacing it.
         //

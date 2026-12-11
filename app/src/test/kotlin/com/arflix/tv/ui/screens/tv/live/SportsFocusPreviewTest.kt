@@ -39,6 +39,8 @@ class SportsFocusPreviewTest {
         val events = listOf(game("1", "Arsenal vs Chelsea", -600_000L), game("2", "Liverpool vs Spurs", -300_000L),
             game("3", "Ajax vs PSV", 3_600_000L))
         compose.mainClock.autoAdvance = false
+        // The first-visit sports picker would open as a second window over the pane.
+        SportsHiddenPrefs.completeSportsOnboarding(compose.activity)
         compose.setContent {
             SportsGuidePane(events = events, now = now, loading = false, focusSignal = 1,
                 onContentFocused = {}, onOpenCategories = {}, onPlay = {})

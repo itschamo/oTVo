@@ -187,8 +187,6 @@ import java.util.concurrent.TimeUnit
 
 private object LiveTvScreenRegexes {
     val IPTV_URL_REDACT_REGEX = Regex("""(?i)(/(?:live|movie|series|timeshift)/)([^/]+)/([^/]+)(/)""")
-    val QUALITY_REMOVAL = Regex("""(?i)\b(?:4k|uhd|fhd|hd|sd|1080p|720p|60fps)\b""")
-    val MULTI_SPACE = Regex("""\s+""")
     val QUERY_SECRETS = Regex("""(?i)([?&](?:username|user|uname|password|pass|pwd)=)[^&]+""")
 }
 
@@ -218,7 +216,8 @@ private const val GuideVisibleFirstRows = 28
 private const val GuideVisibleFirstRowsAllChannels = 18
 private const val CatchupSeekStepMs = 30_000L
 private const val CatchupNudgeStepMs = 60_000L
-private const val CatchupNudgeSettleMs = 350L
+private const val CatchupNudgeSettleMs = 600L
+private const val CatchupNudgeLabelMs = 1_200L
 private const val TvHistoryDwellMs = 10_000L
 // The EPG index query chunks its own channel-id arguments. Keeping the outer
 // scan batch larger avoids reopening the same SQLite cursors dozens of times
@@ -488,14 +487,6 @@ private fun IptvChannel.catchupInSegmentSeekOffset(offsetMs: Long): Long {
     return (safeOffset - catchupUrlAnchorOffset(safeOffset)).coerceAtLeast(0L)
 }
 
-private fun EnrichedChannel?.supportsCatchupHistory(): Boolean {
-    val source = this?.source ?: return false
-    if (source.catchupDays > 0) return true
-    if (!source.catchupType.isNullOrBlank() || !source.catchupSource.isNullOrBlank()) return true
-    return source.streamUrl.contains("/timeshift/", ignoreCase = true)
-        || source.xtreamStreamId != null
-        || source.streamUrl.contains("/live/", ignoreCase = true)
-}
 
 private fun EnrichedChannel.hasExplicitCatchupSource(): Boolean {
     val source = this.source
@@ -1948,33 +1939,12 @@ fun LiveTvScreen(
             )
         }
     }
-    val guideStatusIds = remember(epgPrefetchIds, guideChannels, visibleChannelsById, effectiveGuideNowNext) {
-        epgPrefetchIds
-            .ifEmpty { guideChannels.asSequence().map { it.id }.take(96).toList() }
-            .filter { id ->
-                visibleChannelsById[id]?.hasGuideIdentity() == true ||
-                    effectiveGuideNowNext[id].hasGuideData()
-            }
-            .toCollection(HashSet())
-    }
-    val matchedGuideCount = remember(effectiveGuideNowNext, guideStatusIds) {
-        guideStatusIds.count { id ->
-            effectiveGuideNowNext[id]?.let { guide ->
-                guide.now != null || guide.next != null || guide.later != null ||
-                    guide.upcoming.isNotEmpty() || guide.recent.isNotEmpty()
-            } == true
-        }
-    }
-    val guideLoadingInScope = remember(state.epgLoadingChannelIds, guideStatusIds) {
-        state.epgLoadingChannelIds.any { it in guideStatusIds }
-    }
 
     // Pick the startup channel only after saved IPTV preferences/session have
     // loaded. The persisted last channel wins over favorites so reopening TV
     // resumes exactly where the user stopped.
     LaunchedEffect(filteredChannelsWindowKey, playingChannelId, initialChannelId, state.tvSession, state.snapshot.favoriteChannels, visibleEnrichedState.value.all.size, state.iptvPreferencesLoaded, state.tvSessionLoaded, selectedProviderId, startupChannelApplied) {
         val startupStateReady = state.iptvPreferencesLoaded && state.tvSessionLoaded
-        val playingVisible = playingChannelId?.let { id -> id in visibleEnrichedState.value.index.byId } == true
         if (!startupChannelApplied && filteredChannels.isNotEmpty() && (initialChannelId != null || startupStateReady)) {
             val savedId = state.tvSession.lastChannelId.takeIf { state.tvSession.lastOpenedAt > 0L && it.isNotBlank() }
             val savedChannel = if (savedId != null && savedId !in filteredChannelIndexById) {
@@ -2101,10 +2071,13 @@ fun LiveTvScreen(
         }
     }
     var sportsArtwork by remember(currentProfile?.id) { mutableStateOf(emptyList<com.arflix.tv.data.model.SportsEventArtwork>()) }
-    val metadataRequest = remember(currentProfile?.id, state.snapshot.loadedAt, sportsRefresh) { Any() }
+    val sportsSelectionVersion by SportsHiddenPrefs.changes.collectAsState()
+    val metadataRequest = remember(currentProfile?.id, state.snapshot.loadedAt, sportsRefresh, sportsSelectionVersion) { Any() }
     var completedMetadataRequest by remember { mutableStateOf<Any?>(null) }
     LaunchedEffect(metadataRequest) {
         if (state.snapshot.loadedAt.toEpochMilli() > 0L) {
+            // Several boxes ticked in a row in the sport picker: reload once they settle.
+            if (sportsSelectionVersion > 0) delay(600)
             sportsMetadataLoading = true
             try {
                 val cached = viewModel.cachedSportsMetadata()
@@ -2796,18 +2769,6 @@ fun LiveTvScreen(
         startupCategoryApplied = true
     }
 
-    fun cycleCategory(forward: Boolean) {
-        val tree = visibleEnrichedState.value.tree
-        val ids = getAvailableCategoryIds(tree)
-        if (ids.isEmpty()) return
-        val currentIndex = ids.indexOf(selectedCategoryId)
-        val nextIndex = if (forward) {
-            (currentIndex + 1) % ids.size
-        } else {
-            (currentIndex - 1 + ids.size) % ids.size
-        }
-        selectedCategoryId = ids.getOrNull(nextIndex) ?: "all"
-    }
 
     fun openFullscreenGuide(channel: EnrichedChannel? = playingChannel, fromQuickZap: Boolean = false) {
         guideChannel = channel
@@ -3340,14 +3301,6 @@ fun LiveTvScreen(
         playLiveFullscreen(channel)
     }
 
-    /**
-     * Get the current live programme for a channel, using the same guide data
-     * the EPG grid is already displaying. This is the direct source — no identity-
-     * key aliasing or cross-playlist matching. If the grid shows a programme,
-     * this returns it; if the grid shows "guide pending", this returns null.
-     */
-    fun displayedCurrentProgram(channel: EnrichedChannel): IptvProgram? =
-        effectiveGuideNowNext[channel.id]?.now?.takeIf { it.isLive(guideClockMillis) }
 
     fun resolveVodOrPlayFullscreen(channel: EnrichedChannel, program: IptvProgram) {
         invalidateProgramActionLookup()
@@ -4103,7 +4056,9 @@ fun LiveTvScreen(
         }
         val targetAnchor = source?.catchupUrlAnchorOffset(target) ?: 0L
         val targetInSegment = source?.catchupInSegmentSeekOffset(target) ?: target
-        val seekInStream = canSeekWithinCatchupStream(seekable, target, catchupUrlAnchorOffsetMs)
+        // A player left in error cannot seek: reopen the replay at the target instead of a black screen.
+        val seekInStream = exoPlayer.playerError == null &&
+            canSeekWithinCatchupStream(seekable, target, catchupUrlAnchorOffsetMs)
         playerPositionMs = target
         exoPlayer.playWhenReady = true
         if (seekInStream) {
@@ -4172,29 +4127,41 @@ fun LiveTvScreen(
         hudPokeSignal++
     }
 
-    // Replay Left/Right (overlay hidden): ±60 s. A held key only moves the preview target and
-    // seeks once it settles, so the stream is not reloaded on every repeat.
+    // A replay that gave up (error shown): Back goes straight to live, even with the controls open.
+    fun replayFailed() = playingCatchupProgram != null &&
+        playbackDiagnostic?.severity == PlaybackDiagnosticSeverity.Error
+
+    // Replay Left/Right and Rewind/Forward: ±60 s steps add up while presses keep coming, and one
+    // seek runs once they pause (600 ms), so the provider gets one request instead of a burst.
     var catchupNudgeTargetMs by remember { mutableStateOf<Long?>(null) }
+    var catchupNudgeDeltaMs by remember { mutableStateOf<Long?>(null) }
     val catchupNudgeJob = remember { arrayOfNulls<Job>(1) }
-    fun nudgeCatchup(deltaMs: Long, repeated: Boolean) {
+    fun nudgeCatchup(deltaMs: Long) {
         val program = playingCatchupProgram ?: return
         val duration = catchupAvailableDuration(program, System.currentTimeMillis())
         val base = catchupNudgeTargetMs ?: (catchupUrlAnchorOffsetMs + exoPlayer.currentPosition.coerceAtLeast(0L))
         val target = (base + deltaMs).coerceIn(0L, (duration - 1_000L).coerceAtLeast(0L))
+        // The label sums the requested steps, so a jump at the edge still reads "+1 min".
+        catchupNudgeDeltaMs = (if (catchupNudgeTargetMs == null) 0L else catchupNudgeDeltaMs ?: 0L) + deltaMs
         catchupNudgeTargetMs = target
         hudPokeSignal++
         catchupNudgeJob[0]?.cancel()
         catchupNudgeJob[0] = coroutineScope.launch {
-            if (repeated) delay(CatchupNudgeSettleMs)
+            delay(CatchupNudgeSettleMs)
+            // Back to live (or another replay) meanwhile: the pending jump no longer applies.
+            if (playingCatchupProgram !== program) return@launch
             seekToPosition(target)
             // Presses close together add up from the target, not from a stream still seeking.
             delay(CatchupNudgeSettleMs)
             catchupNudgeTargetMs = null
+            delay(CatchupNudgeLabelMs)
+            catchupNudgeDeltaMs = null
         }
     }
     LaunchedEffect(playingChannelId, playingCatchupProgram) {
         catchupNudgeJob[0]?.cancel()
         catchupNudgeTargetMs = null
+        catchupNudgeDeltaMs = null
     }
 
     // Historique / recent card: back to that channel, live, or to the replay at its saved position.
@@ -4693,7 +4660,7 @@ fun LiveTvScreen(
     BackHandler(enabled = !searchOpen && isFullScreen && !fullscreenGuideOpen) {
         if (openedForPlayback) {
             onBack()
-        } else if (hudEngaged) {
+        } else if (hudEngaged && !replayFailed()) {
             hudEngaged = false
             hudHideSignal++
         } else if (playingCatchupProgram != null) {
@@ -5492,7 +5459,7 @@ fun LiveTvScreen(
                     } else if (!quickZapOpen) {
                         if (openedForPlayback) {
                             onBack()
-                        } else if (hudEngaged) {
+                        } else if (hudEngaged && !replayFailed()) {
                             hudEngaged = false
                             hudHideSignal++
                         } else if (playingCatchupProgram != null) {
@@ -5609,7 +5576,7 @@ fun LiveTvScreen(
                             if (!hudEngaged && playingCatchupProgram != null &&
                                 (ev.key == Key.DirectionLeft || ev.key == Key.DirectionRight)
                             ) {
-                                nudgeCatchup(if (ev.key == Key.DirectionRight) CatchupNudgeStepMs else -CatchupNudgeStepMs, !firstPress)
+                                nudgeCatchup(if (ev.key == Key.DirectionRight) CatchupNudgeStepMs else -CatchupNudgeStepMs)
                                 return@onPreviewKeyEvent true
                             }
 
@@ -5642,7 +5609,7 @@ fun LiveTvScreen(
                                         if (openedForPlayback) {
                                             // Opened from search: one BACK returns to the result card.
                                             onBack()
-                                        } else if (hudEngaged) {
+                                        } else if (hudEngaged && !replayFailed()) {
                                             // Put the controls away and keep watching.
                                             hudEngaged = false
                                             hudHideSignal++
@@ -5776,14 +5743,21 @@ fun LiveTvScreen(
                             }
                         },
                         onRewindClick = {
-                            val currentElapsed = programmePlaybackPosition(playingCatchupProgram != null,
-                                playerPositionMs, currentNowNext?.now, System.currentTimeMillis())
-                            seekToPosition((currentElapsed - 10_000L).coerceAtLeast(0L))
+                            // Replay: same ±60 s jump (and label) as the arrows; live keeps its 10 s step.
+                            if (playingCatchupProgram != null) nudgeCatchup(-CatchupNudgeStepMs)
+                            else {
+                                val currentElapsed = programmePlaybackPosition(false,
+                                    playerPositionMs, currentNowNext?.now, System.currentTimeMillis())
+                                seekToPosition((currentElapsed - 10_000L).coerceAtLeast(0L))
+                            }
                         },
                         onFastForwardClick = {
-                            val currentElapsed = programmePlaybackPosition(playingCatchupProgram != null,
-                                playerPositionMs, currentNowNext?.now, System.currentTimeMillis())
-                            seekToPosition(currentElapsed + 10_000L)
+                            if (playingCatchupProgram != null) nudgeCatchup(CatchupNudgeStepMs)
+                            else {
+                                val currentElapsed = programmePlaybackPosition(false,
+                                    playerPositionMs, currentNowNext?.now, System.currentTimeMillis())
+                                seekToPosition(currentElapsed + 10_000L)
+                            }
                         },
                         onPreviousCatchupClick = {
                             val curIdx = filteredChannels.indexOfFirst { it.id == playingChannel?.id }
@@ -5861,6 +5835,7 @@ fun LiveTvScreen(
                         // of what a tap brings up, exactly as before.
                         showControls = isTouchDevice || hudEngaged,
                         seekPreviewMs = catchupNudgeTargetMs,
+                        seekPreviewDeltaMs = catchupNudgeDeltaMs,
                         actionRow = {
                             HudRecentRow(
                                 entries = tvHistory,

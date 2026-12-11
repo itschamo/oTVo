@@ -1,5 +1,6 @@
 package com.arflix.tv.data.model
 
+import com.google.gson.JsonArray
 import com.google.gson.JsonParser
 
 data class SportsBroadcaster(val name: String, val country: String, val startsAt: Long)
@@ -10,6 +11,22 @@ data class SportsFixture(
 )
 
 private val fixtureIdRegex = Regex("(?:\\d+|espn:[a-z]+:\\d+|mlb:\\d+)")
+
+/** The same metadata JSON with only the events [keep] accepts (sport label, league, start); kept small on disk. */
+fun trimSportsMetadata(body: String, keep: (sport: String, league: String?, startsAt: Long) -> Boolean): String {
+    val root = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull() ?: return body
+    val events = runCatching { root.getAsJsonArray("events") }.getOrNull() ?: return body
+    val kept = JsonArray()
+    events.forEach { raw ->
+        runCatching {
+            val item = raw.asJsonObject
+            fun text(key: String) = item.get(key)?.takeUnless { it.isJsonNull }?.asString
+            if (keep(text("sport").orEmpty(), text("league"), item.get("startsAt")?.asLong ?: 0L)) kept.add(item)
+        }
+    }
+    root.add("events", kept)
+    return root.toString()
+}
 
 /** Public metadata DTO; the provider API key exists only in the backend. */
 fun parseSportsMetadata(body: String): List<SportsEventArtwork> {

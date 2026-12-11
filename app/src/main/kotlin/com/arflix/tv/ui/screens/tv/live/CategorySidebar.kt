@@ -1585,12 +1585,6 @@ private fun iconFor(cat: LiveCategory): ImageVector? = when (cat.iconToken) {
     CategoryIcon.SubEntry -> null
 }
 
-/** Compact human count: `4821` → `4.8k`. */
-fun formatCount(n: Int): String {
-    if (n < 1000) return n.toString()
-    val k = n / 1000.0
-    return if (k < 10) String.format("%.1fk", k) else "${k.toInt()}k"
-}
 
 private fun findCategoryLazyIndex(
     targetId: String,

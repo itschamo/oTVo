@@ -96,7 +96,6 @@ data class TvUiState(
     val iptvPreferencesLoaded: Boolean = false,
     val tvSessionLoaded: Boolean = false,
     val lockedGroups: List<String> = emptyList(),
-    val favoritesOnly: Boolean = false,
     val query: String = "",
     val epgLoadingChannelIds: Set<String> = emptySet(),
     val epgAttemptedChannelIds: Set<String> = emptySet(),
@@ -141,7 +140,6 @@ class TvViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { runCatching { tvHistoryRepository.clear() } }
     }
 
-    suspend fun loadSportsGuideArtwork() = sportsRepository.loadGuideArtwork()
 
     /** The profile's "Default audio language" setting for live channels, or null for "Auto". */
     suspend fun preferredAudioLanguage(): String? = runCatching {
@@ -241,7 +239,6 @@ class TvViewModel @Inject constructor(
             Unit
         }
     suspend fun loadSportsMetadata() = sportsRepository.loadMetadata()
-    suspend fun loadSportsAddonArtwork() = sportsRepository.loadAddonGuideArtwork()
     fun sportsClockFormat(profileId: String?) = context.settingsDataStore.data.map { prefs ->
         val key = profileId?.let { profileManager.profileStringKeyFor(it, "clock_format") } ?: profileManager.profileStringKey("clock_format")
         prefs[key] ?: "24h"
@@ -286,7 +283,6 @@ class TvViewModel @Inject constructor(
     private var iptvCloudSyncJob: Job? = null
     private var lastObservedConfigSignature: String? = null
     @Volatile private var initialCacheLoadComplete: Boolean = false
-    private var lastAutomaticEpgReloadAt: Long = 0L
     private var visibleEpgRefreshJob: Job? = null
     private var lastVisibleEpgRefreshKey: String? = null
     private var lastVisibleEpgRefreshAt: Long = 0L
@@ -1518,16 +1514,6 @@ class TvViewModel @Inject constructor(
         }
     }
 
-    fun moveFavoriteChannelUp(channelId: String) = moveFavoriteChannel(channelId, -1)
-
-    fun moveFavoriteChannelDown(channelId: String) = moveFavoriteChannel(channelId, +1)
-
-    private fun moveFavoriteChannel(channelId: String, delta: Int) {
-        viewModelScope.launch {
-            iptvRepository.moveFavoriteChannel(channelId, delta)
-            scheduleIptvCloudSync()
-        }
-    }
 
     /** Final position of a favourite after a Live TV "move" session. */
     fun moveFavoriteChannelTo(channelId: String, toIndex: Int) {

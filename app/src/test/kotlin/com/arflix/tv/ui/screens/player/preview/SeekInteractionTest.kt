@@ -25,7 +25,8 @@ class SeekInteractionTest {
     }
 
     @Test fun `automatic seek never resumes deliberately paused playback or commits a touch drag`() {
-        val paused = SeekInteraction().step(SeekSurface.Quick, 30_000, 300_000, duration, false, 100)
+        val paused = SeekInteraction().step(SeekSurface.Quick, 60_000, 300_000, duration, false, 100)
+            .step(SeekSurface.Quick, 60_000, 300_000, duration, false, 100)
         assertEquals(0L, paused.autoCommitDelayMs(2_100))
         assertFalse(paused.resumeAfterBrowse)
         assertNull(paused.dragTo(400_000, 300_000, duration, false).autoCommitDelayMs(5_000))
@@ -39,6 +40,12 @@ class SeekInteractionTest {
         val exited = idle.step(SeekSurface.Controls, 10_000, 300_000, duration, true, 100).finish()
         assertSame(exited, exited.finish())
         assertEquals(310_000L, exited.finish().targetMs)
+    }
+
+    @Test fun `a single one minute press seeks at once`() {
+        val tap = SeekInteraction().step(SeekSurface.Quick, -60_000, 30_000, duration, true, 100)
+        assertEquals(SeekPhase.QuickSkip, tap.phase)
+        assertEquals(0L, tap.targetMs)
     }
 
     @Test fun `single tap is a quick skip and repeat becomes explicit browsing`() {

@@ -134,6 +134,8 @@ fun FullscreenHud(
     refocusSignal: Int = 0,
     /** Replay ±60 s target while the arrows are pressed: shown as a bare progress line without the controls. */
     seekPreviewMs: Long? = null,
+    /** Sum of the replay ±60 s jumps behind [seekPreviewMs], shown as "+1 min" / "-1 min". */
+    seekPreviewDeltaMs: Long? = null,
     /** Row under the controls (recent channels, Historique, Effacer); composed only with the controls. */
     actionRow: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -535,6 +537,13 @@ fun FullscreenHud(
                     }
                 }
 
+                // "+1 min" / "-1 min" confirmation of a replay jump (arrows or HUD buttons).
+                if (seekPreviewDeltaMs != null && seekPreviewDeltaMs != 0L) {
+                    Text(
+                        text = (if (seekPreviewDeltaMs > 0) "+" else "-") + "${kotlin.math.abs(seekPreviewDeltaMs) / 60_000L} min",
+                        style = LiveType.TimeMono.copy(color = liveAccent(), fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+                    )
+                }
                 if (!showControls && seekPreviewMs != null) {
                     // Discreet position feedback for the replay arrows: nothing focusable.
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -558,6 +567,7 @@ fun FullscreenHud(
                         durationMs = totalShowMs,
                         onSeekToPosition = onSeekToPosition,
                         onOpenQuickZap = onOpenQuickZap,
+                        stepMs = if (isCatchupMode) 60_000L else 10_000L,
                         onScrubbingChanged = { scrubbing = it },
                     )
 
@@ -804,6 +814,7 @@ internal fun HudSeekBar(
     onOpenQuickZap: (() -> Unit)?,
     modifier: Modifier = Modifier,
     onScrubbingChanged: (Boolean) -> Unit = {},
+    stepMs: Long = 10_000L,
 ) {
     if (LocalDeviceType.current.isTouchDevice()) {
         var scrubProgress by remember { mutableStateOf<Float?>(null) }
@@ -837,7 +848,6 @@ internal fun HudSeekBar(
             .focusable()
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) {
-                    val stepMs = 10_000L
                     when (event.nativeKeyEvent.keyCode) {
                         AndroidKeyEvent.KEYCODE_DPAD_LEFT -> {
                             if (onSeekToPosition != null) {

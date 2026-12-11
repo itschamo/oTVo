@@ -47,6 +47,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   **Désactivées par défaut** : préférence profil `iptv_live_now_enabled` (`IptvRepository.observeLiveNowEnabled/setLiveNowEnabled`), bascule « Catégories dynamiques EPG » + sous-titre dans `CategorySidebar` (avant le tri auto). Off → `hiddenLiveNowSections` = toutes les sections : aucun scan, rien listé ; lue en `Boolean?` (une catégorie `live:*` restaurée n'est ramenée à « all » qu'une fois la préférence lue).
 - **Hero** (`MiniPlayer.kt`, `GuideProgrammeSummary` + `ProgrammePoster`) : affiche EPG → `CardArtworkLookup` (respecte le palier) → logo chaîne ;
   titre, horaire, progression, résumé de 3 lignes max masqué si vide. Ni casting ni budget.
+  Le cache disque now/next (`compactForCache`) garde la description du seul programme « now » pour que le résumé s'affiche dès le redémarrage.
 - **Grille EPG (style TiviMate)** : logo, nom de chaîne et titre du programme centrés sur le même axe, même police (`CellTitle` 11 sp W500, 1 ligne,
   ellipse) ; ni heure début/fin ni durée dans les cases (`ProgramCell`, `ChannelProgrammeCanvas`), ni marquee ni barre de progression dans `ChannelRow`
   (la progression reste dans la case en cours) ; sans EPG : « … » si le guide peut encore arriver, sinon case vide. Pas d'animation d'alpha par case.
@@ -54,7 +55,9 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `retainGuideWindows` (1000 chaînes) suivent pendant le défilement.
 - **Plein écran, flèche gauche** : `LiveSidePanel` s'ouvre avec chaînes + replay de la chaîne active (replay mis à jour après 150 ms de pause sur Haut/Bas,
   Droite = entrer dans les programmes).
-- **Replay ±60 s / Historique TV** (`LiveTvScreen`) : en replay, overlay non engagé, Gauche/Droite = `nudgeCatchup` ±60 s (borné 0..durée dispo) ; appui maintenu = cible cumulée (`catchupNudgeTargetMs`, aperçu `FullscreenHud.seekPreviewMs`) puis un seul seek après 350 ms ; en direct Gauche ouvre toujours le `LiveSidePanel`. Overlay engagé (OK) : Haut/Bas ne zappent plus (navigation entre rangées), rangée `HudRecentRow` (Historique, chaînes récentes, Effacer) sous les contrôles. `TvHistoryRepository` (DataStore dédié `tv_history`, par profil, 100 entrées, clé chaîne + début du programme, `IptvChannel` complet stocké) alimenté après 10 s de lecture puis toutes les 30 s (+ à la sortie) ; `TvHistoryPanel` (liste par jour + détail) ; OK = `resumeTvHistory` (direct, ou replay à `positionMs`). Test : `TvHistoryTest`.
+- **Replay ±60 s / Historique TV** (`LiveTvScreen`) : en replay, overlay non engagé, Gauche/Droite = `nudgeCatchup` ±60 s (borné 0..durée dispo) ; appuis rapprochés ou maintenus (flèches et boutons Recul/Avance) = cible cumulée (`catchupNudgeTargetMs`, aperçu `FullscreenHud.seekPreviewMs`) puis un seul seek 600 ms après le dernier appui (`CatchupNudgeSettleMs`, annulé si on a quitté le replay) ; lecteur en erreur → le seek rouvre le replay à la cible au lieu d'un `seekTo` ; replay en échec (`replayFailed()`) : Retour revient au direct même HUD ouvert ; en direct Gauche ouvre toujours le `LiveSidePanel`. Les boutons Recul/Avance du HUD passent aussi par `nudgeCatchup` en replay (10 s en direct, inchangé), la barre de progression focalisée avance de 60 s en replay ; libellé « +1 min / -1 min » (`seekPreviewDeltaMs`, cumul des appuis, 1,2 s).
+  Lecteur Films/Séries (`PlayerScreen`) : D-pad (contrôles masqués), touches média, boutons et barre de progression = `PLAYER_SEEK_STEP_MS` (60 s, plus d'accélération) ; un appui isolé seek tout de suite (`SeekInteraction.step` : `QuickSkip`), un appui répété dans les 2,2 s passe en aperçu (`Browsing`) ; l'overlay affiche « ±N min ». Overlay engagé (OK) : Haut/Bas ne zappent plus (navigation entre rangées), rangée `HudRecentRow` (Historique, chaînes récentes, Effacer) sous les contrôles. `TvHistoryRepository` (DataStore dédié `tv_history`, par profil, 100 entrées, clé chaîne + début du programme, `IptvChannel` complet stocké) alimenté après 10 s de lecture puis toutes les 30 s (+ à la sortie) ; `TvHistoryPanel` (liste par jour + détail) ; OK = `resumeTvHistory` (direct, ou replay à `positionMs`). Test : `TvHistoryTest`.
+- **Triple Retour** (`MainActivity.dispatchKeyEvent`) : 3 appuis Retour à ≤ 800 ms d'intervalle (`TRIPLE_BACK_WINDOW_MS`) → `finishAffinity()`, sur tout écran.
 - **Retour long** (`LiveTvScreen.kt`, `BackHoldState`, `BackLongPressMs` = 500 ms) : minuteur coroutine sur l'appui ; à 500 ms → `resumeLiveFullscreen()`
   (chaîne en cours ou dernière vue). Appui court → `onBackPressedDispatcher.onBackPressed()` au relâchement. Jamais de réinjection de KeyEvent.
 - **Fallback EPG free-epg.de** (`data/repository/FreeEpgFallback.kt` + `IptvRepository.fillMissingGuideFromFreeEpg`, déclenché par
@@ -77,6 +80,36 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 - **Sports = vue dédiée sur TV** : `sportsStandalone` (Sports choisi hors tactile) masque le tiroir de catégories et le Hero ; Gauche depuis
   la 1re carte et Retour mènent à la barre latérale ; TV dans la barre rouvre les catégories. Données inchangées : calendrier natif
   (TheSportsDB/add-ons) + événements EPG + chaînes IPTV, logo de chaîne en secours. Mobile : comportement inchangé.
+- **Sports, sélection au premier accès** : `SportsHiddenPrefs.sportsOnboardingCompleted` (SharedPreferences `arvio_sports_prefs`, faux par défaut) :
+  à la toute 1re ouverture de Sports (`rowBuilder == null`), `SportsHideDialog` (cases à cocher) s'ouvre seul ; fermer/valider passe le drapeau à vrai,
+  ensuite seul le bouton Filtres l'ouvre. Les sports décochés sont retirés des événements avant la construction des rangées : aucune carte, aucune requête.
+- **Calendrier sportif limité** (`data/repository/SportsSelection.kt`) : seuls les sports cochés et la fenêtre J-1..J+7.
+  ESPN (`EspnScoreboardSource`) : cache par ligue (`leagueCache`), ligues des sports décochés jamais interrogées et retirées du cache ; cocher un sport
+  ne charge que ses ligues ; tous paliers hors LITE : par sport coché, ses championnats choisis (`selected_leagues`, clés `SPORT|nom`), sinon toutes ses ligues
+  (un choix Football ne masque jamais le Rugby) ; F1 (`racing/f1`) incluse, un événement sans domicile/extérieur garde son nom (« Abu Dhabi Grand Prix »).
+  Championnats sans tableau ESPN (MotoGP, ATP/WTA, EuroLeague ; Challenge Cup absente : ID TheSportsDB introuvable, 4549 = Coupe du monde FIBA) : `SportsDbArtwork.LEAGUES` (IDs TheSportsDB) → `eventsnextleague`/`eventspastleague`
+  (`leagueEvents`, + `eventsround.php` des journées du prochain/dernier match (9-12 matchs, 2 appels max ; `eventsseason` plafonné à 15 depuis le début de saison,
+  `eventsday` à 3/jour : inutiles), disque `otvo_sportsdb_feeds` 6 h en forme compacte `encodeEvents` (clés `v2:`), 80 flux / 200k caractères / 48 h max (`storeFeed`),
+  ancien flux gardé en cas d'échec/429 ; images dans le cache disque Coil borné par palier `imageDiskBytes`) → `sportsDbFixture` (id numérique). Flux ARVIO (`SportsMetadataRepository`, document unique) : JSON tronqué (`trimSportsMetadata`) avant écriture disque ;
+  décocher purge mémoire + disque sans requête ; recocher force un nouveau téléchargement ; tout décoché = aucune requête. `SportsHiddenPrefs.changes`
+  relance `metadataRequest` dans `LiveTvScreen` (600 ms d'attente). Test : `SportsSelectionTest`.
+- **Rappels Sports** (`data/repository/SportsReminders.kt`, `ui/screens/tv/live/SportsReminderUi.kt`) : OK maintenu (répétition de touche) sur une carte
+  à venir → `SportsReminderDialog` (#0D0F14 à 96 %, À l'heure / 5 / 15 / 30 min / 1 h / 2 h, Annuler si actif ; délais déjà passés masqués) ; le relâchement
+  n'ouvre pas la fiche ; le dialogue ignore OK (répétitions + relâchement) jusqu'à un nouvel appui distinct (`armed`), focus sur le 1er délai. Stockage : SharedPreferences `otvo_sports_reminders` (rappels actifs seulement, purgés dès le début du match), une alarme
+  `AlarmManager` par rappel (exacte si `canScheduleExactAlarms`, sinon `setAndAllowWhileIdle`) → `SportsReminderReceiver` (pas de service) ;
+  `rescheduleAll` au démarrage de `MainActivity` (IO). Au déclenchement : app visible (`appVisible`, onStart/onStop) → `SportsReminderOsd`
+  (Popup focalisable en haut à droite, Regarder/Ignorer, 15 s) ; sinon notification (extra `EXTRA_CHANNEL`). Regarder → `playRequest` →
+  `AppNavigation` ouvre `Screen.Tv.createPlayRoute` (jamais en profil Enfants). Cloche `ReminderBell` sur la carte et le Hero. Test : `SportsRemindersTest`.
+- **Illustrations Sports (TheSportsDB, clé gratuite `123`)** : `SportsDbArtwork.kt` (seul client d'illustration sport ; `CardArtworkLookup` ne sert plus
+  qu'aux sections dynamiques Anime/autres). Libellé nettoyé (`cleanQuery` : tags pays/qualité, horaires, préfixe compétition ; `splitTeams` sur vs/-/ / /@,
+  « A @ B » inversé) → `searchevents.php` (strThumb/strFanart + badges) puis `searchteams.php` par équipe ; sans deux équipes (`competitionArt`) : préfixe sport retiré (« Rugby : »),
+  `searchevents`, puis `lookupleague.php?id=idLeague` (strFanart1/strBanner/strPoster/strBadge), `strLeagueBadge`, puis `search_all_leagues.php?s=<sport>` (nom/alternatif ;
+  `searchleagues.php` n'existe pas en v1, clé gratuite = 5 ligues par sport). Titre générique d'une ligue connue (`leagueFor`, jamais d'un autre sport) :
+  `find(title, startMs, hint)` → match unique de la ligue à ±2 h du créneau (`slotArt` : strThumb ou deux logos), sinon `lookupleague` (fanart/bannière, ou badge
+  `logo = true` affiché en `Fit` dans la carte et le Hero TV). Cache mémoire + disque (`otvo_sportsdb_artwork`,
+  7 j trouvé / 24 h rien), une requête partagée par clé, permis = `artworkConcurrency` par appel HTTP, pause 60 s après un 429, jamais en LITE.
+  Rendu `EventArtwork` (cartes, Hero `SportsFocusPreview`, dialogue) : 1) image plein cadre `Crop`, 2) badges face à face + « VS »,
+  3) dégradé sombre + icône du sport (seul cas avec compétition/titre superposés, `overlay` ; sinon titre et compétition restent sous la carte) ; jamais de logo de chaîne. Hero TV (`MiniPlayer`) : chaîne Sports → `SportsDbArtwork`. Test : `SportsDbArtworkTest`.
 
 - **Films / Séries (TV, `SearchScreen`)** : plus de menu d'onglets (Films / Séries TV / Anime / Recherche) ni dans l'UI ni dans le code
   (`BROWSE_TABS`, `browseBarIndex`, `searchOpen` supprimés) ; `BrowseBar` : icône Loupe puis Filtres à droite (Gauche/Droite entre les deux, `browseBarSearchFocused`).
@@ -87,13 +120,14 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   Gauche depuis l'élément le plus à gauche (1re carte d'une rangée, icône Filtres, 1er filtre/recherche récente) → `FocusZone.CATEGORIES` :
   `BrowseCategoryPanel` liste d'abord les rangées existantes (Nouveautés, New Releases, Trending…), puis les catégories VOD (Films) ou séries
   (Séries) du fournisseur IPTV (`SearchUiState.iptvCategories`, ordre et libellés d'origine, jamais retriés) ; Haut/Bas choisit, Droite/OK ouvre la
-  rangée, Gauche → pilule (panneau fermé, pilule déployée avec libellés ; pas de rail replié dans Films/Séries), Retour → contenu. Depuis la pilule, Droite (remappée en Bas par `MainActivity`) ou Retour la replient et rendent le focus à la grille (`sidebarBackToGrid`, jamais au panneau) ; en Recherche/loupe, comportement inchangé. Une catégorie fournisseur se charge à la sélection seulement (`openIptvCategory`, 60 titres,
+  rangée, Gauche → pilule (panneau fermé, pilule déployée avec libellés ; pas de rail replié dans Films/Séries), Retour → contenu. Depuis la pilule, Droite (remappée en Bas par `MainActivity`) la replie et rend le focus à la grille (`sidebarBackToGrid`, jamais au panneau) ; Retour sur la pilule mène toujours à l'Accueil, et Retour depuis une affiche va droit à la pilule (`filmsOrSeries`, sans passer par Loupe/Filtres) ; en Recherche/loupe, comportement inchangé. Une catégorie fournisseur se charge à la sélection seulement (`openIptvCategory`, 60 titres,
   filtre exact par `categoryId` dans `getDelegatedVodCatalogSeeds`) et devient la 1re rangée ; le focus y passe une fois chargée (vide → le panneau reste). Indisponible en grille filtrée et en Recherche (Gauche → pilule directement).
   Le panneau est collé au bord gauche (`start = 0`), pleine hauteur (marge verticale 10 dp), coins arrondis à droite seulement (20 dp), fond quasi opaque `#0A0A0D` à 97 %, liseré fin sur le seul bord droit, ombre hors LITE ; ouverture instantanée, défilement sans animation en LITE.
 
 - **Grille Films / Séries (TV)** : `RowsLayer(gridColumns = BROWSE_GRID_COLUMNS)` (8) quand `browseGridMode` (= `categoriesAvailable`) : chaque catégorie
   devient une grille de 8 affiches par ligne sur toute la largeur (largeur calculée depuis `maxWidth`), une entrée `LazyColumn` par ligne (titre sur la ligne 0).
-  Gauche/Droite ne passent jamais d'une ligne à l'autre ; Gauche en 1re colonne → panneau Catégories ; Haut/Bas (`moveBrowseGridLine`) ±8, puis catégorie
+  Gauche ne passe jamais à la ligne précédente (1re colonne → panneau Catégories) ; Droite sur la dernière affiche d'une ligne → 1re de la ligne suivante
+  (catégorie suivante après la dernière ; idem grille filtrée) ; Haut/Bas (`moveBrowseGridLine`) ±8, puis catégorie
   voisine sur la même colonne ; Haut depuis la 1re ligne de la 1re catégorie → Filtres/barre. Images : lignes paresseuses, Coil à la taille de la carte,
   pas de logo superposé en LITE. La Recherche garde ses rangées horizontales.
 - **Entrée Films / Séries (TV)** : comme Réglages, ouvrir Films ou Séries (pilule ou `SideNavigation.pendingDiscoverType`) masque la pilule et met le focus
@@ -195,7 +229,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `validateReleaseCloudSecrets` ne fait qu'avertir pour Telegram/Trakt (pas d'identifiants officiels) ; `APP_ANON_KEY` reste exigée.
 - APK signé : `./gradlew assemblePlayRelease --offline` → `app/build/outputs/apk/play/release/app-play-release.apk`.
 - `./gradlew assemblePlayDebug --offline` sans `--no-daemon` : mémoire et cache réglés dans `gradle.properties`
-  (Gradle 3 Go, démon Kotlin 4 Go). Retirer `--offline` seulement si une dépendance manque.
+  (Gradle 6 Go — à 3 Go R8 manque de mémoire et le build release se fige —, démon Kotlin 4 Go). Retirer `--offline` seulement si une dépendance manque.
   APK : `app/build/outputs/apk/play/debug/app-play-debug.apk`.
 - Déploiement : `"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" connect <IP_SHIELD>:5555` puis `install -r -d <apk>`.
   L'IP DHCP de la Shield change (vue en `<IP_SHIELD>`) : si elle ne répond pas, vérifier `adb devices`.
@@ -206,6 +240,9 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 - Navigation : `Sidebar.kt` ne contient plus que l'enum `SidebarItem` (l'ancien composable `Sidebar` est supprimé ; la pilule est `AppTopBar`).
 - Code mort retiré après l'audit du 2026-12-03 (tag de sauvegarde `backup/avant-audit-2026-12-03`) : ne pas recréer `TopBarClock`,
   `PremiumEffects`, `PlayerLoadingScreen`, `ArvioTvPlayer`, `TouchCategoryRail`, `FullscreenSourcesDialog`, etc. sans usage réel.
+  Audit du 2026-12-11 : supprimés `player/tv/TvPlayerControls|TvPlayerOverlays|TvPlayerPanels` (le lecteur TV est dans `PlayerScreen`),
+  `SportsRepository.loadGuideArtwork/loadAddonGuideArtwork` (illustrations Sports = `SportsDbArtwork` seul), déplacement favori ±1 (`moveFavoriteChannelTo` seul).
+  Horloge du lecteur : `LaunchedEffect(clockFormat)` + `rememberUpdatedState`, jamais relancée à chaque tick de position.
 - **ARVIO Cloud retiré des Réglages** : plus de ligne/carte/dialogue Cloud dans Paramètres > Compte (TV : index 0..18 dans `AccountsSettings` et le `when` des touches, max `"accounts" -> 18` ; mobile : plus de sous-page « Cloud Sync & Account ») ni `autoCloudAuth` dans la route Réglages. Le moteur (CloudSyncRepository, AuthRepository, synchro, appairage TV/profils) reste ; la connexion Cloud ne passe plus que par la sélection de profil.
 - Chaînes `live_auto_*` / `live_section_*` : traduites en de, es, it, nl, pt, pt-rPT, pt-rBR, sv, da, el, cs, ja, ko, zh-rCN, zh-rTW, iw (+ fr) ;
   toute nouvelle chaîne du tri auto doit suivre ces langues.

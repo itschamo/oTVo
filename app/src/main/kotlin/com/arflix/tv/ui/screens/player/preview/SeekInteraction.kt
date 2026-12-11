@@ -1,7 +1,5 @@
 package com.arflix.tv.ui.screens.player.preview
 
-import kotlin.math.abs
-
 internal enum class SeekSurface { Quick, Controls, Touch }
 internal enum class SeekPhase { Idle, QuickSkip, Browsing, Exiting }
 
@@ -41,7 +39,8 @@ internal data class SeekInteraction(
             resumeAfterBrowse = isPlaying,
         )
         val target = (base.targetMs + deltaMs).coerceIn(0L, durationMs.coerceAtLeast(0L))
-        val browse = base.browsing || requestedSurface != SeekSurface.Quick || abs(target - base.originMs) >= 20_000L
+        // A single ±60 s press seeks straight away; a quick repeat turns into preview browsing.
+        val browse = continuing || requestedSurface != SeekSurface.Quick
         return base.copy(
             targetMs = target,
             phase = if (browse) SeekPhase.Browsing else SeekPhase.QuickSkip,

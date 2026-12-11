@@ -2976,15 +2976,6 @@ class PlayerViewModel @Inject constructor(
             (qualityScore(stream.quality) >= 3 && parseSize(stream.size) >= 8L * 1024L * 1024L * 1024L)
     }
 
-    private fun pickPreferredStream(
-        streams: List<StreamSource>,
-        preferredLanguage: String
-    ): StreamSource? {
-        if (streams.isEmpty()) return null
-
-        return sortStreamsByQualityAndSize(streams, preferredLanguage).firstOrNull()
-    }
-
     private fun pickAutoplayTopStream(
         streams: List<StreamSource>,
         preferredLanguage: String
@@ -3447,16 +3438,6 @@ class PlayerViewModel @Inject constructor(
     }
 
     /**
-     * Returns true if the URL points to a known debrid CDN domain.
-     * These URLs are freshly resolved and time-limited, so reachability checks
-     * are wasteful and can consume single-use download tokens.
-     */
-    private fun isKnownDebridCdnUrl(url: String): Boolean {
-        val host = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull() ?: return false
-        return DEBRID_CDN_DOMAINS.any { domain -> host == domain || host.endsWith(".$domain") }
-    }
-
-    /**
      * Stable English identifier for telemetry. The displayed text is localized per user, so the
      * message itself would make error reports unsortable across languages; the resource entry
      * name ("player_fail_render_failed") never changes with the locale.
@@ -3811,22 +3792,6 @@ class PlayerViewModel @Inject constructor(
         viewModelScope.launch {
             context.settingsDataStore.edit { prefs ->
                 prefs[profileManager.profileBooleanKey("audio_normalization")] = enabled
-            }
-        }
-    }
-
-    fun setSubtitleSizePref(size: String) {
-        val mappedPct = when (size.lowercase()) {
-            "small" -> 80
-            "large" -> 120
-            "extra large" -> 140
-            else -> 100
-        }
-        _uiState.value = _uiState.value.copy(subtitleSize = size, subtitleSizePct = mappedPct)
-        viewModelScope.launch {
-            context.settingsDataStore.edit { prefs ->
-                prefs[profileManager.profileStringKey("subtitle_size")] = size
-                prefs[profileManager.profileIntKey("subtitle_size_pct")] = mappedPct
             }
         }
     }
@@ -7637,10 +7602,6 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    fun dismissError() {
-        _uiState.value = _uiState.value.copy(error = null)
-    }
-
     fun retry() {
         retryPlayback()
     }
@@ -9031,29 +8992,6 @@ class PlayerViewModel @Inject constructor(
          * cleared check after the loop.
          */
         private const val MATCH_AI_MAX_VERIFICATIONS = 6
-
-        /** Known debrid service CDN domains. Reachability checks are skipped for these. */
-        private val DEBRID_CDN_DOMAINS = setOf(
-            // Real-Debrid
-            "real-debrid.com",
-            "rdb.so",
-            "rdeb.io",
-            // AllDebrid
-            "alldebrid.com",
-            "alldebrid.fr",
-            // Premiumize
-            "premiumize.me",
-            // Debrid-Link
-            "debrid-link.com",
-            "debrid-link.fr",
-            "dl.debrid-link.com",
-            // TorBox
-            "torbox.app",
-            // EasyDebrid
-            "easydebrid.com",
-            // Offcloud
-            "offcloud.com",
-        )
     }
 }
 

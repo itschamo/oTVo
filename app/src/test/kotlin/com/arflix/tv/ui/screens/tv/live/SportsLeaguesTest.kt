@@ -60,6 +60,17 @@ class SportsLeaguesTest {
         assertEquals(parsed, EspnScoreboardSource.merge(parsed, parsed))
     }
 
+    @Test fun espnEventWithoutTeamsKeepsItsOwnName() {
+        val league = EspnScoreboardSource.LEAGUES.first { it.path == "racing/f1" }
+        val body = """{"events":[{"id":"9","name":"Abu Dhabi Grand Prix","date":"2026-12-06T13:00Z","status":{"type":{"state":"pre"}},
+            "competitions":[{"competitors":[{"team":{"displayName":"Max Verstappen"}}]}]}]}"""
+        val parsed = EspnScoreboardSource.parseEspnScoreboard(body, league, 1L)
+        assertEquals(listOf("Abu Dhabi Grand Prix"), parsed.map { it.title })
+        assertNull(parsed[0].homeTeam)
+        assertNull(parsed[0].homeBadge)
+        assertEquals(GuideSport.F1.name, com.arflix.tv.data.repository.SportsSelection.sportOf(league.genre, league.name))
+    }
+
     @Test fun remoteSetupBuildsXtreamAndM3uSourcesLikeTheManualForm() {
         val xtream = remoteSetupPlaylist(listOf("", "http://host:8080", "me", "pw", ""), "My IPTV", id = "x")!!
         assertEquals("My IPTV", xtream.name)

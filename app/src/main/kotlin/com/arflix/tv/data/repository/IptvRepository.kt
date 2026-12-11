@@ -3028,37 +3028,6 @@ class IptvRepository @Inject constructor(
         }
     }
 
-    /**
-     * Reorders a channel within the favourites list.
-     *
-     * The stored order is the display order everywhere favourites are surfaced — the Live TV
-     * favourites category and the home "Favorite TV" row both iterate this list — so moving an
-     * entry here is what "move up" means to the user. [delta] is negative to move earlier.
-     * No-ops when the channel is not a favourite or is already at the end it is moving toward.
-     */
-    suspend fun moveFavoriteChannel(channelId: String, delta: Int) {
-        val trimmed = channelId.trim()
-        if (trimmed.isEmpty() || delta == 0) return
-        var changed = false
-        editLocalIptvSettings { prefs ->
-            val existing = decodeFavoriteChannels(prefs).toMutableList()
-            val from = existing.indexOf(trimmed)
-            if (from < 0) return@editLocalIptvSettings
-            val to = (from + delta).coerceIn(0, existing.lastIndex)
-            if (to == from) return@editLocalIptvSettings
-            existing.removeAt(from)
-            existing.add(to, trimmed)
-            prefs[favoriteChannelsKey()] = gson.toJson(existing)
-            changed = true
-        }
-        if (changed) {
-            invalidationBus.markDirty(
-                CloudSyncScope.IPTV,
-                profileManager.getProfileIdSync(),
-                "move favorite channel"
-            )
-        }
-    }
 
     /** Moves a favourite to [toIndex] in the favourites order (the Live TV and home order). */
     suspend fun moveFavoriteChannelTo(channelId: String, toIndex: Int) {
@@ -12672,7 +12641,8 @@ class IptvRepository @Inject constructor(
                         cacheRecentProgramLimit
                     }
                     channelId to IptvNowNext(
-                        now = value.now?.compactForCache(),
+                        // The Hero shows the on-air synopsis right after a restart: keep it for "now" only.
+                        now = value.now?.let { it.compactForCache().copy(description = it.description) },
                         next = value.next?.compactForCache(),
                         later = value.later?.compactForCache(),
                         upcoming = value.upcoming

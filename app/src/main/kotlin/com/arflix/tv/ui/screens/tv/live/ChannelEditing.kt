@@ -94,9 +94,6 @@ internal data class ChannelMoveSession(
 internal fun isChannelMoveSupported(categoryId: String): Boolean =
     categoryId == "fav" || categoryId.startsWith("grp:") || isAutoSortCategoryId(categoryId)
 
-/** Categories a channel can be moved into from the long-press menu (not favourites or derived lists). */
-internal fun isChannelPlacementTarget(categoryId: String): Boolean =
-    categoryId.startsWith("grp:") || isAutoSortCategoryId(categoryId)
 
 /** [channels] in the user's [order] (see [idsInLayoutOrder]); unchanged without one. */
 internal fun channelsInLayoutOrder(channels: List<EnrichedChannel>, order: List<String>?): List<EnrichedChannel> {

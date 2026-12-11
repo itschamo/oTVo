@@ -328,13 +328,13 @@ private fun GuideProgrammeSummary(
 private fun ProgrammePoster(channel: EnrichedChannel, programme: IptvProgram) {
     val context = LocalContext.current
     val epgArt = programme.artworkUrl?.takeIf { it.startsWith("http") }
-    val url by produceState(epgArt, programme.title, epgArt) {
-        value = epgArt // never keep the previous channel's poster
+    val poster by produceState(epgArt?.let { SportsDbArt(image = it) }, programme.title, epgArt) {
+        value = epgArt?.let { SportsDbArt(image = it) } // never keep the previous channel's poster
         if (epgArt != null) return@produceState
         // Debounced so D-pad scrolling through channels does not fire a lookup per channel.
         kotlinx.coroutines.delay(com.arflix.tv.util.PerformanceMode.tier.artworkDebounceMs.coerceAtLeast(400L))
-        val kind = if (channel.genre == Genre.Sports) CardArtworkLookup.Kind.SPORT else CardArtworkLookup.Kind.SHOW
-        value = CardArtworkLookup.find(context, kind, programme.title)
+        value = if (channel.genre == Genre.Sports) SportsDbArtwork.find(context, programme.title, programme.startUtcMillis)?.takeIf { it.image != null }
+        else CardArtworkLookup.find(context, CardArtworkLookup.Kind.SHOW, programme.title)?.let { SportsDbArt(image = it) }
     }
     Box(
         Modifier.height(LiveDims.MiniPlayerHeight).aspectRatio(2f / 3f)
@@ -342,15 +342,16 @@ private fun ProgrammePoster(channel: EnrichedChannel, programme: IptvProgram) {
         contentAlignment = Alignment.Center,
     ) {
         ChannelLogo(channel = channel, size = 64.dp, showPlaceholder = true)
-        url?.let { art ->
+        poster?.let { art ->
             AsyncImage(
-                model = remember(art) {
-                    ImageRequest.Builder(context).data(art).size(300, 450)
+                model = remember(art.image) {
+                    ImageRequest.Builder(context).data(art.image).size(300, 450)
                         .precision(Precision.INEXACT).allowHardware(true).crossfade(false).build()
                 },
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                // A competition badge stays whole over the panel instead of being cropped.
+                contentScale = if (art.logo) ContentScale.Fit else ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().then(if (art.logo) Modifier.background(LiveColors.Panel).padding(12.dp) else Modifier),
             )
         }
     }

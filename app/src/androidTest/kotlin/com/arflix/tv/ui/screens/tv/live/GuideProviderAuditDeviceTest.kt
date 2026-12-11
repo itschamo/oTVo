@@ -59,9 +59,9 @@ class GuideProviderAuditDeviceTest {
         val restricted = buildSportsGuideEvents(allowed, repository.indexedGuideWindow(sampledIds, now, now + 48 * 60 * 60_000), now)
         assertTrue(restricted.all { event -> event.channels.all { channel -> allowed.any { it.id == channel.id } } })
         report("real_sports_scan_ms=${SystemClock.elapsedRealtime() - start} lookup_ms=$lookupMs database_ms=$databaseMs matching_ms=$matchingMs cached_ids=${ids.size} read_programmes=$loadedProgrammes events=${result.size} on_air=${result.count { it.isOnAir(now) }} provider_artwork=${result.count { it.artwork != null }}")
-        val artwork = EntryPointAccessors.fromApplication(context, GuideAuditEntryPoint::class.java).sportsRepository().loadGuideArtwork()
+        val artwork = EntryPointAccessors.fromApplication(context, GuideAuditEntryPoint::class.java).sportsRepository().loadMetadata()
         val illustrated = attachSportsArtwork(result, artwork)
-        report("installed_addon_artwork=${artwork.size} matched_event_artwork=${illustrated.count { it.artwork != null }}")
+        report("metadata_artwork=${artwork.size} matched_event_artwork=${illustrated.count { it.artwork != null }}")
     }
 
     @Test fun loadProvidedProviderAndKeepItsIndexAcrossCloudApplies() = runBlocking {

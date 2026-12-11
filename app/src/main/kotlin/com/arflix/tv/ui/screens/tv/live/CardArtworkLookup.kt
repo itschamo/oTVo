@@ -20,12 +20,12 @@ import java.util.concurrent.TimeUnit
 /**
  * Finds a picture for a card that has none, one card at a time, only when the card is on screen.
  *
- * Sports: TheSportsDB (public key "3"). Anime: Jikan, then TMDB. Other smart sections: TMDB
+ * Smart sections only (sports use [SportsDbArtwork]). Anime: Jikan, then TMDB. Others: TMDB
  * (ARVIO's own catalogue), then TVmaze. Every request has a 2 s budget; results, including
  * "nothing found" (kept 24 h), live in a small memory LRU and a bounded on-disk map.
  */
 internal object CardArtworkLookup {
-    enum class Kind { SPORT, ANIME, SHOW }
+    enum class Kind { ANIME, SHOW }
 
     private const val PREFS = "arvio_card_artwork"
     private const val MAX_DISK_ENTRIES = 600
@@ -42,11 +42,8 @@ internal object CardArtworkLookup {
         OkHttpProvider.client.newBuilder().callTimeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS).build()
     }
 
-    fun kindFor(event: SportsGuideEvent): Kind = when (event.lookupSection) {
-        null -> Kind.SPORT
-        LiveNowSection.Anime.id -> Kind.ANIME
-        else -> Kind.SHOW
-    }
+    fun kindFor(event: SportsGuideEvent): Kind =
+        if (event.lookupSection == LiveNowSection.Anime.id) Kind.ANIME else Kind.SHOW
 
     /** Null when nothing was found (now or within the last 24 h). */
     suspend fun find(context: Context, kind: Kind, title: String): String? {
@@ -65,7 +62,6 @@ internal object CardArtworkLookup {
             }
             val url = permits.withPermit {
                 when (kind) {
-                    Kind.SPORT -> sportsDb(query)
                     Kind.ANIME -> jikan(query) ?: tmdb(context, query)
                     Kind.SHOW -> tmdb(context, query) ?: tvmaze(query)
                 }
@@ -99,8 +95,6 @@ internal object CardArtworkLookup {
     internal fun cleanTitle(title: String): String =
         title.replace(prefix, "").replace(brackets, "").replace(episode, "").replace(Regex("\\s+"), " ").trim()
 
-    private val matchup = Regex("\\s+(?:vs?\\.?|versus|-|–)\\s+", RegexOption.IGNORE_CASE)
-
     private fun get(url: okhttp3.HttpUrl): JSONObject? = runCatching {
         http.newCall(Request.Builder().url(url).header("Accept", "application/json").build()).execute().use { response ->
             if (!response.isSuccessful) return null
@@ -110,17 +104,6 @@ internal object CardArtworkLookup {
 
     private fun JSONObject.firstImage(vararg names: String): String? =
         names.firstNotNullOfOrNull { name -> optString(name).takeIf { it.startsWith("http") } }
-
-    private suspend fun sportsDb(query: String): String? = withTimeoutOrNull(REQUEST_TIMEOUT_MS * 2) {
-        val base = "https://www.thesportsdb.com/api/v1/json/3"
-        get("$base/searchevents.php".toHttpUrl().newBuilder().addQueryParameter("e", query.replace(matchup, " vs ")).build())
-            ?.optJSONArray("event")?.optJSONObject(0)
-            ?.firstImage("strThumb", "strPoster", "strBanner", "strSquare")
-            ?: get("$base/searchteams.php".toHttpUrl().newBuilder()
-                .addQueryParameter("t", query.split(matchup).first().trim()).build())
-                ?.optJSONArray("teams")?.optJSONObject(0)
-                ?.firstImage("strBadge", "strTeamBadge", "strLogo")
-    }
 
     private fun jikan(query: String): String? =
         get("https://api.jikan.moe/v4/anime".toHttpUrl().newBuilder()

@@ -2271,4 +2271,14 @@
     <string name="tv_history_resume_at">Resume at %1$s</string>
     <string name="launcher_vod_channels">Android TV home screen rows</string>
     <string name="launcher_vod_channels_desc">Show New movies and New series from your IPTV provider on the Android TV home screen.</string>
+    <string name="sports_reminder_title">Remind me</string>
+    <string name="sports_reminder_at_start">At kick-off</string>
+    <string name="sports_reminder_minutes_before">%d min before</string>
+    <string name="sports_reminder_hours_before">%d h before</string>
+    <string name="sports_reminder_cancel">Cancel reminder</string>
+    <string name="sports_reminder_watch">Watch</string>
+    <string name="sports_reminder_dismiss">Dismiss</string>
+    <string name="sports_reminder_starts_at">Starts at %s</string>
+    <string name="sports_reminder_active">Reminder set</string>
+    <string name="sports_reminder_channel_name">Sports reminders</string>
 </resources>

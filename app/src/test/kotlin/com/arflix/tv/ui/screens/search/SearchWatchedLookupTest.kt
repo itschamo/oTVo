@@ -35,7 +35,10 @@ import org.junit.Test
 class SearchWatchedLookupTest {
     private val main = Executors.newSingleThreadExecutor { Thread(it, "search-watched-test-main") }
         .asCoroutineDispatcher()
-    private val repository = mockk<MediaRepository>(relaxed = true)
+    private val repository = mockk<MediaRepository>(relaxed = true) {
+        // Searches reach TMDB only with a movie/series stream add-on installed.
+        every { hasVodStreamAddon() } returns kotlinx.coroutines.flow.flowOf(true)
+    }
     private val trakt = mockk<TraktRepository>(relaxed = true)
     private val store = ViewModelStore()
     private val history = AtomicReference<Set<String>>(emptySet())

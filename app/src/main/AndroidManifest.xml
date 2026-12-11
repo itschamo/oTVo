@@ -11,6 +11,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Sports reminders: exact alarm when granted (setAndAllowWhileIdle otherwise) and a notification in the background. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
@@ -218,6 +221,11 @@
           installed the APK on Android 7+ devices.
           The action is scoped to ${applicationId} so it's unique per flavor/install.
         -->
+        <!-- Sports match reminders, armed by AlarmManager; no background service. -->
+        <receiver
+            android:name=".data.repository.SportsReminderReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".updater.ApkInstallReceiver"
             android:exported="false">

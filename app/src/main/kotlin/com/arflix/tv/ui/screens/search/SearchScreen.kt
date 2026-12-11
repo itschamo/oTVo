@@ -609,7 +609,8 @@ fun SearchScreen(
     val canEnterResults = activeCategories.isNotEmpty() || hasAiResults || hasGridResults
     // Films/Series rows (no query, no filter grid): Left from the leftmost element opens the
     // categories panel first; a second Left goes on to the side navigation.
-    val categoriesAvailable = tvBrowse && !tvSearchMode && !showGrid && activeCategories.isNotEmpty()
+    val filmsOrSeries = tvBrowse && !tvSearchMode
+    val categoriesAvailable = filmsOrSeries && !showGrid && activeCategories.isNotEmpty()
     // Films/Series: every category is a grid of BROWSE_GRID_COLUMNS posters a line (see RowsLayer).
     val browseGridMode = categoriesAvailable
     // Up/Down move one grid line; past a category's edge they enter the neighbouring one on the same column.
@@ -664,7 +665,7 @@ fun SearchScreen(
             focusZone = FocusZone.CATEGORIES
         } else focusSidebar()
     }
-    // Films/Series: Right or Back on the side navigation folds it and returns to the grid, never to the categories panel.
+    // Films/Series: Right on the side navigation folds it and returns to the grid, never to the categories panel.
     fun sidebarBackToGrid(): Boolean {
         if (!tvBrowse || tvSearchMode || !canEnterResults) return false
         resultsLastNavEventTime = SystemClock.elapsedRealtime()
@@ -785,6 +786,9 @@ fun SearchScreen(
                 // TV Search: Back goes straight to the search bar, never through the Filters chips/icon.
                 if (tvBrowse && showSearchBar) {
                     focusSearchInput()
+                } else if (filmsOrSeries) {
+                    // Films/Series: straight to the side navigation, never through the Search/Filters icons.
+                    focusSidebar()
                 } else if (filtersVisible) {
                     focusZone = FocusZone.FILTERS
                     val selectedIdx = quickFilters.indexOfFirst { it.isSet }.coerceAtLeast(0)
@@ -812,7 +816,8 @@ fun SearchScreen(
                 if (tvBrowse) focusSidebar() else focusZone = FocusZone.SIDEBAR
             }
             FocusZone.BROWSE_BAR -> focusZone = FocusZone.SIDEBAR
-            FocusZone.SIDEBAR -> if (!sidebarBackToGrid()) onBack()
+            // Films/Series: Back on the side navigation always goes Home (no loop back to the posters).
+            FocusZone.SIDEBAR -> if (filmsOrSeries) onNavigateToHome() else onBack()
         }
     }
 
@@ -1141,15 +1146,22 @@ fun SearchScreen(
                     FocusZone.RESULTS -> {
                         if (hasAiResults) false // AI grid: let native focus handle navigation
                         else if (hasGridResults) {
-                            if (gridFocusIndex % gridColumns < gridColumns - 1) moveGridFocus(1)
+                            // Films/Series: Right on a line's last poster goes on to the next line's first.
+                            if (filmsOrSeries || gridFocusIndex % gridColumns < gridColumns - 1) moveGridFocus(1)
                             true
                         }
                         else {
                             val cats = activeCategories.filter { it.items.isNotEmpty() }
                             val maxItem = (cats.getOrNull(currentRowIndex)?.items?.size ?: 1) - 1
-                            if (currentItemIndex < maxItem && (!browseGridMode || currentItemIndex % BROWSE_GRID_COLUMNS < BROWSE_GRID_COLUMNS - 1)) {
+                            if (currentItemIndex < maxItem) {
+                                // Grid: index + 1 past the last column is the next line's first poster.
                                 resultsLastNavEventTime = SystemClock.elapsedRealtime()
                                 currentItemIndex++
+                            } else if (browseGridMode && currentRowIndex < activeCategories.lastIndex) {
+                                // A category's last poster: the next line is the next category's first.
+                                moveResultRow(1)
+                                currentItemIndex = 0
+                                resultsLastNavEventTime = SystemClock.elapsedRealtime()
                             }
                             true
                         }

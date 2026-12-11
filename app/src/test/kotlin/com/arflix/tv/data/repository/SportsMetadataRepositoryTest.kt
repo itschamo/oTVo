@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 @Config(manifest = Config.NONE, sdk = [28])
 @ConscryptMode(ConscryptMode.Mode.OFF)
 class SportsMetadataRepositoryTest {
-    private val json = """{"version":1,"catalogueEnabled":true,"events":[{"id":"1","title":"North vs South","sport":"Soccer","startsAt":1800000000000}]}"""
+    private val json = """{"version":1,"catalogueEnabled":true,"events":[{"id":"1","title":"North vs South","sport":"Soccer","startsAt":${System.currentTimeMillis() + 3_600_000}}]}"""
 
     @Test fun diskCacheIsReadableWhileRefreshIsWaitingOnNetwork() = runBlocking {
         val context = RuntimeEnvironment.getApplication()

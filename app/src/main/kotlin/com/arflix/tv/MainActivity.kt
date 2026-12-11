@@ -318,6 +318,12 @@ class MainActivity : ComponentActivity() {
         pendingLauncherRequest = parseLauncherRequest(intent)
         pendingInstallPackUrl = parseInstallPackUrl(intent)
         pendingInstallAddonUrl = parseInstallAddonUrl(intent)
+        // Sports reminder notification: open Live TV on the match's channel (not again after recreation).
+        if (savedInstanceState == null) intent.getStringExtra(com.arflix.tv.data.repository.SportsReminders.EXTRA_CHANNEL)?.let {
+            com.arflix.tv.data.repository.SportsReminders.playRequest.value = it
+        }
+        // Purges finished matches and re-arms alarms lost to a reboot or a force stop.
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { com.arflix.tv.data.repository.SportsReminders.rescheduleAll(applicationContext) }
         // A consumed link must not replay after rotation/process recreation from the old intent.
         if (savedInstanceState?.getBoolean(PARTNER_LINK_STATE_SAVED) == true) {
             partnerOpenLinks.restore(savedInstanceState.getString(PARTNER_LINK_URI), savedInstanceState.getString(PARTNER_LINK_TICKET))
@@ -563,6 +569,17 @@ class MainActivity : ComponentActivity() {
                 swallowedIdleKeys.add(event.keyCode)
                 return true
             }
+            // Three quick Back presses quit the app from any screen.
+            if (event.keyCode == android.view.KeyEvent.KEYCODE_BACK) {
+                backPressStreak = if (event.eventTime - lastBackPressAt <= TRIPLE_BACK_WINDOW_MS) backPressStreak + 1 else 1
+                lastBackPressAt = event.eventTime
+                if (backPressStreak >= 3) {
+                    backPressStreak = 0
+                    swallowedIdleKeys.add(event.keyCode) // its release must not act on the closing screen
+                    finishAffinity()
+                    return true
+                }
+            }
         }
         sideNavigationKey(event)?.let { mapped ->
             if (mapped == SIDE_NAV_SWALLOW) return true
@@ -575,6 +592,10 @@ class MainActivity : ComponentActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+
+    private var backPressStreak = 0
+    private var lastBackPressAt = 0L
+    private val TRIPLE_BACK_WINDOW_MS = 800L
 
     /** Keys turned into another while the side navigation held focus at their press, so their release matches. */
     private val sideNavPressedKeys = HashMap<Int, Int>()
@@ -640,9 +661,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Reminders firing now show as the in-app OSD instead of a notification.
+        com.arflix.tv.data.repository.SportsReminders.appVisible = true
+    }
+
+    override fun onStop() {
+        com.arflix.tv.data.repository.SportsReminders.appVisible = false
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent.getStringExtra(com.arflix.tv.data.repository.SportsReminders.EXTRA_CHANNEL)?.let {
+            com.arflix.tv.data.repository.SportsReminders.playRequest.value = it
+        }
         pendingLauncherRequest = parseLauncherRequest(intent)
         pendingInstallPackUrl = parseInstallPackUrl(intent)
         pendingInstallAddonUrl = parseInstallAddonUrl(intent)
@@ -1090,6 +1125,9 @@ fun ArflixApp(
                     },
                     onExitApp = onExitApp
                 )
+                com.arflix.tv.ui.screens.tv.live.SportsReminderOsd(onWatch = { channelId ->
+                    com.arflix.tv.data.repository.SportsReminders.playRequest.value = channelId
+                })
             }
 
         }
