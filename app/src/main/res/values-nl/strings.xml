@@ -68,6 +68,7 @@
     <string name="live_auto_sort_enable">Automatisch sorteren inschakelen</string>
     <string name="live_auto_sort_disable">Terug naar volgorde van provider</string>
     <string name="live_section_dynamic_epg">Dynamische EPG</string>
+    <string name="live_epg_tools">EPG-hulpmiddelen</string>
     <string name="live_now_toggle">Dynamische EPG-categorieën</string>
     <string name="live_now_toggle_on">Aan: secties op basis van wat nu speelt</string>
     <string name="live_now_toggle_off">Uit: geen gidsscan, bespaart middelen</string>
@@ -82,4 +83,9 @@
     <string name="live_auto_music">Muziek</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Overig</string>
+    <string name="audio_processing">Audioverwerking</string>
+    <string name="audio_processing_desc">Equalizer en volumenivellering voor elke speler: egaliseert het volume tussen zenders en dempt harde pieken.</string>
+    <string name="audio_profile_balanced">Aan — Gebalanceerd / piekreductie</string>
+    <string name="audio_profile_voice">Heldere stemmen</string>
+    <string name="audio_profile_off">Uit</string>
 </resources>

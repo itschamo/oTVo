@@ -61,4 +61,9 @@
     <string name="add_later">Dodajte filmove i serije za kasnije</string>
     <string name="sources_available">izvora dostupno</string>
     <string name="ends_at">Završava u</string>
+    <string name="audio_processing">Obrada zvuka</string>
+    <string name="audio_processing_desc">Ekvilizator i ujednačavanje glasnoće za sve playere: ujednačava razinu između kanala i ublažava glasne vrhove.</string>
+    <string name="audio_profile_balanced">Uključeno — Uravnoteženo / smanjenje vrhova</string>
+    <string name="audio_profile_voice">Jasni glasovi</string>
+    <string name="audio_profile_off">Isključeno</string>
 </resources>

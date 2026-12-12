@@ -3731,39 +3731,12 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
         }
     }
 
-    // Volume boost via system LoudnessEnhancer attached to the ExoPlayer audio session.
-    // Re-attached whenever the audio session id changes (new stream / source switch) or
-    // the user changes the boost in Settings (though in practice that requires reopening
-    // the player since Settings changes don't propagate mid-session yet). 0 dB = no
-    // effect created, no CPU cost. Issue #88.
-    DisposableEffect(uiState.volumeBoostDb, uiState.audioNormalization, exoPlayer.audioSessionId) {
-        val sessionId = exoPlayer.audioSessionId
-        val targetGainMb = if (uiState.audioNormalization) {
-            maxOf(uiState.volumeBoostDb * 100, 500)
-        } else {
-            uiState.volumeBoostDb * 100
-        }
-        val enhancer: android.media.audiofx.LoudnessEnhancer? =
-            if (targetGainMb > 0 && sessionId != C.AUDIO_SESSION_ID_UNSET) {
-                try {
-                    android.media.audiofx.LoudnessEnhancer(sessionId).apply {
-                        setTargetGain(targetGainMb)
-                        enabled = true
-                    }
-                } catch (e: Throwable) {
-                    android.util.Log.w("PlayerScreen", "LoudnessEnhancer unavailable on this device: ${e.message}")
-                    null
-                }
-            } else {
-                null
-            }
-        onDispose {
-            runCatching {
-                enhancer?.enabled = false
-                enhancer?.release()
-            }
-        }
-    }
+    // Global levelling chosen in Settings (Audio processing) plus the player's volume boost /
+    // normalisation (issue #88), on one LoudnessEnhancer attached to the ExoPlayer audio session.
+    com.arflix.tv.util.AudioProcessingEffect(
+        exoPlayer,
+        boostMb = if (uiState.audioNormalization) maxOf(uiState.volumeBoostDb * 100, 500) else uiState.volumeBoostDb * 100,
+    )
 
     // Close menus and pause playback when an error occurs so the error overlay is prominent and idle
     LaunchedEffect(uiState.error) {

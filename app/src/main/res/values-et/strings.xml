@@ -61,4 +61,9 @@
     <string name="add_later">Lisa filme ja saateid hilisemaks</string>
     <string name="sources_available">allikat saadaval</string>
     <string name="ends_at">Lõpeb</string>
+    <string name="audio_processing">Helitöötlus</string>
+    <string name="audio_processing_desc">Ekvalaiser ja helitugevuse ühtlustamine kõigis mängijates: ühtlustab kanalite vahelist taset ja pehmendab valjusid tippe.</string>
+    <string name="audio_profile_balanced">Sees — Tasakaalus / tippude vähendamine</string>
+    <string name="audio_profile_voice">Selged hääled</string>
+    <string name="audio_profile_off">Väljas</string>
 </resources>

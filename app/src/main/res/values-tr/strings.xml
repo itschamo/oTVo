@@ -61,4 +61,9 @@
     <string name="add_later">Daha sonra izlemek için film ve dizi ekle</string>
     <string name="sources_available">kaynak mevcut</string>
     <string name="ends_at">Bitiş</string>
+    <string name="audio_processing">Ses işleme</string>
+    <string name="audio_processing_desc">Tüm oynatıcılar için ekolayzır ve ses seviyesi dengeleme: kanallar arasındaki farkı giderir, yüksek tepeleri yumuşatır.</string>
+    <string name="audio_profile_balanced">Açık — Dengeli / tepe azaltma</string>
+    <string name="audio_profile_voice">Net sesler</string>
+    <string name="audio_profile_off">Kapalı</string>
 </resources>

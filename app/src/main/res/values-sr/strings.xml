@@ -61,4 +61,9 @@
     <string name="add_later">Додајте филмове и серије за касније</string>
     <string name="sources_available">извора доступно</string>
     <string name="ends_at">Завршава се у</string>
+    <string name="audio_processing">Обрада звука</string>
+    <string name="audio_processing_desc">Еквилајзер и уједначавање јачине за све плејере: уједначава ниво између канала и ублажава гласне врхове.</string>
+    <string name="audio_profile_balanced">Укључено — Уравнотежено / смањење врхова</string>
+    <string name="audio_profile_voice">Јасни гласови</string>
+    <string name="audio_profile_off">Искључено</string>
 </resources>

@@ -75,6 +75,7 @@
     <string name="live_auto_sort_enable">Ενεργοποίηση αυτόματης ταξινόμησης</string>
     <string name="live_auto_sort_disable">Επιστροφή στη σειρά του παρόχου</string>
     <string name="live_section_dynamic_epg">Δυναμικό EPG</string>
+    <string name="live_epg_tools">Εργαλεία EPG</string>
     <string name="live_now_toggle">Δυναμικές κατηγορίες EPG</string>
     <string name="live_now_toggle_on">Ενεργές: ενότητες βάσει όσων προβάλλονται τώρα</string>
     <string name="live_now_toggle_off">Ανενεργές: χωρίς σάρωση οδηγού, εξοικονόμηση πόρων</string>
@@ -89,4 +90,9 @@
     <string name="live_auto_music">Μουσική</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Άλλα</string>
+    <string name="audio_processing">Επεξεργασία ήχου</string>
+    <string name="audio_processing_desc">Ισοσταθμιστής και εξισορρόπηση έντασης σε όλες τις αναπαραγωγές: εξομαλύνει τις διαφορές μεταξύ καναλιών και μαλακώνει τις κορυφές.</string>
+    <string name="audio_profile_balanced">Ενεργό — Ισορροπημένο / μείωση κορυφών</string>
+    <string name="audio_profile_voice">Καθαρές φωνές</string>
+    <string name="audio_profile_off">Ανενεργό</string>
 </resources>

@@ -64,6 +64,7 @@
     <string name="live_auto_sort_enable">自動並べ替えをオン</string>
     <string name="live_auto_sort_disable">プロバイダーの順序に戻す</string>
     <string name="live_section_dynamic_epg">ダイナミックEPG</string>
+    <string name="live_epg_tools">EPGツール</string>
     <string name="live_now_toggle">ダイナミックEPGカテゴリ</string>
     <string name="live_now_toggle_on">オン：放送中の番組でセクションを作成</string>
     <string name="live_now_toggle_off">オフ：番組表をスキャンせず、リソースを節約</string>
@@ -78,4 +79,9 @@
     <string name="live_auto_music">音楽</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">その他</string>
+    <string name="audio_processing">オーディオ処理</string>
+    <string name="audio_processing_desc">すべてのプレーヤーでイコライザーと音量の平準化：チャンネル間の音量差をならし、大きなピークを抑えます。</string>
+    <string name="audio_profile_balanced">オン — バランス / ピーク抑制</string>
+    <string name="audio_profile_voice">クリアな音声</string>
+    <string name="audio_profile_off">オフ</string>
 </resources>

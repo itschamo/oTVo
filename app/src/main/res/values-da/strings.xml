@@ -64,6 +64,7 @@
     <string name="live_auto_sort_enable">Slå automatisk sortering til</string>
     <string name="live_auto_sort_disable">Tilbage til udbyderens rækkefølge</string>
     <string name="live_section_dynamic_epg">Dynamisk EPG</string>
+    <string name="live_epg_tools">EPG-værktøjer</string>
     <string name="live_now_toggle">Dynamiske EPG-kategorier</string>
     <string name="live_now_toggle_on">Til: sektioner efter hvad der sendes nu</string>
     <string name="live_now_toggle_off">Fra: ingen guidescanning, sparer ressourcer</string>
@@ -78,4 +79,9 @@
     <string name="live_auto_music">Musik</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Andet</string>
+    <string name="audio_processing">Lydbehandling</string>
+    <string name="audio_processing_desc">Equalizer og lydstyrkeudjævning for alle afspillere: udjævner niveauet mellem kanaler og dæmper høje toppe.</string>
+    <string name="audio_profile_balanced">Til — Balanceret / topreduktion</string>
+    <string name="audio_profile_voice">Klare stemmer</string>
+    <string name="audio_profile_off">Fra</string>
 </resources>

@@ -61,4 +61,9 @@
     <string name="add_later">Pridajte filmy a seriály na neskôr</string>
     <string name="sources_available">zdrojov dostupných</string>
     <string name="ends_at">Končí o</string>
+    <string name="audio_processing">Spracovanie zvuku</string>
+    <string name="audio_processing_desc">Ekvalizér a vyrovnanie hlasitosti pre všetky prehrávače: vyrovná rozdiely medzi kanálmi a stlmí hlasné špičky.</string>
+    <string name="audio_profile_balanced">Zapnuté — Vyvážené / obmedzenie špičiek</string>
+    <string name="audio_profile_voice">Čisté hlasy</string>
+    <string name="audio_profile_off">Vypnuté</string>
 </resources>

@@ -2182,6 +2182,7 @@
     <string name="live_auto_sort_enable">Turn on auto sort</string>
     <string name="live_auto_sort_disable">Back to provider order</string>
     <string name="live_section_dynamic_epg">Dynamic EPG</string>
+    <string name="live_epg_tools">EPG tools</string>
     <string name="live_now_toggle">Dynamic EPG categories</string>
     <string name="live_now_toggle_on">On: sections by what is airing now</string>
     <string name="live_now_toggle_off">Off: no guide scan, saves resources</string>
@@ -2281,4 +2282,9 @@
     <string name="sports_reminder_starts_at">Starts at %s</string>
     <string name="sports_reminder_active">Reminder set</string>
     <string name="sports_reminder_channel_name">Sports reminders</string>
+    <string name="audio_processing">Audio processing</string>
+    <string name="audio_processing_desc">Equaliser and volume levelling for every player: evens out loudness between channels and softens loud peaks.</string>
+    <string name="audio_profile_balanced">On — Balanced / peak reduction</string>
+    <string name="audio_profile_voice">Clear voices</string>
+    <string name="audio_profile_off">Off</string>
 </resources>

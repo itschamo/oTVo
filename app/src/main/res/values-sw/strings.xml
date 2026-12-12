@@ -61,4 +61,9 @@
     <string name="add_later">Ongeza filamu na vipindi vya kutazama baadaye</string>
     <string name="sources_available">vyanzo vinapatikana</string>
     <string name="ends_at">Inaisha saa</string>
+    <string name="audio_processing">Uchakataji wa sauti</string>
+    <string name="audio_processing_desc">Kisawazisha na usawazishaji wa sauti kwa vicheza vyote: hulinganisha sauti kati ya chaneli na kupunguza sauti kali za ghafla.</string>
+    <string name="audio_profile_balanced">Imewashwa — Usawa / kupunguza vilele</string>
+    <string name="audio_profile_voice">Sauti wazi</string>
+    <string name="audio_profile_off">Imezimwa</string>
 </resources>

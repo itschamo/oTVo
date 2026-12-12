@@ -2120,6 +2120,7 @@
     <string name="live_auto_sort_enable">הפעלת מיון אוטומטי</string>
     <string name="live_auto_sort_disable">חזרה לסדר של הספק</string>
     <string name="live_section_dynamic_epg">EPG דינמי</string>
+    <string name="live_epg_tools">כלי EPG</string>
     <string name="live_now_toggle">קטגוריות EPG דינמיות</string>
     <string name="live_now_toggle_on">מופעל: מקטעים לפי מה שמשודר עכשיו</string>
     <string name="live_now_toggle_off">כבוי: ללא סריקת מדריך, חוסך משאבים</string>
@@ -2134,4 +2135,9 @@
     <string name="live_auto_music">מוזיקה</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">אחר</string>
+    <string name="audio_processing">עיבוד שמע</string>
+    <string name="audio_processing_desc">אקולייזר ואיזון עוצמה בכל הנגנים: מיישר את העוצמה בין ערוצים ומרכך שיאים חזקים.</string>
+    <string name="audio_profile_balanced">פעיל — מאוזן / הפחתת שיאים</string>
+    <string name="audio_profile_voice">קולות ברורים</string>
+    <string name="audio_profile_off">כבוי</string>
 </resources>

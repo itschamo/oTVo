@@ -61,4 +61,9 @@
     <string name="add_later">Engade películas e series para máis tarde</string>
     <string name="sources_available">fontes dispoñibles</string>
     <string name="ends_at">Remata ás</string>
+    <string name="audio_processing">Procesamento de audio</string>
+    <string name="audio_processing_desc">Ecualizador e nivelación do volume en todos os reprodutores: iguala o volume entre canles e suaviza os picos.</string>
+    <string name="audio_profile_balanced">Activado — Equilibrado / redución de picos</string>
+    <string name="audio_profile_voice">Voces claras</string>
+    <string name="audio_profile_off">Desactivado</string>
 </resources>

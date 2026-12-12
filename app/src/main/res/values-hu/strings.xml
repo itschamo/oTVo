@@ -61,4 +61,9 @@
     <string name="add_later">Adj hozzá filmeket és sorozatokat későbbre</string>
     <string name="sources_available">forrás érhető el</string>
     <string name="ends_at">Vége</string>
+    <string name="audio_processing">Hangfeldolgozás</string>
+    <string name="audio_processing_desc">Hangszínszabályzó és hangerő-kiegyenlítés minden lejátszóhoz: kiegyenlíti a csatornák közti különbséget és tompítja a hangos csúcsokat.</string>
+    <string name="audio_profile_balanced">Be — Kiegyensúlyozott / csúcscsökkentés</string>
+    <string name="audio_profile_voice">Tiszta beszéd</string>
+    <string name="audio_profile_off">Ki</string>
 </resources>

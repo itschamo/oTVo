@@ -61,4 +61,9 @@
     <string name="add_later">Tambah filem dan rancangan untuk kemudian</string>
     <string name="sources_available">sumber tersedia</string>
     <string name="ends_at">Tamat pada</string>
+    <string name="audio_processing">Pemprosesan audio</string>
+    <string name="audio_processing_desc">Penyama dan penyelarasan kelantangan untuk semua pemain: meratakan kelantangan antara saluran dan melembutkan puncak kuat.</string>
+    <string name="audio_profile_balanced">Hidup — Seimbang / kurangkan puncak</string>
+    <string name="audio_profile_voice">Suara jelas</string>
+    <string name="audio_profile_off">Mati</string>
 </resources>

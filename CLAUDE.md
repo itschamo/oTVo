@@ -37,10 +37,13 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   section est ramenée à Accueil (hors Login/ProfileSelection/RemoteSetup) ; les liens lanceur/partenaire naviguent ensuite par-dessus.
 - **Catalogues sans carrousel** : le billboard Netflix (Top 10 en carrousel) et le réglage « Netflix style » sont supprimés
   (préférence `netflix_home_style`, état Settings/Home, synchro cloud, migration ; une clé `netflixHomeStyle` envoyée par un serveur partenaire est ignorée).
-  `NetflixHome.kt` ne sert plus qu'aux pages de service (`ServiceHomeScreen`). Pas de résumé sous les miniatures de l'Accueil. Ni rangée Historique ni Watchlist (`continue_watching`/`HOME_WATCHLIST_ROW_ID` filtrées dans `displayCategories` ; progression toujours enregistrée) ; « Nouveautés Films » (`IPTV_VOD_MOVIES_ROW_ID`) toujours en 1re position.
+  `NetflixHome.kt` ne sert plus qu'aux pages de service (`ServiceHomeScreen`). Pas de résumé sous les miniatures de l'Accueil. Ni rangée Historique ni Watchlist (`continue_watching`/`HOME_WATCHLIST_ROW_ID` filtrées dans `displayCategories` ; progression toujours enregistrée) ; « Nouveautés Films » (`IPTV_VOD_MOVIES_ROW_ID`) toujours en 1re position (`displayCategories`) ; les rangées VOD sont relues au démarrage depuis `cacheDir/home_iptv_vod_rows_<profil>.json` (écrit à chaque chargement réussi) pour être là dès la 1re image, avant le chargement réseau différé de 3 s.
+  Accueil TV avant toute touche (`!userHasNavigated`) : le Hero = l'affiche sélectionnée (jamais un héros en cache/semé en fond ; logo/résumé VM seulement s'ils
+  décrivent ce titre) ; « Nouveautés Films » arrivée après coup reprend la sélection (comparaison par id + `scrollResetRequest`) ; le défilement des rangées applique toujours un `scrollResetRequest` en attente (`resetPending`, sinon la rangée insérée en tête restait au-dessus de l'écran) ; avant toute touche, `displayHeroItem` est calculé directement depuis `displayCategories` (1er titre de `preferredHomeStartRowIndex`), sans attendre l'effet de focus. Retour à l'Accueil depuis une autre
+  section (`navigateHome` → `SideNavigation.pendingHomeReset`) : `returnToStart` (1re rangée, 1er titre, défilement en haut) puis état « pas encore navigué ».
   L'Accueil TV utilise le Hero classique (`HomeHeroLayer`/`HeroSection`) qui suit l'affiche focalisée : fond, titre, année/durée/note, synopsis 2-3 lignes ;
   il est dessiné sous les rangées et la barre ; en LITE, pas d'image de fond plein écran (Accueil et Films/Séries), seulement le dégradé. Rangées TV à 92 % (`HOME_TV_ROW_SCALE`). Scrims Hero (Brush simples, sans flou) : noir quasi opaque à gauche (~70 % de la largeur) et sur la moitié basse, fondu vers le haut/droite ; idem `BrowseHeroBackdrop`. Titre de secours : `heightIn(min)` + `lineHeight` explicite (pas de rognage). Films/Séries : Hero `BrowseHero` (debounce `HERO_DEBOUNCE_MS`).
-- **Sports** : onglet dédié (`SideNavigation.pendingSports` → `SPORTS_GUIDE_CATEGORY`), pas d'entrée « Sports » dans la barre de catégories TV.
+- **Sports** : onglet dédié (`SideNavigation.pendingSports` → `SPORTS_GUIDE_CATEGORY`) ; TV et Sports partagent la route `tv` (état restauré, `sportsSelected` saveable) : `navigateTopLevel(tv)` pose `SideNavigation.pendingTvGuide` (hors Sports), que `LiveTvScreen` consomme pour quitter une vue Sports restaurée vers les catégories, pas d'entrée « Sports » dans la barre de catégories TV.
   `LiveNowSection.Sport` reste un classificateur caché (évite que le sport tombe en Divertissement).
 - **Sections dynamiques** (`LiveNowSections.kt`, `live:*`) : scan EPG « Maintenant » sur chaînes FHD/4K, rendu dans la grille Arvio standard
   (`EpgGrid`), sans « Suivant » ni fanart. Les talk-shows/débats vont en Divertissement (`TALK_SHOW`).
@@ -132,6 +135,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   pas de logo superposé en LITE. La Recherche garde ses rangées horizontales.
 - **Entrée Films / Séries (TV)** : comme Réglages, ouvrir Films ou Séries (pilule ou `SideNavigation.pendingDiscoverType`) masque la pilule et met le focus
   sur la 1re affiche de la 1re rangée (`FocusZone.RESULTS`, jamais l'icône Filtres) ; tant que les rangées chargent, la barre garde le focus natif.
+  `RowsLayer` est recréé par type (`key(query, selectedType)`, focus redemandé) et le Hero n'attend pas `HERO_DEBOUNCE_MS` au 1er titre d'un type.
   Gauche depuis le bord → panneau Catégories, Gauche encore → pilule (inchangé).
 - **Filtres Films / Séries** (`DiscoverFilterSpecs.discoverChips`) : plus de puces Année (décennie/année) ni Langue ; `DiscoverFilterId` sans `YEAR`/`LANGUAGE`.
   L'état `decade`/`year`/`language` du `SearchViewModel` reste (jamais défini depuis l'UI). Libellés traduits via `values-fr`.
@@ -166,7 +170,9 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   → **signal 3** catégorie iptv-org (`IptvOrgCatalog`, `channels.json` lu en streaming, pays de la langue seulement, cache disque
   `filesDir/iptv_org_*.json` TTL 7 j ; `refreshIptvOrgCategories` jamais en LITE, échec/hors ligne silencieux, puis `autoSortCatalogVersion++` relance
   le tri ; le scan ne lit que le cache) → Autres. EPG et iptv-org ne sont consultés que pour les chaînes restées en Autres ; tout tourne sur IO.
-  Panneau TV (`CategorySidebar`) : « Actualiser EPG » = pilule à liseré accent (`SidebarRow(outlined = true)`), suivie du titre `EPG Dynamique` ;
+  Panneau TV (`CategorySidebar`) : « Actualiser EPG » = pilule à liseré accent (`SidebarRow(outlined = true)`) ; avec « Toutes les chaînes » et la bascule
+  « Catégories dynamiques EPG » (+ descriptif), elle est repliée derrière la ligne « Outils EPG » (flèche v/^, `epgToolsOpen`, fermée par défaut, OK déplie/replie),
+  placée après Favoris/sections `live:*` et avant le tri auto ; repliée, cette ligne porte le focus de la catégorie cachée sélectionnée. Titre `EPG Dynamique` au-dessus de la 1re section `live:*` ;
   titre `Tri automatique` au-dessus de la bascule (`SidebarTitle` : gras souligné, texte simple non focalisable) ; plus d'en-tête de section « AUTO ».
   Doublons : clé `liveNowChannelKey`, une entrée par chaîne (FHD > HD > inconnu > SD), 4K+ jamais fusionnée ; Favoris fusionnés aussi
   (`AutoSortRows.representativeId` + `autoSortRepresentatives`). Lecture : après échec des relances live, `nextVariant` enchaîne FHD → HD → SD (jamais en replay).
@@ -218,6 +224,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `unraid/`, `ca_profile.xml`, `templates/` restent : référencés par `scripts/*unraid*` (outillage ARVIO Web, hors APK).
 - **CI GitHub** : seul `actionlint.yml` est gardé. Les workflows ARVIO (déploiement web/Cloudflare `deploy-web`, `deploy-resolver`,
   image Unraid GHCR `unraid-web`, `build-check` des sites, `labeler`) sont supprimés : ils publiaient vers l'infrastructure d'ARVIO.
+- **Traitement audio global** (`util/AudioProcessing.kt`) : profils `AudioProfile` BALANCED (« Activé — Équilibré / réduction des pics ») / VOICE (« Voix claires ») / OFF, préférence appareil (SharedPreferences `otvo_audio_processing`, Réglages > Lecture ligne 67, OK fait défiler) ; sans choix : BALANCED, OFF en LITE. `AudioProcessingEffect(exoPlayer, boostMb)` dans `PlayerScreen` (Films/Séries, mobile inclus ; porte aussi l'amplification `volume_boost_db` et la bascule « normalisation » : **un seul** `LoudnessEnhancer` par session, un 2e partagerait le moteur et le couperait en se libérant) et `LiveTvScreen` (direct, replay, Sports) : suit `onAudioSessionIdChanged`, libère à la sortie. `LoudnessEnhancer` +5 dB min. (compresseur/limiteur intégré) + `Equalizer` 1-4 kHz en VOICE. **Jamais `DynamicsProcessing`** : il déclare `EFFECT_FLAG_VOLUME_CTRL` et bloquait Volume +/- sur la Shield. Tout échec = repli silencieux sans effet. Sans action en passthrough HDMI (AC3/E-AC3/DTS) et avec le moteur non-ExoPlayer.
 
 ## Build & Déploiement Shield
 - **Git** : `origin` = dépôt public de l'utilisateur `itschamo/oTVo` (branche `refonte-ui`, releases `v1.x` ; les tags locaux `v2.x` viennent d'ARVIO).

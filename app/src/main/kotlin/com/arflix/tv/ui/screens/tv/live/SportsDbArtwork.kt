@@ -110,10 +110,10 @@ internal object SportsDbArtwork {
         if (query.length < 3) return null
         val teams = splitTeams(query)
         if (teams == null) leagueFor("$title ${hint.orEmpty()}")?.let { return slotArt(context, it, startMs) }
+        val search = teams?.let { "${it.first} vs ${it.second}" } ?: query
         // "v2": misses cached before the competition fallback must not hide it for 24 h.
-        val key = "event|v2|" + (teams?.let { "${it.first} vs ${it.second}" } ?: query).lowercase(Locale.ROOT)
-        return cached(context, key) {
-            val json = searchEventJson(teams?.let { "${it.first} vs ${it.second}" } ?: query)
+        return cached(context, "event|v2|" + search.lowercase(Locale.ROOT)) {
+            val json = searchEventJson(search)
             val event = json?.let(::eventArt)
             when {
                 event?.image != null || event?.hasBadges == true -> event

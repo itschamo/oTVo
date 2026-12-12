@@ -257,6 +257,11 @@ fun AppNavigation(
     SideEffect { KidsNavigation.hideLiveTv = isKidsProfile }
     val navigateTopLevel: (String) -> Unit = navigate@{ route ->
         if (isKidsProfile && route.substringBefore('?') in com.arflix.tv.util.KIDS_HIDDEN_NAVIGATION_SECTIONS) return@navigate
+        // TV and Sports share the `tv` route and its restored state: say which one was asked for.
+        if (route == Screen.Tv.createRoute()) {
+            val nav = com.arflix.tv.ui.components.SideNavigation
+            nav.pendingTvGuide = !nav.pendingSports
+        }
         navController.navigate(route) {
             popUpTo(Screen.Home.route) { saveState = true }
             launchSingleTop = true
@@ -298,6 +303,7 @@ fun AppNavigation(
     }
 
     val navigateHome: () -> Unit = {
+        com.arflix.tv.ui.components.SideNavigation.pendingHomeReset = true
         // Pop back to the EXISTING Home entry rather than replacing it.
         //
         // navigateTopLevel uses popUpTo(Home) with inclusive = false, so Home is still on the back

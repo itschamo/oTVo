@@ -591,6 +591,8 @@ class HomeViewModel @Inject constructor(
 
     private fun observeIptvVodHomeRows() {
         viewModelScope.launch(Dispatchers.IO) {
+            // Last rows from disk first: "New movies" is Home's 1st row from the first frame, not ~3 s later.
+            if (_iptvVodHomeRows.value.isEmpty()) _iptvVodHomeRows.value = loadIptvVodRowsCache()
             iptvRepository.observeConfig().distinctUntilChanged().collectLatest {
                 // Let the regular Home rows load first; the VOD list can be a large download.
                 delay(3_000L)
@@ -599,10 +601,12 @@ class HomeViewModel @Inject constructor(
                 // a superseded load must not publish empty rows over the next one.
                 val movies = mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, limit)
                 val series = mediaRepository.loadIptvVodHomeRow(MediaType.TV, limit)
-                _iptvVodHomeRows.value = listOfNotNull(
+                val rows = listOfNotNull(
                     Category(IPTV_VOD_MOVIES_ROW_ID, "New movies", movies).takeIf { movies.isNotEmpty() },
                     Category(IPTV_VOD_SERIES_ROW_ID, "New series", series).takeIf { series.isNotEmpty() },
                 )
+                _iptvVodHomeRows.value = rows
+                if (rows.isNotEmpty()) persistIptvVodRowsCache(rows)
                 com.arflix.tv.data.repository.LauncherVodChannels.publish(context, movies, series)
             }
         }
@@ -1669,6 +1673,29 @@ class HomeViewModel @Inject constructor(
         if (json.isBlank()) return emptyList()
         val parsed = com.arflix.tv.data.repository.decodeContinueWatchingCache(json, gson)
         parsed.filter { it.id > 0 && it.title.isNotBlank() }.take(Constants.MAX_CONTINUE_WATCHING)
+    }.getOrDefault(emptyList())
+
+    private fun iptvVodRowsCacheFile(): java.io.File {
+        val profileId = profileManager.getProfileIdSync().ifBlank { "default" }
+            .replace(HomeVMRegexes.ALPHANUMERIC_REGEX, "_")
+        return java.io.File(context.cacheDir, "home_iptv_vod_rows_$profileId.json")
+    }
+
+    private fun persistIptvVodRowsCache(rows: List<Category>) {
+        runCatching {
+            iptvVodRowsCacheFile().writeText(gson.toJson(compactHomeCategoriesForCache(rows, homeCacheItemsPerCategory)))
+        }
+    }
+
+    private fun loadIptvVodRowsCache(): List<Category> = runCatching {
+        val file = iptvVodRowsCacheFile()
+        if (!file.exists() || file.length() > maxCategoriesCacheBytes) return emptyList()
+        val type = com.google.gson.reflect.TypeToken
+            .getParameterized(MutableList::class.java, Category::class.java).type
+        val parsed: List<Category> = gson.fromJson(file.readText(), type) ?: emptyList()
+        parsed.filter { it.id == IPTV_VOD_MOVIES_ROW_ID || it.id == IPTV_VOD_SERIES_ROW_ID }
+            .map { cat -> cat.copy(items = cat.items.filter { it.title.isNotBlank() }.onEach { mediaRepository.cacheItem(it) }) }
+            .filter { it.items.isNotEmpty() }
     }.getOrDefault(emptyList())
 
     private fun loadCategoriesCache(): List<Category> {

@@ -61,4 +61,9 @@
     <string name="add_later">Adaugă filme și seriale pentru mai târziu</string>
     <string name="sources_available">surse disponibile</string>
     <string name="ends_at">Se termină la</string>
+    <string name="audio_processing">Procesare audio</string>
+    <string name="audio_processing_desc">Egalizator și nivelarea volumului pentru toate playerele: uniformizează volumul între canale și atenuează vârfurile.</string>
+    <string name="audio_profile_balanced">Activat — Echilibrat / reducerea vârfurilor</string>
+    <string name="audio_profile_voice">Voci clare</string>
+    <string name="audio_profile_off">Dezactivat</string>
 </resources>

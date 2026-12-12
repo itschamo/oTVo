@@ -61,4 +61,9 @@
     <string name="add_later">Lisää elokuvia ja sarjoja myöhemmäksi</string>
     <string name="sources_available">lähdettä saatavilla</string>
     <string name="ends_at">Päättyy</string>
+    <string name="audio_processing">Äänenkäsittely</string>
+    <string name="audio_processing_desc">Taajuuskorjain ja äänenvoimakkuuden tasaus kaikissa soittimissa: tasoittaa kanavien eroja ja vaimentaa kovia piikkejä.</string>
+    <string name="audio_profile_balanced">Päällä — Tasapainoinen / piikkien vaimennus</string>
+    <string name="audio_profile_voice">Selkeät äänet</string>
+    <string name="audio_profile_off">Pois</string>
 </resources>

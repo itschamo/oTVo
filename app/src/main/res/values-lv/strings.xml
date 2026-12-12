@@ -61,4 +61,9 @@
     <string name="add_later">Pievienojiet filmas un pārraides vēlākam</string>
     <string name="sources_available">avoti pieejami</string>
     <string name="ends_at">Beidzas</string>
+    <string name="audio_processing">Audio apstrāde</string>
+    <string name="audio_processing_desc">Ekvalaizers un skaļuma izlīdzināšana visiem atskaņotājiem: izlīdzina līmeni starp kanāliem un mīkstina skaļus maksimumus.</string>
+    <string name="audio_profile_balanced">Ieslēgts — Līdzsvarots / maksimumu samazināšana</string>
+    <string name="audio_profile_voice">Skaidras balsis</string>
+    <string name="audio_profile_off">Izslēgts</string>
 </resources>

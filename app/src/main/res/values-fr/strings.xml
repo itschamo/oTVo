@@ -1196,6 +1196,7 @@
     <string name="live_auto_sort_enable">Activer le tri automatique</string>
     <string name="live_auto_sort_disable">Revenir au tri du fournisseur</string>
     <string name="live_section_dynamic_epg">EPG Dynamique</string>
+    <string name="live_epg_tools">Outils EPG</string>
     <string name="live_now_toggle">Catégories dynamiques EPG</string>
     <string name="live_now_toggle_on">Activées : sections selon le programme en cours</string>
     <string name="live_now_toggle_off">Désactivées : aucun scan du guide, économise les ressources</string>
@@ -2385,4 +2386,9 @@
     <string name="sports_reminder_starts_at">Début à %s</string>
     <string name="sports_reminder_active">Rappel programmé</string>
     <string name="sports_reminder_channel_name">Rappels sportifs</string>
+    <string name="audio_processing">Traitement audio</string>
+    <string name="audio_processing_desc">Égaliseur et nivellement du volume pour tous les lecteurs : lisse les écarts entre chaînes et atténue les pics sonores.</string>
+    <string name="audio_profile_balanced">Activé — Équilibré / réduction des pics</string>
+    <string name="audio_profile_voice">Voix claires</string>
+    <string name="audio_profile_off">Désactivé</string>
 </resources>

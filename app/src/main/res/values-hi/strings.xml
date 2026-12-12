@@ -61,4 +61,9 @@
     <string name="add_later">बाद में देखने के लिए फिल्में और शो जोड़ें</string>
     <string name="sources_available">स्रोत उपलब्ध</string>
     <string name="ends_at">समाप्त</string>
+    <string name="audio_processing">ऑडियो प्रोसेसिंग</string>
+    <string name="audio_processing_desc">सभी प्लेयर के लिए इक्वलाइज़र और वॉल्यूम समतलीकरण: चैनलों के बीच अंतर कम करता है और तेज़ उछाल को नरम करता है।</string>
+    <string name="audio_profile_balanced">चालू — संतुलित / उछाल में कमी</string>
+    <string name="audio_profile_voice">साफ़ आवाज़ें</string>
+    <string name="audio_profile_off">बंद</string>
 </resources>

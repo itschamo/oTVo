@@ -1919,6 +1919,7 @@
     <string name="live_auto_sort_enable">Automatische Sortierung aktivieren</string>
     <string name="live_auto_sort_disable">Zur Anbieter-Reihenfolge zurück</string>
     <string name="live_section_dynamic_epg">Dynamischer EPG</string>
+    <string name="live_epg_tools">EPG-Werkzeuge</string>
     <string name="live_now_toggle">Dynamische EPG-Kategorien</string>
     <string name="live_now_toggle_on">An: Bereiche nach laufendem Programm</string>
     <string name="live_now_toggle_off">Aus: kein Guide-Scan, spart Ressourcen</string>
@@ -1933,4 +1934,9 @@
     <string name="live_auto_music">Musik</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Sonstige</string>
+    <string name="audio_processing">Audioverarbeitung</string>
+    <string name="audio_processing_desc">Equalizer und Lautstärkeausgleich für alle Player: gleicht Pegel zwischen Sendern aus und dämpft laute Spitzen.</string>
+    <string name="audio_profile_balanced">An — Ausgewogen / Spitzenreduzierung</string>
+    <string name="audio_profile_voice">Klare Stimmen</string>
+    <string name="audio_profile_off">Aus</string>
 </resources>

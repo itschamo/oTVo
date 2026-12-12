@@ -61,4 +61,9 @@
     <string name="add_later">بعد میں دیکھنے کے لیے فلمیں اور شوز شامل کریں</string>
     <string name="sources_available">ذرائع دستیاب</string>
     <string name="ends_at">ختم ہوگا</string>
+    <string name="audio_processing">آڈیو پروسیسنگ</string>
+    <string name="audio_processing_desc">تمام پلیئرز کے لیے ایکولائزر اور آواز کی سطح برابر کرنا: چینلز کے فرق کو ہموار اور تیز چوٹیوں کو نرم کرتا ہے۔</string>
+    <string name="audio_profile_balanced">آن — متوازن / چوٹی میں کمی</string>
+    <string name="audio_profile_voice">صاف آوازیں</string>
+    <string name="audio_profile_off">آف</string>
 </resources>

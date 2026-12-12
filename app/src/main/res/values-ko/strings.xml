@@ -64,6 +64,7 @@
     <string name="live_auto_sort_enable">자동 정렬 켜기</string>
     <string name="live_auto_sort_disable">제공업체 순서로 돌아가기</string>
     <string name="live_section_dynamic_epg">다이내믹 EPG</string>
+    <string name="live_epg_tools">EPG 도구</string>
     <string name="live_now_toggle">다이내믹 EPG 카테고리</string>
     <string name="live_now_toggle_on">켜짐: 현재 방송 기준 섹션</string>
     <string name="live_now_toggle_off">꺼짐: 편성표 스캔 없음, 리소스 절약</string>
@@ -78,4 +79,9 @@
     <string name="live_auto_music">음악</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">기타</string>
+    <string name="audio_processing">오디오 처리</string>
+    <string name="audio_processing_desc">모든 플레이어에 이퀄라이저와 음량 평준화 적용: 채널 간 음량 차이를 줄이고 큰 피크를 완화합니다.</string>
+    <string name="audio_profile_balanced">켜기 — 균형 / 피크 감소</string>
+    <string name="audio_profile_voice">선명한 음성</string>
+    <string name="audio_profile_off">끄기</string>
 </resources>

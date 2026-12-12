@@ -61,4 +61,9 @@
     <string name="add_later">Voeg flieks en programme by vir later</string>
     <string name="sources_available">bronne beskikbaar</string>
     <string name="ends_at">Eindig om</string>
+    <string name="audio_processing">Klankverwerking</string>
+    <string name="audio_processing_desc">Gelykmaker en volume-egalisering vir alle spelers: maak die vlak tussen kanale gelyk en versag harde pieke.</string>
+    <string name="audio_profile_balanced">Aan — Gebalanseer / piekvermindering</string>
+    <string name="audio_profile_voice">Helder stemme</string>
+    <string name="audio_profile_off">Af</string>
 </resources>

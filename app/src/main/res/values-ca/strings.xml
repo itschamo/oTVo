@@ -61,4 +61,9 @@
     <string name="add_later">Afegeix pel·lícules i sèries per veure més tard</string>
     <string name="sources_available">fonts disponibles</string>
     <string name="ends_at">Acaba a les</string>
+    <string name="audio_processing">Processament d\'àudio</string>
+    <string name="audio_processing_desc">Equalitzador i anivellament del volum per a tots els reproductors: iguala el volum entre canals i suavitza els pics.</string>
+    <string name="audio_profile_balanced">Activat — Equilibrat / reducció de pics</string>
+    <string name="audio_profile_voice">Veus clares</string>
+    <string name="audio_profile_off">Desactivat</string>
 </resources>

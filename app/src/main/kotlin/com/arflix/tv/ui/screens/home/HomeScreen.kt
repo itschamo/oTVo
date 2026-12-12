@@ -942,21 +942,7 @@ fun HomeScreen(
         val (newMovies, others) = rows.partition { it.id == HomeViewModel.IPTV_VOD_MOVIES_ROW_ID }
         newMovies + others
     }
-    val displayHeroItem = uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
-        ?: if (uiState.categories.isEmpty()) {
-            // Only fall through to first-row hero while the ViewModel is still
-            // publishing its initial categories. Once categories are populated,
-            // the hero-update LaunchedEffect drives heroItem from focused cards.
-            displayCategories.firstOrNull()?.items?.firstOrNull()
-        } else {
-            null
-        }
-    val displayHeroLogo = homeHeroLogo(
-        displayHeroItem, uiState.heroLogoUrl, preloadedHeroItem, preloadedHeroLogoUrl
-    )
-    val displayHeroOverview = uiState.heroOverviewOverride
     val latestDisplayCategories by rememberUpdatedState(displayCategories)
-    val latestDisplayHeroItem by rememberUpdatedState(displayHeroItem)
 
     val context = LocalContext.current
     val openSportsHomeItem: (MediaItem) -> Unit = { item ->
@@ -1052,6 +1038,29 @@ fun HomeScreen(
 
     val focusedCategory = displayCategories.getOrNull(focusState.currentRowIndex)
     val focusedHomeItem = focusedCategory?.items?.getOrNull(focusState.currentItemIndex)
+    // TV, avant toute touche : le Hero suit l'affiche sélectionnée (1re nouveauté) dès le 1er rendu, jamais
+    // un héros en cache ou semé par un chargement de fond (image résiduelle d'un autre titre).
+    val displayHeroItem = if (!isMobile && !focusState.userHasNavigated) {
+        // Calculé depuis les rangées elles-mêmes : pas d'image de retard quand « Nouveautés Films » arrive en tête.
+        (displayCategories.getOrNull(preferredHomeStartRowIndex(displayCategories))?.items
+            ?.let(::navigableHomeItems)?.firstOrNull() ?: focusedHomeItem)?.takeIf { !it.isPlaceholder }
+    } else uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
+        ?: if (uiState.categories.isEmpty()) {
+            // Only fall through to first-row hero while the ViewModel is still
+            // publishing its initial categories. Once categories are populated,
+            // the hero-update LaunchedEffect drives heroItem from focused cards.
+            displayCategories.firstOrNull()?.items?.firstOrNull()
+        } else {
+            null
+        }
+    // Logo et résumé du ViewModel seulement s'ils décrivent bien le titre affiché.
+    val heroFromViewModel = uiState.heroItem.isSameHomeHero(displayHeroItem)
+    val displayHeroLogo = homeHeroLogo(
+        displayHeroItem, uiState.heroLogoUrl.takeIf { heroFromViewModel }, preloadedHeroItem, preloadedHeroLogoUrl
+    )
+    val displayHeroOverview = uiState.heroOverviewOverride.takeIf { heroFromViewModel }
+    // Clé du héros du ViewModel : tant qu'il diffère de l'affiche affichée, le ViewModel est mis à jour (logo, résumé).
+    val latestDisplayHeroItem by rememberUpdatedState(uiState.heroItem ?: displayHeroItem)
     // Reserve space before metadata arrives, keeping the rail still while a trailer loads.
     val reserveTrailerSpace = !isMobile && uiState.trailerAutoPlay && uiState.trailerInCards &&
         focusedCategory?.id != "continue_watching" && focusedHomeItem != null &&
@@ -2556,6 +2565,15 @@ internal fun HomeInputLayer(
         focusState.returnToStart(categories, SystemClock.elapsedRealtime())
     }
 
+    // Arrivée depuis une autre section (pilule) : 1re rangée « Nouveautés Films », 1er titre, défilement remis en haut.
+    LaunchedEffect(com.arflix.tv.ui.components.SideNavigation.pendingHomeReset, categories.isNotEmpty()) {
+        if (!com.arflix.tv.ui.components.SideNavigation.pendingHomeReset || categories.isEmpty()) return@LaunchedEffect
+        com.arflix.tv.ui.components.SideNavigation.pendingHomeReset = false
+        // Instant 0 et « pas encore navigué » : le Hero affiche aussitôt le 1er titre, comme au démarrage.
+        focusState.returnToStart(categories, 0L)
+        focusState.userHasNavigated = false
+    }
+
     fun shortBack() {
         selectPressedInHome = false
         selectDownAtMs = 0L
@@ -2620,10 +2638,14 @@ internal fun HomeInputLayer(
         // Before any input, Home starts on its preferred row.
         if (!focusState.userHasNavigated && !focusState.isSidebarFocused && !focusState.isHeroFocused) {
             val preferredStartRow = preferredHomeStartRowIndex(categories)
-            if (focusState.currentRowIndex != preferredStartRow) {
+            // Comparer aussi l'id : « Nouveautés Films » insérée en tête garde l'index 0 mais change de rangée.
+            if (focusState.currentRowIndex != preferredStartRow ||
+                focusState.preferredCategoryId != categories.getOrNull(preferredStartRow)?.id
+            ) {
                 focusState.currentRowIndex = preferredStartRow
                 focusState.currentItemIndex = 0
                 focusState.preferredCategoryId = categories.getOrNull(preferredStartRow)?.id
+                focusState.scrollResetRequest++
             }
         }
 
@@ -3591,10 +3613,12 @@ private fun TvHomeRowsLayer(
 
             val recentUserNav = focusState.lastNavEventTime > 0L &&
                 (SystemClock.elapsedRealtime() - focusState.lastNavEventTime) <= fastScrollThresholdMs
-            if (!initialPlacement && !recentUserNav) return@LaunchedEffect
+            // Une rangée insérée en tête après coup (« Nouveautés Films ») décale la liste d'un cran : la remise à zéro doit s'appliquer.
+            val resetPending = appliedScrollReset != focusState.scrollResetRequest
+            if (!initialPlacement && !recentUserNav && !resetPending) return@LaunchedEffect
 
             val jumpDistance = abs(targetIndex - currentIndex)
-            if (initialPlacement || jumpDistance > 7 || appliedScrollReset != focusState.scrollResetRequest) {
+            if (initialPlacement || jumpDistance > 7 || resetPending) {
                 listState.scrollToItem(index = targetIndex, scrollOffset = 0)
             } else {
                 if (smoothScrolling) {

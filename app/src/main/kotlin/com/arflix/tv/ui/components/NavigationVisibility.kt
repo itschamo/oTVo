@@ -24,6 +24,10 @@ object SideNavigation {
     var open: (SidebarItem) -> Unit = {}
     var pendingDiscoverType by mutableStateOf<com.arflix.tv.ui.screens.search.DiscoverType?>(null)
     var pendingSports by mutableStateOf(false)
+    /** Plain TV opened: Live TV leaves a restored Sports view (same `tv` route) for its categories. */
+    var pendingTvGuide by mutableStateOf(false)
+    /** Set when another section opens Home: Home restarts on its first row instead of the restored scroll. */
+    var pendingHomeReset by mutableStateOf(false)
     /** The side navigation shown with focus; MainActivity turns Up/Down into moves along it. */
     @Volatile var focusOwner: Any? = null
 }

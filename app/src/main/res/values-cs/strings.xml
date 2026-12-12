@@ -67,6 +67,7 @@
     <string name="live_auto_sort_enable">Zapnout automatické řazení</string>
     <string name="live_auto_sort_disable">Zpět na pořadí poskytovatele</string>
     <string name="live_section_dynamic_epg">Dynamický EPG</string>
+    <string name="live_epg_tools">Nástroje EPG</string>
     <string name="live_now_toggle">Dynamické kategorie EPG</string>
     <string name="live_now_toggle_on">Zapnuto: sekce podle právě vysílaných pořadů</string>
     <string name="live_now_toggle_off">Vypnuto: žádné procházení průvodce, šetří prostředky</string>
@@ -81,4 +82,9 @@
     <string name="live_auto_music">Hudba</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Ostatní</string>
+    <string name="audio_processing">Zpracování zvuku</string>
+    <string name="audio_processing_desc">Ekvalizér a vyrovnání hlasitosti pro všechny přehrávače: vyrovná rozdíly mezi kanály a ztlumí hlasité špičky.</string>
+    <string name="audio_profile_balanced">Zapnuto — Vyvážené / omezení špiček</string>
+    <string name="audio_profile_voice">Čisté hlasy</string>
+    <string name="audio_profile_off">Vypnuto</string>
 </resources>

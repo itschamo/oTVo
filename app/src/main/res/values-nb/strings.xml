@@ -61,4 +61,9 @@
     <string name="add_later">Legg til filmer og serier for senere</string>
     <string name="sources_available">kilder tilgjengelig</string>
     <string name="ends_at">Slutter kl.</string>
+    <string name="audio_processing">Lydbehandling</string>
+    <string name="audio_processing_desc">Equalizer og volumutjevning for alle avspillere: jevner ut nivået mellom kanaler og demper høye topper.</string>
+    <string name="audio_profile_balanced">På — Balansert / toppreduksjon</string>
+    <string name="audio_profile_voice">Klare stemmer</string>
+    <string name="audio_profile_off">Av</string>
 </resources>

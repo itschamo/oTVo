@@ -61,4 +61,9 @@
     <string name="add_later">เพิ่มภาพยนตร์และรายการไว้ดูภายหลัง</string>
     <string name="sources_available">แหล่งที่มาใช้ได้</string>
     <string name="ends_at">สิ้นสุดเวลา</string>
+    <string name="audio_processing">การประมวลผลเสียง</string>
+    <string name="audio_processing_desc">อีควอไลเซอร์และการปรับระดับเสียงสำหรับทุกเครื่องเล่น: ปรับเสียงระหว่างช่องให้เท่ากันและลดเสียงที่ดังกระชาก</string>
+    <string name="audio_profile_balanced">เปิด — สมดุล / ลดเสียงกระชาก</string>
+    <string name="audio_profile_voice">เสียงพูดชัด</string>
+    <string name="audio_profile_off">ปิด</string>
 </resources>

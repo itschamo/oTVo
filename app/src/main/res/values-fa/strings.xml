@@ -61,4 +61,9 @@
     <string name="add_later">فیلم‌ها و سریال‌ها را برای بعد اضافه کنید</string>
     <string name="sources_available">منبع موجود</string>
     <string name="ends_at">پایان در</string>
+    <string name="audio_processing">پردازش صدا</string>
+    <string name="audio_processing_desc">اکولایزر و یکسان‌سازی بلندی صدا برای همه پخش‌کننده‌ها: تفاوت صدای کانال‌ها را هموار و اوج‌های بلند را نرم می‌کند.</string>
+    <string name="audio_profile_balanced">روشن — متعادل / کاهش اوج</string>
+    <string name="audio_profile_voice">صداهای واضح</string>
+    <string name="audio_profile_off">خاموش</string>
 </resources>

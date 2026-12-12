@@ -61,4 +61,9 @@
     <string name="add_later">Dodaj filmy i seriale na później</string>
     <string name="sources_available">źródeł dostępnych</string>
     <string name="ends_at">Kończy się o</string>
+    <string name="audio_processing">Przetwarzanie dźwięku</string>
+    <string name="audio_processing_desc">Korektor i wyrównywanie głośności we wszystkich odtwarzaczach: wyrównuje poziom między kanałami i łagodzi głośne szczyty.</string>
+    <string name="audio_profile_balanced">Wł. — Zrównoważony / redukcja szczytów</string>
+    <string name="audio_profile_voice">Wyraźne głosy</string>
+    <string name="audio_profile_off">Wył.</string>
 </resources>

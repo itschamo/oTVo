@@ -1556,6 +1556,7 @@
     <string name="live_auto_sort_enable">Ativar ordenação automática</string>
     <string name="live_auto_sort_disable">Voltar à ordem do fornecedor</string>
     <string name="live_section_dynamic_epg">EPG dinâmico</string>
+    <string name="live_epg_tools">Ferramentas EPG</string>
     <string name="live_now_toggle">Categorias dinâmicas EPG</string>
     <string name="live_now_toggle_on">Ativadas: secções conforme o que está no ar</string>
     <string name="live_now_toggle_off">Desativadas: sem análise do guia, poupa recursos</string>
@@ -1570,4 +1571,9 @@
     <string name="live_auto_music">Música</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Outros</string>
+    <string name="audio_processing">Processamento de áudio</string>
+    <string name="audio_processing_desc">Equalizador e nivelamento de volume em todos os leitores: uniformiza o volume entre canais e suaviza picos.</string>
+    <string name="audio_profile_balanced">Ativado — Equilibrado / redução de picos</string>
+    <string name="audio_profile_voice">Vozes nítidas</string>
+    <string name="audio_profile_off">Desativado</string>
 </resources>

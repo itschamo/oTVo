@@ -61,4 +61,9 @@
     <string name="add_later">Thêm phim và chương trình để xem sau</string>
     <string name="sources_available">nguồn có sẵn</string>
     <string name="ends_at">Kết thúc lúc</string>
+    <string name="audio_processing">Xử lý âm thanh</string>
+    <string name="audio_processing_desc">Bộ cân bằng và san bằng âm lượng cho mọi trình phát: làm đều âm lượng giữa các kênh và giảm các đỉnh âm lớn.</string>
+    <string name="audio_profile_balanced">Bật — Cân bằng / giảm đỉnh</string>
+    <string name="audio_profile_voice">Giọng nói rõ</string>
+    <string name="audio_profile_off">Tắt</string>
 </resources>

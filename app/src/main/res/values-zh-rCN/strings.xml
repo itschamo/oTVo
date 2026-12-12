@@ -64,6 +64,7 @@
     <string name="live_auto_sort_enable">开启自动排序</string>
     <string name="live_auto_sort_disable">恢复提供商排序</string>
     <string name="live_section_dynamic_epg">动态 EPG</string>
+    <string name="live_epg_tools">EPG 工具</string>
     <string name="live_now_toggle">动态 EPG 分类</string>
     <string name="live_now_toggle_on">开启：按正在播出的节目分区</string>
     <string name="live_now_toggle_off">关闭：不扫描节目单，节省资源</string>
@@ -78,4 +79,9 @@
     <string name="live_auto_music">音乐</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">其他</string>
+    <string name="audio_processing">音频处理</string>
+    <string name="audio_processing_desc">为所有播放器提供均衡器和音量平衡：平滑频道间的音量差异并削弱突发的响亮峰值。</string>
+    <string name="audio_profile_balanced">开启 — 均衡 / 削峰</string>
+    <string name="audio_profile_voice">清晰人声</string>
+    <string name="audio_profile_off">关闭</string>
 </resources>

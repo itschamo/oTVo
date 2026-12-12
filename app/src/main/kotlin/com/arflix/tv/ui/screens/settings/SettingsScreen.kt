@@ -357,7 +357,8 @@ internal fun tvGeneralRowsForSection(section: String): List<Int> {
             (if (BuildConfig.AUDIO_SYNC_AVAILABLE) listOf(48) else emptyList()) +
             listOf(39, 9, 45)
         "ai_subtitles" -> listOf(28, 29, 30, 31, 32, 33) + LIVE_AI_SUBS_ROWS
-        "playback" -> listOf(10, 11, 12, 43, 44, 55, 13, 14, 34, 37, 16, 15, 40, 27, 53, 54, 60)
+        // 67: global audio processing (equaliser / peak reduction).
+        "playback" -> listOf(10, 11, 12, 43, 44, 55, 13, 14, 34, 37, 16, 15, 40, 27, 67, 53, 54, 60)
         // 66: Android TV launcher rows (Nouveautés Films / Séries).
         "appearance" -> listOf(17, 50, 18, 20, 21, 24, 23, 22, 41, 46, 36, 47, 66, 56, 57) +
             (if (com.arflix.tv.ui.components.KidsNavigation.hideLiveTv) emptyList() else listOf(58)) + 59
@@ -1507,6 +1508,7 @@ fun SettingsScreen(
                                                         context, !com.arflix.tv.data.repository.LauncherVodChannels.isEnabled(context))
                                                 }
                                                 27 -> viewModel.cycleVolumeBoost()
+                                                67 -> com.arflix.tv.util.AudioProcessing.cycle(context)
                                                 28 -> viewModel.setSubtitleAiEnabled(!uiState.subtitleAiEnabled)
                                                 29 -> showAiModelDialog = true
                                                 30 -> viewModel.setSubtitleAiAutoSelect(!uiState.subtitleAiAutoSelect)
@@ -6648,6 +6650,12 @@ private fun TvGeneralSettingsRows(
                     onClick = onVolumeBoostClick,
                     modifier = Modifier.settingsFocusSlot(localIndex)
                 )
+                67 -> {
+                    val audioContext = LocalContext.current
+                    SettingsRow(Icons.Default.VolumeUp, stringResource(R.string.audio_processing), stringResource(R.string.audio_processing_desc),
+                        stringResource(com.arflix.tv.util.AudioProcessing.profile(audioContext).labelRes), focusedIndex == localIndex,
+                        { com.arflix.tv.util.AudioProcessing.cycle(audioContext) }, Modifier.settingsFocusSlot(localIndex))
+                }
                 28 -> SettingsToggleRow(stringResource(R.string.ai_subtitle_translation_title), stringResource(R.string.ai_subtitle_translation_desc), subtitleAiEnabled, focusedIndex == localIndex, onSubtitleAiEnabledToggle, Modifier.settingsFocusSlot(localIndex))
                 29 -> SettingsRow(
                     icon = Icons.Default.AutoAwesome,

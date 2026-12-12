@@ -425,9 +425,9 @@ fun SearchScreen(
             }
         }
     }
-    LaunchedEffect(focusZone, activeCategories.isNotEmpty(), gridItems.isNotEmpty(), (uiState.gridLoadFailed || uiState.gridScanPaused), isSearchEditing) {
+    LaunchedEffect(focusZone, activeCategories.isNotEmpty(), gridItems.isNotEmpty(), (uiState.gridLoadFailed || uiState.gridScanPaused), isSearchEditing, uiState.selectedType) {
         if (!isTouchDevice && focusZone == FocusZone.RESULTS && (activeCategories.isNotEmpty() || gridItems.isNotEmpty() || (uiState.gridLoadFailed || uiState.gridScanPaused)) && !isSearchEditing) {
-            resultsFocusRequester.requestFocus()
+            runCatching { resultsFocusRequester.requestFocus() }
         }
     }
 
@@ -1269,7 +1269,8 @@ fun SearchScreen(
         LaunchedEffect(focusedRowItem?.mediaType, focusedRowItem?.id) {
             val item = focusedRowItem ?: return@LaunchedEffect
             // Rapid D-pad moves cancel this before any image or metadata is requested.
-            if (heroItem != null) delay(HERO_DEBOUNCE_MS)
+            // Pas d'attente au 1er titre d'un type (entrée Films/Séries) : le Hero suit sans appui D-pad.
+            if (heroItem != null && heroItem?.mediaType == item.mediaType) delay(HERO_DEBOUNCE_MS)
             heroItem = item
             viewModel.loadHeroDetails(item)
         }
@@ -1491,7 +1492,8 @@ fun SearchScreen(
                         )
                     }
                     // Row-based content (discover rows or search results) - HomeScreen pattern
-                    key(uiState.query) { RowsLayer(
+                    // Films ↔ Séries : nouvelle liste, placée d'emblée sur la 1re rangée (pas le défilement de l'autre type).
+                    key(uiState.query, uiState.selectedType) { RowsLayer(
                         heroMode = tvBrowse,
                         gridColumns = if (browseGridMode) BROWSE_GRID_COLUMNS else null,
                         categories = activeCategories,

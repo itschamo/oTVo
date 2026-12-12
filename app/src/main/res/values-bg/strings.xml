@@ -61,4 +61,9 @@
     <string name="add_later">Добавете филми и сериали за по-късно</string>
     <string name="sources_available">източника налични</string>
     <string name="ends_at">Свършва в</string>
+    <string name="audio_processing">Обработка на звука</string>
+    <string name="audio_processing_desc">Еквалайзер и изравняване на силата за всички плейъри: изравнява нивото между каналите и смекчава силните пикове.</string>
+    <string name="audio_profile_balanced">Вкл. — Балансирано / намаляване на пиковете</string>
+    <string name="audio_profile_voice">Ясни гласове</string>
+    <string name="audio_profile_off">Изкл.</string>
 </resources>

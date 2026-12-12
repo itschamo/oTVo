@@ -195,6 +195,8 @@ fun CategorySidebar(
     val contentVisible = if (fixedViewport) LocalLiveDrawerVisible.current else expanded || contentAlpha > 0f
     var expandedCountry by rememberSaveable { mutableStateOf<String?>(null) }
     var expandedAll by rememberSaveable { mutableStateOf(false) }
+    // Actualiser EPG, Toutes les chaînes et la bascule EPG dynamique restent repliés derrière une ligne « v ».
+    var epgToolsOpen by rememberSaveable { mutableStateOf(false) }
     var expandedPlaylistIds by rememberSaveable {
         mutableStateOf(
             playlistSections.firstOrNull { section ->
@@ -315,6 +317,12 @@ fun CategorySidebar(
     val visibleTopCategories = remember(tree.top) {
         tree.top.distinctBy { it.id }.filter { it.id != "fav" || it.count > 0 }
     }
+    val epgToolsTop = remember(visibleTopCategories, onRefreshEpg != null) {
+        visibleTopCategories.filter { it.id == "all" || (it.id == "recent" && onRefreshEpg != null) }
+    }
+    // Favoris et sections dynamiques restent visibles au-dessus de la ligne repliable.
+    val otherTop = remember(visibleTopCategories, epgToolsTop) { visibleTopCategories.filterNot { it in epgToolsTop } }
+    val selectedInEpgTools = epgToolsTop.any { it.containsId(selectedId) }
     // Deduplicated once per tree change instead of on every LazyColumn content pass
     // (each D-pad focus move recomposes the sidebar).
     val distinctGlobalCategories = remember(tree.global.categories) { tree.global.categories.distinctBy { it.id } }
@@ -654,7 +662,7 @@ fun CategorySidebar(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                itemsIndexed(visibleTopCategories, key = { _, cat -> "top:${cat.id}" }, contentType = { _, _ -> "CategorySidebar.visibleTopCategories" }) { index, cat ->
+                val topCategoryItem: @Composable (Int, LiveCategory, List<LiveCategory>) -> Unit = { index, cat, rows ->
                     val isAllGroup = cat.id == "all" && cat.children.isNotEmpty()
                     val isOpen = isAllGroup && expandedAll
                     val itemKey = "top:${cat.id}"
@@ -662,11 +670,14 @@ fun CategorySidebar(
                         key = itemKey,
                         id = cat.id,
                         selectedId = selectedId,
-                        isTopFirst = index == 0,
+                        isTopFirst = index == 0 && rows === otherTop,
                         selectedCategoryFocusRequester = selectedCategoryFocusRequester,
                         firstCategoryFocusRequester = firstCategoryFocusRequester,
                         categoryFocusRequesters = categoryFocusRequesters,
                     )
+                    if (isLiveNowCategoryId(cat.id) && rows.getOrNull(index - 1)?.let { isLiveNowCategoryId(it.id) } != true) {
+                        SidebarTitle(stringResource(R.string.live_section_dynamic_epg), contentVisible)
+                    }
                     val isEpgRefreshRow = cat.id == "recent" && onRefreshEpg != null
                     if (isEpgRefreshRow) {
                         SidebarRow(
@@ -694,7 +705,6 @@ fun CategorySidebar(
                             },
                             outlined = true,
                         )
-                        if (liveNowEnabled != false) SidebarTitle(stringResource(R.string.live_section_dynamic_epg), contentVisible)
                     } else SidebarRow(
                         label = liveCategoryDisplayLabel(cat),
                         count = cat.count,
@@ -784,7 +794,42 @@ fun CategorySidebar(
                         }
                     }
                 }
-                if (liveNowEnabled != null) {
+                itemsIndexed(otherTop, key = { _, cat -> "top:${cat.id}" }, contentType = { _, _ -> "CategorySidebar.visibleTopCategories" }) { index, cat ->
+                    topCategoryItem(index, cat, otherTop)
+                }
+                if (epgToolsTop.isNotEmpty() || liveNowEnabled != null) {
+                    item(key = "epg-tools-fold", contentType = "CategorySidebar.epgToolsFold") {
+                        val foldKey = "epg-tools-fold"
+                        SidebarRow(
+                            label = stringResource(R.string.live_epg_tools),
+                            count = 0,
+                            icon = if (epgToolsOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            active = false,
+                            expanded = contentVisible,
+                            // Replié, la ligne tient lieu de la catégorie sélectionnée qu'elle cache (cible du focus de retour).
+                            focusRequester = rememberCategoryRequester(
+                                key = foldKey,
+                                id = if (!epgToolsOpen && selectedInEpgTools) selectedId else null,
+                                selectedId = selectedId,
+                                isTopFirst = otherTop.isEmpty(),
+                                selectedCategoryFocusRequester = selectedCategoryFocusRequester,
+                                firstCategoryFocusRequester = firstCategoryFocusRequester,
+                                categoryFocusRequesters = categoryFocusRequesters,
+                            ),
+                            onFocused = {
+                                lastFocusedCategoryKey = foldKey
+                                onCategoryFocused()
+                            },
+                            onClick = { epgToolsOpen = !epgToolsOpen },
+                        )
+                    }
+                }
+                if (epgToolsOpen) {
+                    itemsIndexed(epgToolsTop, key = { _, cat -> "top:${cat.id}" }, contentType = { _, _ -> "CategorySidebar.visibleTopCategories" }) { index, cat ->
+                        topCategoryItem(index, cat, epgToolsTop)
+                    }
+                }
+                if (liveNowEnabled != null && epgToolsOpen) {
                     item(key = "live-now-toggle", contentType = "CategorySidebar.liveNow") {
                         val toggleKey = "live-now-toggle"
                         SidebarRow(

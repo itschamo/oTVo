@@ -3023,8 +3023,13 @@ fun LiveTvScreen(
         }
     }
     // Entering TV with a restored state still on the pill: the focus goes to the categories, the pill stays hidden.
+    // Opened as TV (not Sports, same `tv` route): a restored Sports view must not come back. Kept in this
+    // effect's body (its own class): LiveTvScreen sits at the JVM 64 KB method limit.
     LaunchedEffect(Unit) {
-        if (!isTouchDevice && focusZone == LiveTvFocusZone.TOPBAR) openCategoryDrawer()
+        val leaveSports = com.arflix.tv.ui.components.SideNavigation.pendingTvGuide && sportsSelected
+        com.arflix.tv.ui.components.SideNavigation.pendingTvGuide = false
+        if (leaveSports) sportsSelected = false
+        if (!isTouchDevice && (leaveSports || focusZone == LiveTvFocusZone.TOPBAR)) openCategoryDrawer()
     }
 
     fun requestCategoryLockToggle(playlistId: String?, groupName: String, wasLocked: Boolean) {
@@ -3582,6 +3587,8 @@ fun LiveTvScreen(
             playbackConnections.cancelAllAsync(iptvHttpClient)
         }
     }
+    // Global equaliser / peak reduction (live, replay, sports); one attach per player, not per zap.
+    com.arflix.tv.util.AudioProcessingEffect(exoPlayer)
 
     var playbackQuality by remember(exoPlayer) { mutableStateOf<LivePlaybackQuality?>(null) }
 

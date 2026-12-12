@@ -64,6 +64,7 @@
     <string name="live_auto_sort_enable">Aktivera automatisk sortering</string>
     <string name="live_auto_sort_disable">Tillbaka till leverantörens ordning</string>
     <string name="live_section_dynamic_epg">Dynamisk EPG</string>
+    <string name="live_epg_tools">EPG-verktyg</string>
     <string name="live_now_toggle">Dynamiska EPG-kategorier</string>
     <string name="live_now_toggle_on">På: sektioner efter vad som sänds nu</string>
     <string name="live_now_toggle_off">Av: ingen guideskanning, sparar resurser</string>
@@ -78,4 +79,9 @@
     <string name="live_auto_music">Musik</string>
     <string name="live_auto_uhd">Ultra HD / 4K+</string>
     <string name="live_auto_other">Övrigt</string>
+    <string name="audio_processing">Ljudbehandling</string>
+    <string name="audio_processing_desc">Equalizer och volymutjämning för alla spelare: jämnar ut ljudnivån mellan kanaler och dämpar höga toppar.</string>
+    <string name="audio_profile_balanced">På — Balanserad / toppreducering</string>
+    <string name="audio_profile_voice">Tydliga röster</string>
+    <string name="audio_profile_off">Av</string>
 </resources>

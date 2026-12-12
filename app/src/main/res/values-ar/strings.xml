@@ -63,4 +63,9 @@
     <string name="ends_at">ينتهي في</string>
     <string name="home_top10_movies_today">أفضل 10 أفلام اليوم</string>
     <string name="home_top10_shows_today">أفضل 10 مسلسلات اليوم</string>
+    <string name="audio_processing">معالجة الصوت</string>
+    <string name="audio_processing_desc">معادل صوت وموازنة مستوى الصوت لكل المشغلات: يوحّد مستوى الصوت بين القنوات ويخفف القمم المرتفعة.</string>
+    <string name="audio_profile_balanced">مفعّل — متوازن / تقليل القمم</string>
+    <string name="audio_profile_voice">أصوات واضحة</string>
+    <string name="audio_profile_off">معطّل</string>
 </resources>

@@ -61,4 +61,9 @@
     <string name="add_later">Dodajte filme in serije za pozneje</string>
     <string name="sources_available">virov na voljo</string>
     <string name="ends_at">Konča se ob</string>
+    <string name="audio_processing">Obdelava zvoka</string>
+    <string name="audio_processing_desc">Izenačevalnik in izravnava glasnosti za vse predvajalnike: izravna raven med kanali in omili glasne vrhove.</string>
+    <string name="audio_profile_balanced">Vklopljeno — Uravnoteženo / zmanjšanje vrhov</string>
+    <string name="audio_profile_voice">Jasni glasovi</string>
+    <string name="audio_profile_off">Izklopljeno</string>
 </resources>
