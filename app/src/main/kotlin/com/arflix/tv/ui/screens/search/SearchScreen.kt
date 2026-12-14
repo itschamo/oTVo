@@ -148,7 +148,6 @@ private fun localizedDiscoverRowTitle(category: Category): String = when (catego
     "Trending" -> stringResource(R.string.search_row_trending)
     "Popular This Year" -> stringResource(R.string.search_row_popular_this_year)
     "Top Rated" -> stringResource(R.string.search_row_top_rated)
-    "New Releases" -> stringResource(R.string.search_row_new_releases)
     "Hidden Gems" -> stringResource(R.string.search_row_hidden_gems)
     IPTV_NEW_ROW_TITLE -> stringResource(R.string.search_row_iptv_new)
     else -> category.title
@@ -202,7 +201,7 @@ fun SearchScreen(
         (uiState.vodSeriesResults + uiState.tvResults).distinctBy { it.id }.take(SEARCH_RESULT_ROW_LIMIT)
     }
     val hasSearchResults = uiState.channelResults.isNotEmpty() || uiState.replayResults.isNotEmpty() ||
-        filmResults.isNotEmpty() || seriesResults.isNotEmpty()
+        uiState.sportsResults.isNotEmpty() || filmResults.isNotEmpty() || seriesResults.isNotEmpty()
     val hasAiResults = uiState.isAiSearch && uiState.aiResults.isNotEmpty()
     // The on-demand YouTube row follows the four result rows; it also shows when nothing else was found.
     val youTubeRow = if (!isTouchDevice && uiState.selectedType.isBrowseScoped()) null else youTubeSearchCategory(
@@ -219,9 +218,21 @@ fun SearchScreen(
     val historyRow = remember(historyShown, historyTitle, uiState.historyItems) {
         if (historyShown) Category(HISTORY_ROW_ID, historyTitle, uiState.historyItems) else null
     }
+    // Films/Series: order and hidden categories chosen in the categories panel (hold OK), kept per profile and type.
+    val layoutContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val layoutType = uiState.selectedType
+    var categoryLayout by remember(currentProfile?.id, layoutType) {
+        mutableStateOf(BrowseCategoryLayoutStore.load(layoutContext, currentProfile?.id, layoutType))
+    }
+    fun updateCategoryLayout(layout: BrowseCategoryLayout) {
+        categoryLayout = layout
+        BrowseCategoryLayoutStore.save(layoutContext, currentProfile?.id, layoutType, layout)
+    }
     // Rebuilt only when one of its rows changes, not on every focus move or hero update.
-    val browseCategories = remember(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow, uiState.discoverCategories) {
-        (listOfNotNull(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow) + uiState.discoverCategories)
+    // History and an opened provider category stay first; the user's layout orders the rows after them.
+    val browseCategories = remember(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow, uiState.discoverCategories, categoryLayout) {
+        (listOfNotNull(historyRow, uiState.iptvCategoryRow) +
+            categoryLayout.arrange(listOfNotNull(uiState.iptvNewRow) + uiState.discoverCategories) { it.id })
             .filter { it.items.isNotEmpty() }
     }
 
@@ -231,13 +242,14 @@ fun SearchScreen(
             val list = mutableListOf<Category>()
             if (uiState.channelResults.isNotEmpty()) list.add(Category(SEARCH_LIVE_ROW_ID, stringResource(R.string.search_row_channels), uiState.channelResults))
             if (uiState.replayResults.isNotEmpty()) list.add(Category(SEARCH_REPLAY_ROW_ID, stringResource(R.string.search_row_replay), uiState.replayResults))
+            if (uiState.sportsResults.isNotEmpty()) list.add(Category(SEARCH_SPORTS_ROW_ID, stringResource(R.string.search_row_sports), uiState.sportsResults))
             if (filmResults.isNotEmpty()) list.add(Category("s_m", stringResource(R.string.movies), filmResults))
             if (seriesResults.isNotEmpty()) list.add(Category("s_t", stringResource(R.string.tv_shows), seriesResults))
             // The on-demand YouTube button is an action, not a result: it stays after the four rows.
             youTubeRow?.let(list::add)
             list
         }
-        // The IPTV "Nouveautés" row leads every tab, then New Releases and the other rows.
+        // The IPTV "Nouveautés" row leads every tab, then the TMDB rows.
         // A provider category opened from the categories panel goes first.
         uiState.query.isEmpty() -> browseCategories
         else -> emptyList()
@@ -263,7 +275,8 @@ fun SearchScreen(
     // Row highlighted in the Films/Series categories panel (FocusZone.CATEGORIES).
     var categoryFocusIndex by rememberSaveable { mutableIntStateOf(0) }
     val browseBarFocusRequester = remember { FocusRequester() }
-    val hasProfile = currentProfile != null
+    // The pill has no account badge any more: index 0 is Search, never the profile.
+    val hasProfile = false
     val maxSidebarIndex = topBarMaxIndex(hasProfile)
     var sidebarFocusIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.SEARCH, hasProfile).coerceAtLeast(0)) }
     com.arflix.tv.ui.components.ReconcileTopBarFocus(sidebarFocusIndex, hasProfile) { sidebarFocusIndex = it }
@@ -647,7 +660,7 @@ fun SearchScreen(
     val providerRowShown = uiState.iptvCategoryRow != null && activeCategories.firstOrNull()?.id == uiState.iptvCategoryRow?.id
     val rowOffset = if (historyRowShown || providerRowShown) 1 else 0
     val baseRowCount = activeCategories.size - rowOffset
-    val providerCategories = if (categoriesAvailable) uiState.iptvCategories else emptyList()
+    val providerCategories = if (categoriesAvailable) categoryLayout.arrange(uiState.iptvCategories) { "iptvcat:${it.first}" } else emptyList()
     val panelEntryCount = historyEntries + baseRowCount + providerCategories.size
     fun providerEntryIndex(): Int = uiState.iptvCategoryRow?.id?.substringAfter("_iptvcat_")
         ?.let { id -> providerCategories.indexOfFirst { it.first == id } }?.takeIf { it >= 0 }
@@ -659,6 +672,49 @@ fun SearchScreen(
     }
     // The provider category waiting for its titles; the focus moves into it once they are there.
     var pendingProviderCategory by remember { mutableStateOf<String?>(null) }
+    // Hold OK (or Menu) on a panel entry: move it up/down within its group (rows, provider categories) or hide it.
+    var categoryMenuIndex by remember { mutableIntStateOf(-1) }
+    var categoryOkHeld by remember { mutableStateOf(false) }
+    val baseKeys = activeCategories.drop(rowOffset).map { it.id }
+    val providerKeys = providerCategories.map { "iptvcat:${it.first}" }
+    val openedProviderKey = uiState.iptvCategoryRow?.id?.substringAfter("_iptvcat_", "")?.takeIf { providerRowShown && it.isNotEmpty() }?.let { "iptvcat:$it" }
+    val categoryMenuTarget: Pair<String, List<String>>? = (categoryFocusIndex - historyEntries).let { entry ->
+        when {
+            !categoriesAvailable || entry < 0 -> null
+            entry < baseKeys.size -> baseKeys[entry] to baseKeys
+            else -> providerKeys.getOrNull(entry - baseKeys.size)?.let { it to providerKeys }
+        }
+    }
+    val categoryMenu: List<Pair<String, () -> Unit>> = run {
+        val target = categoryMenuTarget
+        val position = target?.let { (key, group) -> group.indexOf(key) } ?: -1
+        listOfNotNull(
+            target?.takeIf { position > 0 }?.let { (key, group) ->
+                stringResource(R.string.browse_category_move_up) to {
+                    updateCategoryLayout(categoryLayout.moved(group, key, -1)); categoryFocusIndex -= 1
+                }
+            },
+            target?.takeIf { position in 0 until it.second.lastIndex }?.let { (key, group) ->
+                stringResource(R.string.browse_category_move_down) to {
+                    updateCategoryLayout(categoryLayout.moved(group, key, 1)); categoryFocusIndex += 1
+                }
+            },
+            // The last row stays: an empty Films/Series page would lose the panel that brings rows back.
+            // Nor the provider category open on screen: its row would stay while its entry vanished.
+            target?.takeIf { (it.second !== baseKeys || baseKeys.size > 1) && it.first != openedProviderKey }?.let { (key, _) ->
+                stringResource(R.string.browse_category_hide) to { updateCategoryLayout(categoryLayout.hiding(key)) }
+            },
+            categoryLayout.hidden.size.takeIf { it > 0 }?.let { n ->
+                stringResource(R.string.browse_category_show_hidden, n) to { updateCategoryLayout(categoryLayout.showingAll()) }
+            },
+        ).let { actions -> if (actions.isEmpty()) actions else actions + (stringResource(R.string.cancel) to {}) }
+    }
+    LaunchedEffect(focusZone) {
+        if (focusZone != FocusZone.CATEGORIES) { categoryMenuIndex = -1; categoryOkHeld = false }
+    }
+    LaunchedEffect(panelEntryCount) {
+        categoryFocusIndex = categoryFocusIndex.coerceIn(0, (panelEntryCount - 1).coerceAtLeast(0))
+    }
     fun focusCategoriesOrSidebar() {
         if (categoriesAvailable) {
             categoryFocusIndex = panelSelectedIndex.coerceIn(0, (panelEntryCount - 1).coerceAtLeast(0))
@@ -843,6 +899,12 @@ fun SearchScreen(
     // One D-pad handler owns zone transitions and filter selection.
     val dpadModifier = if (!isTouchDevice) {
         Modifier.onPreviewKeyEvent { event ->
+            // Categories panel: a short OK opens the entry on release; holding it opened the actions instead.
+            if (event.type == KeyEventType.KeyUp && categoryOkHeld && (event.key == Key.Enter || event.key == Key.DirectionCenter)) {
+                categoryOkHeld = false
+                if (focusZone == FocusZone.CATEGORIES && categoryMenuIndex < 0) openPanelEntry(categoryFocusIndex)
+                return@onPreviewKeyEvent true
+            }
             if (event.type == KeyEventType.KeyUp && historyOkHeld && (event.key == Key.Enter || event.key == Key.DirectionCenter)) {
                 historyOkHeld = false
                 val item = focusedHistoryItem
@@ -981,12 +1043,38 @@ fun SearchScreen(
                 else -> event.key
             }
             // The categories panel owns Up/Down; Right/OK opens the row, Left goes on to the side navigation.
+            if (focusZone == FocusZone.CATEGORIES && categoryMenuIndex >= 0) {
+                when (event.key) {
+                    Key.DirectionUp -> categoryMenuIndex = (categoryMenuIndex - 1).coerceAtLeast(0)
+                    Key.DirectionDown -> categoryMenuIndex = (categoryMenuIndex + 1).coerceAtMost(categoryMenu.lastIndex)
+                    // The repeats of the press that opened the menu must not pick an action.
+                    Key.Enter, Key.DirectionCenter -> if (event.nativeKeyEvent.repeatCount == 0) {
+                        val action = categoryMenu.getOrNull(categoryMenuIndex)?.second
+                        categoryMenuIndex = -1
+                        action?.invoke()
+                    }
+                    Key.Back, Key.Escape, Key.Menu -> categoryMenuIndex = -1
+                    else -> Unit
+                }
+                consumedDpadKey = event.key
+                return@onPreviewKeyEvent true
+            }
             if (focusZone == FocusZone.CATEGORIES) {
                 when (effectiveKey) {
                     Key.DirectionUp -> categoryFocusIndex = (categoryFocusIndex - 1).coerceAtLeast(0)
                     Key.DirectionDown -> categoryFocusIndex = (categoryFocusIndex + 1).coerceAtMost((panelEntryCount - 1).coerceAtLeast(0))
                     Key.DirectionLeft -> focusSidebar()
-                    Key.DirectionRight, Key.Enter, Key.DirectionCenter -> openPanelEntry(categoryFocusIndex)
+                    Key.DirectionRight -> openPanelEntry(categoryFocusIndex)
+                    Key.Enter, Key.DirectionCenter -> {
+                        if (event.nativeKeyEvent.repeatCount == 0) categoryOkHeld = true
+                        else if (categoryOkHeld) {
+                            categoryOkHeld = false
+                            if (categoryMenu.isNotEmpty()) categoryMenuIndex = 0
+                            consumedDpadKey = event.key
+                        }
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.Menu -> if (categoryMenu.isNotEmpty()) categoryMenuIndex = 0
                     Key.Back, Key.Escape -> backFromZone()
                     else -> return@onPreviewKeyEvent false
                 }
@@ -1261,17 +1349,21 @@ fun SearchScreen(
         }
     } else Modifier
 
-    // ── TV hero: follows the focused card once the focus rests (HERO_DEBOUNCE_MS) ──
+    // ── TV hero: its text is the focused card at once; artwork and details wait for the focus to rest (HERO_DEBOUNCE_MS) ──
     val heroDetails by viewModel.heroDetails.collectAsStateWithLifecycle()
-    var heroItem by remember { mutableStateOf<MediaItem?>(null) }
     val focusedRowItem = activeCategories.getOrNull(currentRowIndex)?.items?.getOrNull(currentItemIndex)
+    var lastHeroItem by remember { mutableStateOf<MediaItem?>(null) }
+    var restingHeroItem by remember { mutableStateOf<MediaItem?>(null) }
+    // Never a title other than the focused card (the old debounced copy lagged one card behind).
+    val heroItem = focusedRowItem ?: lastHeroItem
     if (tvBrowse) {
-        LaunchedEffect(focusedRowItem?.mediaType, focusedRowItem?.id) {
+        LaunchedEffect(focusedRowItem?.mediaType, focusedRowItem?.id, focusedRowItem?.title) {
             val item = focusedRowItem ?: return@LaunchedEffect
+            lastHeroItem = item
             // Rapid D-pad moves cancel this before any image or metadata is requested.
             // Pas d'attente au 1er titre d'un type (entrée Films/Séries) : le Hero suit sans appui D-pad.
-            if (heroItem != null && heroItem?.mediaType == item.mediaType) delay(HERO_DEBOUNCE_MS)
-            heroItem = item
+            if (restingHeroItem != null && restingHeroItem?.mediaType == item.mediaType) delay(HERO_DEBOUNCE_MS)
+            restingHeroItem = item
             viewModel.loadHeroDetails(item)
         }
         // The drawer opens from its icon; give it the real focus once it is composed.
@@ -1284,7 +1376,10 @@ fun SearchScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(appBackgroundDark()).then(dpadModifier).testTag("search-screen")) {
         // LITE: no full-screen hero image; the hero's text still follows the focus.
-        if (tvBrowse && showRowsContent && !com.arflix.tv.util.PerformanceMode.isLite) BrowseHeroBackdrop(heroItem)
+        if (tvBrowse && showRowsContent && !com.arflix.tv.util.PerformanceMode.isLite) BrowseHeroBackdrop(
+            // A backdrop of the previous card is never shown under the new title: gradient only until it rests.
+            restingHeroItem?.takeIf { r -> heroItem?.let { it.id == r.id && it.mediaType == r.mediaType && it.title == r.title } == true }
+        )
         val sideNavItem = when (uiState.selectedType) {
             DiscoverType.MOVIES -> SidebarItem.MOVIES
             DiscoverType.TV_SHOWS -> SidebarItem.SERIES
@@ -1514,20 +1609,30 @@ fun SearchScreen(
         }
 
         // Drawn after the content so the side navigation always stays in front of it.
+        val panelTitles = if (tvBrowse && focusZone == FocusZone.CATEGORIES)
+            (if (historyEntries == 1) listOf(if (uiState.historyItems.isEmpty()) stringResource(R.string.browse_history_empty) else historyTitle) else emptyList()) +
+                activeCategories.drop(rowOffset).map { localizedDiscoverRowTitle(it) } + providerCategories.map { it.second }
+        else emptyList()
         if (tvBrowse && focusZone == FocusZone.CATEGORIES) BrowseCategoryPanel(
-            titles = (if (historyEntries == 1) listOf(if (uiState.historyItems.isEmpty()) stringResource(R.string.browse_history_empty) else historyTitle) else emptyList()) +
-                activeCategories.drop(rowOffset).map { localizedDiscoverRowTitle(it) } + providerCategories.map { it.second },
+            titles = panelTitles,
             focusedIndex = categoryFocusIndex,
             selectedIndex = panelSelectedIndex,
             // Flush with the screen's left edge (start = 0), full height.
             modifier = Modifier.align(Alignment.CenterStart)
         )
-        if (tvBrowse && historyMenuIndex >= 0) HistoryActionsMenu(
+        // Beside the panel (300 dp), so the entry being moved stays in view.
+        if (tvBrowse && focusZone == FocusZone.CATEGORIES && categoryMenuIndex >= 0) BrowseActionsMenu(
+            title = panelTitles.getOrNull(categoryFocusIndex).orEmpty(),
+            labels = categoryMenu.map { it.first },
+            focusedIndex = categoryMenuIndex,
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 316.dp)
+        )
+        if (tvBrowse && historyMenuIndex >= 0) BrowseActionsMenu(
             labels = historyMenu.map { it.first },
             focusedIndex = historyMenuIndex,
             modifier = Modifier.align(Alignment.Center)
         )
-        if (!isTouchDevice) AppTopBar(selectedItem = sideNavItem, isFocused = focusZone == FocusZone.SIDEBAR, focusedIndex = sidebarFocusIndex, profile = currentProfile)
+        if (!isTouchDevice) AppTopBar(selectedItem = sideNavItem, isFocused = focusZone == FocusZone.SIDEBAR, focusedIndex = sidebarFocusIndex)
 
         // The phone sheet. One surface, not two (E8): the same panel, only anchored to the
         // bottom edge where a thumb reaches it, instead of to the chip it belongs to.
@@ -1876,7 +1981,7 @@ private fun RowsLayer(
     val posterCard: @Composable (Category, Int, MediaItem, Dp, Boolean, Boolean, Boolean) -> Unit =
         { category, itemIdx, item, itemWidth, isPortrait, showCaption, isCurrentRow ->
         val isLandscapeRow = !isPortrait && (category.id == YOUTUBE_SEARCH_ROW_ID ||
-            category.id == SEARCH_LIVE_ROW_ID || category.id == SEARCH_REPLAY_ROW_ID)
+            category.id == SEARCH_LIVE_ROW_ID || category.id == SEARCH_REPLAY_ROW_ID || category.id == SEARCH_SPORTS_ROW_ID)
         val itemIsFocused = !isTouchDevice && isCurrentRow && itemIdx == currentItemIndex
         Box {
         MediaCard(
@@ -1963,7 +2068,7 @@ private fun RowsLayer(
                 // YouTube artwork is 16:9; a poster crop would cut most of it away.
                 // Channel logos, programme stills and YouTube artwork are not posters.
                 val isLandscapeRow = category.id == YOUTUBE_SEARCH_ROW_ID ||
-                    category.id == SEARCH_LIVE_ROW_ID || category.id == SEARCH_REPLAY_ROW_ID
+                    category.id == SEARCH_LIVE_ROW_ID || category.id == SEARCH_REPLAY_ROW_ID || category.id == SEARCH_SPORTS_ROW_ID
                 val isPortrait = !isLandscapeRow && (heroMode || category.isPortrait(rowUsePosterCards))
                 val showCaption = !heroMode || isLandscapeRow
                 val itemWidth = if (isTouchDevice) {
@@ -2213,6 +2318,7 @@ internal const val SEARCH_LIVE_ROW_ID = "s_live"
 /** The Films/Series history row opened from the categories panel. */
 internal const val HISTORY_ROW_ID = "browse_history"
 internal const val SEARCH_REPLAY_ROW_ID = "s_replay"
+internal const val SEARCH_SPORTS_ROW_ID = "s_sports"
 private const val SEARCH_RESULT_ROW_LIMIT = 30
 /** Films/Series (TV): posters per grid line. */
 internal const val BROWSE_GRID_COLUMNS = 8

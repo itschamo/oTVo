@@ -175,9 +175,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.collect
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
@@ -219,11 +217,6 @@ private const val CatchupNudgeStepMs = 60_000L
 private const val CatchupNudgeSettleMs = 600L
 private const val CatchupNudgeLabelMs = 1_200L
 private const val TvHistoryDwellMs = 10_000L
-// The EPG index query chunks its own channel-id arguments. Keeping the outer
-// scan batch larger avoids reopening the same SQLite cursors dozens of times
-// for a 50k+ provider while keeping event/channel maps bounded on TV.
-private const val SportsGuideScanBatchSize = 8_192
-
 // Fullscreen zapping talks to the network on every step (stream resolve +
 // prepare), so a held or bouncing channel key must not turn into a burst of
 // requests. One step per this interval is still far faster than anyone zaps.
@@ -1118,7 +1111,8 @@ fun LiveTvScreen(
         }
     }
     // Selected category (persist across nav). Defaults to "all".
-    val hasProfile = currentProfile != null
+    // The pill has no account badge any more: index 0 is Search, never the profile.
+    val hasProfile = false
     val maxTopBarIndex = topBarMaxIndex(hasProfile)
     var focusZone by rememberSaveable { mutableStateOf(LiveTvFocusZone.CATEGORY_LIST) }
     var topBarFocusIndex by rememberSaveable {
@@ -2039,19 +2033,14 @@ fun LiveTvScreen(
         .collectAsStateWithLifecycle(initialValue = TvTextSize.Default)
     val liveTextScale = tvTextSize.scale
     val sportsScope = remember(currentProfile?.id, selectedProviderId, state.snapshot.loadedAt, hiddenGroupSet, restrictedGroupSet) { Any() }
-    var sportsScan by remember(sportsScope) {
-        mutableStateOf(viewModel.cachedSportsSchedule?.takeIf { it.request.key.sameCatalogueScope(sportsScheduleKey) })
-    }
-    val sportsEvents = sportsScan?.events.orEmpty()
-    var sportsLoading by remember { mutableStateOf(false) }
     var sportsMetadataLoading by remember { mutableStateOf(false) }
     var sportsBroadcastLoading by remember { mutableStateOf(false) }
     var sportsCatalogueLoading by remember { mutableStateOf(false) }
     var sportsError by remember { mutableStateOf(false) }
     var sportsRefresh by remember { mutableIntStateOf(0) }
-    var sportsRetryOnOpen by remember(sportsScope) { mutableIntStateOf(0) }
+    // The oTVo API failed (or its host slept past the timeout): opening Sports asks it again.
     LaunchedEffect(sportsSelected) {
-        if (sportsSelected && sportsError && !sportsLoading) sportsRetryOnOpen++
+        if (sportsSelected && sportsError && !sportsMetadataLoading) sportsRefresh++
     }
     var addonEvents by remember(currentProfile?.id, sportsAddonInstallations) { mutableStateOf(emptyList<com.arflix.tv.data.model.SportsAddonEvent>()) }
     var addonLoading by remember { mutableStateOf(false) }
@@ -2083,9 +2072,10 @@ fun LiveTvScreen(
                 val cached = viewModel.cachedSportsMetadata()
                 if (cached.isNotEmpty()) sportsArtwork = cached
                 sportsArtwork = viewModel.loadSportsMetadata()
+                sportsError = sportsArtwork.isEmpty()
                 completedMetadataRequest = metadataRequest
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (_: Exception) { }
+            catch (_: Exception) { sportsError = true }
             finally { sportsMetadataLoading = false }
         }
     }
@@ -2134,21 +2124,22 @@ fun LiveTvScreen(
     // Add-on pagination does not invalidate the expensive IPTV/fixture join.
     val fixtureArtwork = sportsArtwork
     val fixtureChannels = broadcastCandidates
-    val fixtureRequest = remember(sportsScope, sportsEvents, fixtureArtwork, fixtureChannels, sportsScheduleKey.window) { Any() }
+    val fixtureRequest = remember(sportsScope, fixtureArtwork, fixtureChannels, sportsScheduleKey.window) { Any() }
     var fixtureResult by remember(sportsScope) { mutableStateOf<Pair<Any, List<SportsGuideEvent>>?>(null) }
     var fixtureLoading by remember(sportsScope) { mutableStateOf(false) }
     LaunchedEffect(fixtureRequest) {
         fixtureLoading = true
         try {
             val catalogue = withContext(Dispatchers.Default) {
-                buildSportsCatalogue(sportsEvents, fixtureArtwork, fixtureChannels, guideClockMillis)
+                // Events come from the oTVo API only, never from the XMLTV guide; IPTV only supplies their channels.
+                buildApiSportsCatalogue(fixtureArtwork, fixtureChannels)
             }
             fixtureResult = fixtureRequest to catalogue
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (_: Exception) { }
         finally { fixtureLoading = false }
     }
-    val baseForDecoration = fixtureResult?.second ?: sportsEvents
+    val baseForDecoration = fixtureResult?.second.orEmpty()
     val addonSnapshot = addonEvents
     val decoratedRequest = remember(sportsScope, fixtureResult?.first, baseForDecoration, addonSnapshot, fixtureArtwork) { Any() }
     var decoratedResult by remember(sportsScope) { mutableStateOf<Pair<Any, List<SportsGuideEvent>>?>(null) }
@@ -2313,174 +2304,17 @@ fun LiveTvScreen(
             quickGuideRows[category.id]?.let { category.copy(count = it.size) } ?: category
         })
     }
-    val sportsScanRequest = remember(sportsScheduleKey, state.snapshot.nowNext, sportsRefresh, sportsRetryOnOpen) {
-        SportsScanRequest(sportsScheduleKey, state.snapshot.nowNext, sportsRefresh, sportsRetryOnOpen)
-    }
-    val latestSportsScanRequest by rememberUpdatedState(sportsScanRequest)
-    val latestSportsScanClock by rememberUpdatedState(guideClockMillis)
-    val latestSportsDisplayChannels by rememberUpdatedState(allDisplayChannels)
-    val latestSportsProviderMatcher by rememberUpdatedState(providerMatcher(selectedProviderId, state.config))
-    val latestSportsChannelCount by rememberUpdatedState(maxOf(state.snapshot.totalChannelCount, state.snapshot.channels.size))
-    LaunchedEffect(sportsScope) {
-        if (state.snapshot.loadedAt.toEpochMilli() <= 0L) return@LaunchedEffect
-        // Opening Sports or receiving another guide page must not restart a full scan.
-        // Drain the newest request once the current pass has published its results.
-        snapshotFlow { latestSportsScanRequest }.conflate().collect { request ->
-            if (sportsScan?.request == request) return@collect
-            val scanNow = latestSportsScanClock
-            val scanChannels = latestSportsDisplayChannels
-            val providerMatches = latestSportsProviderMatcher
-            val guide = request.guide
-            val largePlaylist = latestSportsChannelCount > 10_000
-            sportsLoading = true
-            sportsError = false
-            try {
-                val result = withContext(Dispatchers.IO) {
-                    val startedAt = android.os.SystemClock.elapsedRealtime()
-                    val context = kotlinx.coroutines.currentCoroutineContext()
-                    val candidateIds = linkedSetOf<String>()
-                    val generalIds = linkedSetOf<String>()
-                    var indexedIds = emptySet<String>()
-                    var guideReady = false
-                    val hasInMemoryGuide = guide.values.any { it.now != null || it.next != null || it.later != null || it.upcoming.isNotEmpty() }
-                    // The large-list guide is imported asynchronously. Give the index a
-                    // short window to become readable instead of treating its first empty
-                    // read as a definitive "no sports" result.
-                    for (attempt in 0 until 4) {
-                        indexedIds = viewModel.iptvRepository.cachedGuideChannelIds(
-                            scanNow,
-                            scanNow + 48 * 60 * 60_000L,
-                        )
-                        if (!shouldWaitForSportsGuide(
-                                indexedGuideChannelCount = indexedIds.size,
-                                inMemoryGuideChannelCount = if (hasInMemoryGuide) 1 else 0,
-                                largePlaylist = largePlaylist,
-                            )) {
-                            guideReady = true
-                            break
-                        }
-                        if (attempt < 3) kotlinx.coroutines.delay(500L)
-                    }
-                    if (!guideReady) {
-                        System.err.println("[Sports-Scan] waiting for guide index; no empty schedule cached")
-                        return@withContext null
-                    }
-                    val groupSports = hashMapOf<String, GuideSport?>()
-                    val fallbacks = hashMapOf<String, GuideSport?>()
-                    val excluded = hiddenGroupSet + restrictedGroupSet
-                    val targetProviderId = selectedProviderId.removePrefix("source:").takeUnless { it == "all" }
-                    viewModel.iptvRepository.visitStoredChannelLabels(targetProviderId) { id, name, group ->
-                        context.ensureActive()
-                        val key = PlaylistGroupKey.build(channelPlaylistId(id), group.trim())
-                        if (key !in excluded && group !in excluded && (id in indexedIds || id in guide)) {
-                            if (!groupSports.containsKey(group)) groupSports[group] = sportsChannelSport(group)
-                            val sport = sportsChannelSport(group, name, groupSports[group])
-                            fallbacks[id] = sport
-                            if (sport != null) candidateIds.add(id)
-                            else generalIds.add(id)
-                        }
-                    }
-                    // Include national/general channels whose visible schedule identifies sport.
-                    // A channel without an indexed or in-memory guide slice cannot produce
-                    // a sports event in this scan, so adding it here only creates an empty
-                    // database pass. This is especially expensive for 50k+ playlists.
-                    scanChannels.filter {
-                        !it.isAdult && providerMatches(it) &&
-                            !isHiddenPlaylistGroup(it, hiddenGroupSet) &&
-                            !isRestrictedPlaylistGroup(it, restrictedGroupSet) &&
-                            (it.id in indexedIds || it.id in guide)
-                    }
-                        .forEach { candidateIds.add(it.id) }
-                    candidateIds.addAll(generalIds)
-                    // Read before scanning: a guide write during this pass must invalidate what it caches.
-                    val guideVersion = viewModel.iptvRepository.sportsGuideVersion
-                    val sportsCacheScope = "$targetProviderId|${excluded.hashCode()}"
-                    val sportsChannels = viewModel.iptvRepository.cachedSportsChannelIds(sportsCacheScope, scanNow)
-                    // Same guide index as the last full pass: rescan only its sports channels and
-                    // in-memory guide pages, not every channel of the list.
-                    if (sportsChannels != null) candidateIds.retainAll { it in sportsChannels || it in guide }
-                    val foundSportsIds = HashSet<String>()
-                    fallbacks.forEach { (id, sport) -> if (sport != null) foundSportsIds.add(id) }
-                    val events = SportsEventIndex()
-                    val programmeResolver = SportsProgrammeResolver()
-                    // Smaller batches keep the peak heap low on weak boxes; results are identical.
-                    val batchSize = when (com.arflix.tv.util.PerformanceMode.tier) {
-                        com.arflix.tv.util.PerformanceTier.LITE -> SportsGuideScanBatchSize / 4
-                        com.arflix.tv.util.PerformanceTier.BALANCED -> SportsGuideScanBatchSize / 2
-                        com.arflix.tv.util.PerformanceTier.FULL -> SportsGuideScanBatchSize
-                    }
-                    for (ids in candidateIds.toList().chunked(batchSize)) {
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        val indexedStarts = hashMapOf<String, MutableSet<Long>>()
-                        val memoryStarts = ids.mapNotNull { id ->
-                            guide[id]?.let { id to sportsUpcomingProgrammes(it).mapTo(HashSet()) { programme -> programme.startUtcMillis } }
-                        }.toMap()
-                        val matches = hashMapOf<String, MutableList<Pair<IptvProgram, SportsProgrammeResolver.Metadata>>>()
-                        val channelOnlyMatches = hashMapOf<String, MutableList<Pair<IptvProgram, GuideSport>>>()
-                        // Classify first; deserialize full channel records only for actual events.
-                        viewModel.iptvRepository.visitCachedGuideWindow(ids.toSet(),
-                            scanNow, scanNow + 48 * 60 * 60_000L) { id, programme ->
-                            context.ensureActive()
-                            if (programme.title.isNotBlank() && programme.endUtcMillis > programme.startUtcMillis &&
-                                memoryStarts[id]?.contains(programme.startUtcMillis) == true) {
-                                indexedStarts.getOrPut(id) { HashSet() }.add(programme.startUtcMillis)
-                            }
-                            val meta = programmeResolver.resolve(programme, fallbacks[id])
-                            if (meta != null) matches.getOrPut(id) { arrayListOf() }.add(programme to meta)
-                            else if (allowsChannelOnlyFallback(programme, fallbacks[id]) && programme.isLive(scanNow) &&
-                                !nonEvent.containsMatchIn(programme.title)) {
-                                // Cached EPG rows use the fast classification path above. Keep
-                                // live sports channels visible there as well, even when the
-                                // provider's group is a specific sport such as Football.
-                                channelOnlyMatches.getOrPut(id) { arrayListOf() }
-                                    .add(programme to (fallbacks[id] ?: GuideSport.OTHER))
-                            }
-                        }
-                        foundSportsIds.addAll(matches.keys)
-                        foundSportsIds.addAll(channelOnlyMatches.keys)
-                        val partialIds = memoryStarts.filter { (id, starts) -> starts.size > (indexedStarts[id]?.size ?: 0) }.keys
-                        val batch = viewModel.iptvRepository.pagedChannelsByIds(matches.keys + channelOnlyMatches.keys + partialIds)
-                            .filter { !it.enrichForFastStartup(0).isAdult }
-                        batch.forEach { channel -> matches[channel.id].orEmpty().forEach { (programme, meta) ->
-                            events.add(meta.sport, meta.identity, programme, channel, meta.competition)
-                        } }
-                        batch.forEach { channel -> channelOnlyMatches[channel.id].orEmpty().forEach { (programme, sport) ->
-                            events.addChannelOnly(sport, programme, channel)
-                        } }
-                        accumulateSportsGuideEvents(batch.filter { it.id in partialIds }, guide, scanNow, events,
-                            resolver = programmeResolver, indexedStarts = indexedStarts)
-                    }
-                    val scannedEvents = events.events()
-                    if (sportsChannels == null) viewModel.iptvRepository.cacheSportsChannelIds(sportsCacheScope, guideVersion, foundSportsIds)
-                    System.err.println("[Sports-Scan] candidates=${candidateIds.size} events=${scannedEvents.size} cached=${sportsChannels != null} elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms")
-                    scannedEvents
-                }
-                if (result == null) {
-                    sportsError = true
-                    return@collect
-                }
-                val completed = SportsScanResult(request, retainSportsEventOrder(sportsScan?.events.orEmpty(), result))
-                sportsScan = completed
-                viewModel.cachedSportsSchedule = completed
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                sportsError = true
-            } finally { sportsLoading = false }
-        }
-    }
     // On TV, Sports is its own full-width view: no TV category drawer beside it.
     val sportsStandalone = sportsSelected && !isTouchDevice
     val sidebarExpanded = !useTouchRail && categoryDrawerOpen && !sportsStandalone
     // Show the guide as soon as the schedule scan has data. Metadata, channel
     // matching and artwork are enrichment passes and must not keep a usable
     // schedule behind a full-page spinner.
-    val sportsWorkLoading = sportsLoading || sportsMetadataLoading || sportsBroadcastLoading || fixtureLoading || sportsCatalogueLoading || addonLoading
-    val sportsCatalogueComplete = sportsScan?.request == sportsScanRequest &&
-        !sportsScheduleKey.epgBackfill && completedMetadataRequest === metadataRequest &&
+    val sportsWorkLoading = sportsMetadataLoading || sportsBroadcastLoading || fixtureLoading || sportsCatalogueLoading || addonLoading
+    val sportsCatalogueComplete = completedMetadataRequest === metadataRequest &&
         completedBroadcastRequest === broadcastRequest && (sportsAddonInstallations.isEmpty() || addonReady && !addonLoading) &&
         fixtureResult?.first === fixtureRequest && decoratedResult?.first === decoratedRequest
-    val freshSportsCatalogue = decoratedResult?.second ?: sportsEvents
+    val freshSportsCatalogue = decoratedResult?.second ?: baseForDecoration
     val allowedSportsInstallations = remember(sportsAddonInstallations) {
         sportsAddonInstallations.map { com.arflix.tv.data.model.sportsAddonInstallation(it) }.toSet()
     }
@@ -2511,7 +2345,7 @@ fun LiveTvScreen(
     val sportsDisplayLoading = shouldShowSportsLoading(
         hasVisibleEvents = sportsHasVisibleEvents,
         workLoading = sportsWorkLoading,
-        hasCompletedScan = sportsScan != null,
+        hasCompletedScan = fixtureResult != null,
         scanFailed = sportsError,
     )
     val sportsDisplayFailed = !sportsDisplayLoading && sportsError && !sportsHasVisibleEvents
@@ -3375,6 +3209,9 @@ fun LiveTvScreen(
         }
     }
 
+    // Upcoming guide programme whose reminder dialog is open (OK on its cell).
+    var epgReminderTarget by remember { mutableStateOf<Pair<EnrichedChannel, IptvProgram>?>(null) }
+
     fun selectEpgProgram(channel: EnrichedChannel, program: IptvProgram) {
         val temporalState = when {
             program.isLive(guideClockMillis) -> EpgTemporalState.Live
@@ -3397,6 +3234,7 @@ fun LiveTvScreen(
             }
             EpgInteractionAction.ResolveVodOrPlayFullscreen -> resolveVodOrPlayFullscreen(channel, program)
             EpgInteractionAction.PlayLiveFullscreen -> playLiveFullscreen(channel)
+            EpgInteractionAction.Remind -> epgReminderTarget = channel to program
             EpgInteractionAction.NoOp,
             EpgInteractionAction.ShowVodDialog -> Unit
         }
@@ -5903,6 +5741,7 @@ fun LiveTvScreen(
                                     isFullScreen = false
                                     playProgramInMini(target, null)
                                 }
+                                program.startUtcMillis > guideClockMillis -> epgReminderTarget = target to program
                             }
                         }
                     },
@@ -6012,8 +5851,6 @@ fun LiveTvScreen(
                     selectedItem = if (sportsSelected) SidebarItem.SPORTS else SidebarItem.TV,
                     isFocused = focusZone == LiveTvFocusZone.TOPBAR,
                     focusedIndex = if (focusZone == LiveTvFocusZone.TOPBAR) topBarFocusIndex else -1,
-                    profile = currentProfile,
-                    profileCount = 1,
                     modifier = Modifier.focusRequester(topBarFocusRequester)
                         .focusable(enabled = focusZone == LiveTvFocusZone.TOPBAR),
                 )
@@ -6068,6 +5905,8 @@ fun LiveTvScreen(
                 )
             }
         }
+
+        epgReminderTarget?.let { (channel, program) -> EpgReminderDialog(channel, program) { epgReminderTarget = null } }
 
         if (!searchOpen && isFullScreen && subtitlePickerOpen) {
             LiveTrackPickerOverlay(

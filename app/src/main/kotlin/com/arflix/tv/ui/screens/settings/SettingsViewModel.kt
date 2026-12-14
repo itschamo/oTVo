@@ -253,7 +253,7 @@ data class SettingsUiState(
     val useForcedSubtitles: Boolean = false,
     val secondarySubtitle: String = "Off",
     val trailerAutoPlay: Boolean = true,
-    val trailerSoundEnabled: Boolean = false,
+    val trailerSoundEnabled: Boolean = com.arflix.tv.util.TRAILER_SOUND_DEFAULT,
     val showAddonStreamDetails: Boolean = false,
     val trailerDelaySeconds: Int = 1,
     /** Text size of the Live TV section (TvTextSize id); "small" is the historical look. */
@@ -913,7 +913,7 @@ class SettingsViewModel @Inject constructor(
             val autoPlayMaxQuality = AutoplayLimits.normalizeQuality(prefs[profileManager.profileStringKey("auto_play_max_quality")])
             val autoPlayMaxSizeGb = AutoplayLimits.normalizeSizeGb(prefs[profileManager.profileIntKey("auto_play_max_size_gb")] ?: 0)
             val trailerAutoPlay = prefs[trailerAutoPlayKey()] ?: true
-            val trailerSoundEnabled = prefs[trailerSoundEnabledKey()] ?: false
+            val trailerSoundEnabled = prefs[trailerSoundEnabledKey()] ?: com.arflix.tv.util.TRAILER_SOUND_DEFAULT
             val showAddonStreamDetails = prefs[addonStreamDetailsKey()] ?: false
             val trailerDelaySeconds = prefs[trailerDelayKey()]?.toIntOrNull() ?: 1
             val tvTextSize = com.arflix.tv.ui.screens.tv.live.TvTextSize.fromId(prefs[tvTextSizeKey()]).id

@@ -281,7 +281,8 @@ fun TvScreen(
     val isMobile = LocalDeviceType.current.isTouchDevice()
 
     var focusZone by rememberSaveable { mutableStateOf(if (uiState.isConfigured) TvFocusZone.GROUPS else TvFocusZone.SIDEBAR) }
-    val hasProfile = currentProfile != null
+    // The pill has no account badge any more: index 0 is Search, never the profile.
+    val hasProfile = false
     val maxSidebarIndex = topBarMaxIndex(hasProfile)
     var sidebarFocusIndex by rememberSaveable { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.TV, hasProfile).coerceAtLeast(0)) }
     com.arflix.tv.ui.components.ReconcileTopBarFocus(sidebarFocusIndex, hasProfile) { sidebarFocusIndex = it }
@@ -1046,8 +1047,7 @@ fun TvScreen(
             AppTopBar(
                 selectedItem = SidebarItem.TV,
                 isFocused = focusZone == TvFocusZone.SIDEBAR,
-                focusedIndex = sidebarFocusIndex,
-                profile = currentProfile
+                focusedIndex = sidebarFocusIndex
             )
         }
 

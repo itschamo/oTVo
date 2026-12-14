@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Text
-import com.arflix.tv.data.model.Profile
 import com.arflix.tv.ui.skin.ArvioSkin
 import com.arflix.tv.ui.skin.resolveAccentColor
 import com.arflix.tv.ui.theme.AnimationConstants
@@ -130,14 +129,13 @@ fun AppTopBar(
     isFocused: Boolean,
     focusedIndex: Int,
     showCompactRail: Boolean = false,
-    profile: Profile? = null,
-    profileCount: Int = 1,
     clockFormat: String = "24h",
     syncStatus: com.arflix.tv.data.repository.CloudSyncStatus = com.arflix.tv.data.repository.CloudSyncStatus.NOT_SIGNED_IN,
     hasUpdateBadge: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val hasProfile = profile != null
+    // No account badge: the pill starts at Search (screens pass hasProfile = false to the index helpers).
+    val hasProfile = false
     val currentTime = rememberTopBarTime(clockFormat)
     val currentDate = remember(currentTime) { SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date()) }
     val safeFocusedIndex = focusedIndex.coerceAtMost(topBarMaxIndex(hasProfile))
@@ -178,16 +176,6 @@ fun AppTopBar(
                 .then(if (lite) Modifier else Modifier.animateContentSize(tween(AnimationConstants.DURATION_FAST))),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            if (profile != null) {
-                SideNavEntry(
-                    label = profile.name,
-                    expanded = isFocused,
-                    isFocused = isFocused && safeFocusedIndex == 0,
-                    isSelected = false,
-                    tag = "topbar-profile"
-                ) { ProfileAvatarVisual(profile = profile, letterFontSize = 12.sp, iconPadding = 3.dp) }
-                Spacer(Modifier.height(10.dp))
-            }
             NAV_ITEMS.forEachIndexed { index, item ->
                 val itemIndex = if (hasProfile) index + 1 else index
                 SideNavIcon(item, isFocused, isFocused && safeFocusedIndex == itemIndex, item == selectedItem)

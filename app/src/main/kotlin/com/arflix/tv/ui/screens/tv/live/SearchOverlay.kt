@@ -143,6 +143,7 @@ fun SearchOverlay(
                 }
             return@LaunchedEffect
         }
+        val qKey = com.arflix.tv.util.FuzzySearch.key(q)
         results = withContext(Dispatchers.Default) {
             channels.asSequence()
                 .map { ch ->
@@ -170,6 +171,8 @@ fun SearchOverlay(
                         nameLower.contains(q) -> 500
                         guideScore > 0 -> guideScore
                         ch.genre.name.lowercase().contains(q) -> 250
+                        // Typos and swapped letters ("tf1 serie flims", "arte" → "atre").
+                        com.arflix.tv.util.FuzzySearch.score(qKey, com.arflix.tv.util.FuzzySearch.key(ch.name)) > 0 -> 220
                         ch.country?.lowercase() == q -> 200
                         else -> 0
                     }

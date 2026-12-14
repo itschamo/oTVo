@@ -159,8 +159,8 @@ fun WatchlistScreen(
     var search by remember { mutableStateOf(false) }
     var sourcesOpen by remember { mutableStateOf(false) }
     var topFocused by remember { mutableStateOf(false) }
-    var topIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.WATCHLIST, currentProfile != null).coerceAtLeast(0)) }
-    com.arflix.tv.ui.components.ReconcileTopBarFocus(topIndex, currentProfile != null) { topIndex = it }
+    var topIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.WATCHLIST, false).coerceAtLeast(0)) }
+    com.arflix.tv.ui.components.ReconcileTopBarFocus(topIndex, false) { topIndex = it }
     val firstTab = remember { FocusRequester() }
     var initialFocusPlaced by remember { mutableStateOf(false) }
     val filterButton = remember { FocusRequester() }
@@ -312,10 +312,10 @@ fun WatchlistScreen(
                         // against an LTR layout — otherwise the menu walks the wrong way.
                         if (event.type != KeyEventType.KeyDown) false else when(event.key.mirrorHorizontalForRtl(isRtl)) {
                             Key.DirectionLeft -> { topIndex = (topIndex - 1).coerceAtLeast(0); true }
-                            Key.DirectionRight -> { topIndex = (topIndex + 1).coerceAtMost(topBarMaxIndex(currentProfile != null)); true }
+                            Key.DirectionRight -> { topIndex = (topIndex + 1).coerceAtMost(topBarMaxIndex(false)); true }
                             Key.DirectionDown -> { firstTab.requestFocus(); true }
                             Key.Enter, Key.DirectionCenter, Key.NumPadEnter -> {
-                                when (val navItem = topBarFocusedItem(topIndex, currentProfile != null)) {
+                                when (val navItem = topBarFocusedItem(topIndex, false)) {
                                     SidebarItem.HOME -> onNavigateToHome(); SidebarItem.SEARCH -> onNavigateToSearch()
                                     SidebarItem.TV -> onNavigateToTv(); SidebarItem.SETTINGS -> onNavigateToSettings(null)
                                     SidebarItem.WATCHLIST -> firstTab.requestFocus(); SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem); null -> onSwitchProfile()
@@ -324,7 +324,7 @@ fun WatchlistScreen(
                             else -> false
                         }
                     }.focusable()) {
-                    AppTopBar(SidebarItem.WATCHLIST, topFocused, topIndex, profile = currentProfile)
+                    AppTopBar(SidebarItem.WATCHLIST, topFocused, topIndex)
                 }
             }
         Column(Modifier.fillMaxSize()

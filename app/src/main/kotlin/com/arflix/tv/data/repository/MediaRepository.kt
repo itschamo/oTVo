@@ -2243,8 +2243,13 @@ class MediaRepository @Inject constructor(
      * Global search: provider VOD titles of [mediaType] containing [query], in the provider's
      * order. A title TMDB knows opens its details page; one it does not know is kept with the
      * provider's own title, year and artwork, and plays straight from the provider.
+     * [onProviderTitles] gets those provider cards at once, before any TMDB lookup: the row
+     * shows on the keystroke, then the matched titles replace them.
      */
-    suspend fun searchIptvVod(mediaType: MediaType, query: String, limit: Int): List<IptvVodResult> = coroutineScope {
+    suspend fun searchIptvVod(
+        mediaType: MediaType, query: String, limit: Int,
+        onProviderTitles: ((List<IptvVodResult>) -> Unit)? = null
+    ): List<IptvVodResult> = coroutineScope {
         val seeds = try {
             iptvRepository?.getDelegatedVodCatalogSeeds(
                 mediaType = mediaType, keepProviderOrder = true, limit = limit, titleQuery = query
@@ -2254,6 +2259,7 @@ class MediaRepository @Inject constructor(
         } catch (_: Exception) {
             emptyList()
         }
+        onProviderTitles?.invoke(seeds.take(limit).mapNotNull(::providerOnlyVodResult).distinctBy { it.item.id })
         val permits = Semaphore(6)
         seeds.take(limit).map { seed ->
             async {
@@ -2266,25 +2272,25 @@ class MediaRepository @Inject constructor(
                         null
                     }
                 }
-                when {
-                    matched != null -> IptvVodResult(matched)
-                    seed.playUrl != null || seed.providerSeriesId != null -> IptvVodResult(
-                        item = MediaItem(
-                            id = -1 - ("vod|${seed.mediaType}|${seed.title}|${seed.year}".hashCode() and 0x3FFFFFFF),
-                            title = seed.title,
-                            year = seed.year?.toString().orEmpty(),
-                            mediaType = seed.mediaType,
-                            image = seed.posterUrl.orEmpty(),
-                            backdrop = seed.posterUrl
-                        ),
-                        playUrl = seed.playUrl,
-                        providerSeriesId = seed.providerSeriesId
-                    )
-                    else -> null
-                }
+                if (matched != null) IptvVodResult(matched) else providerOnlyVodResult(seed)
             }
         }.awaitAll().filterNotNull().distinctBy { it.item.id }
     }
+
+    /** A provider title TMDB does not know (or not yet): its own title, year and artwork, played from the provider. */
+    private fun providerOnlyVodResult(seed: IptvRepository.VodCatalogSeed): IptvVodResult? =
+        if (seed.playUrl == null && seed.providerSeriesId == null) null else IptvVodResult(
+            item = MediaItem(
+                id = -1 - ("vod|${seed.mediaType}|${seed.title}|${seed.year}".hashCode() and 0x3FFFFFFF),
+                title = seed.title,
+                year = seed.year?.toString().orEmpty(),
+                mediaType = seed.mediaType,
+                image = seed.posterUrl.orEmpty(),
+                backdrop = seed.posterUrl
+            ),
+            playUrl = seed.playUrl,
+            providerSeriesId = seed.providerSeriesId
+        )
 
     private suspend fun resolveVodSeeds(seeds: List<IptvRepository.VodCatalogSeed>): List<MediaItem> = coroutineScope {
         if (seeds.isEmpty()) return@coroutineScope emptyList()
@@ -3549,51 +3555,6 @@ class MediaRepository @Inject constructor(
         val items = response.results.map { it.toMediaItem(MediaType.TV) }
         cacheItems(items)
         return items
-    }
-
-    /**
-     * Load a single discover category for the search/discover page.
-     */
-    suspend fun loadDiscoverCategory(categoryId: String, title: String): Category? {
-        return try {
-            val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            val items = when (categoryId) {
-                "trending_movies" -> {
-                    val r1 = tmdbApi.getTrendingMovies(apiKey, language = contentLanguage, page = 1)
-                    r1.results.map { it.toMediaItem(MediaType.MOVIE) }
-                }
-                "popular_movies" -> {
-                    val r1 = tmdbApi.discoverMovies(apiKey, sortBy = "popularity.desc", language = contentLanguage, page = 1)
-                    r1.results.map { it.toMediaItem(MediaType.MOVIE) }
-                }
-                "popular_tv" -> {
-                    val r1 = tmdbApi.discoverTv(apiKey, sortBy = "popularity.desc", language = contentLanguage, page = 1)
-                    r1.results.map { it.toMediaItem(MediaType.TV) }
-                }
-                "top_rated_movies" -> {
-                    val r1 = tmdbApi.discoverMovies(apiKey, sortBy = "vote_average.desc", minVoteCount = 1000, language = contentLanguage, page = 1)
-                    r1.results.map { it.toMediaItem(MediaType.MOVIE) }
-                }
-                "new_releases" -> {
-                    val cal = java.util.Calendar.getInstance()
-                    val today = dateFormat.format(cal.time)
-                    cal.add(java.util.Calendar.DAY_OF_YEAR, -30)
-                    val thirtyDaysAgo = dateFormat.format(cal.time)
-                    val r1 = tmdbApi.discoverMovies(apiKey, sortBy = "popularity.desc", language = contentLanguage, releaseDateGte = thirtyDaysAgo, releaseDateLte = today, page = 1)
-                    r1.results.map { it.toMediaItem(MediaType.MOVIE) }
-                }
-                else -> emptyList()
-            }
-            if (items.isEmpty()) null
-            else {
-                cacheItems(items)
-                Category(id = categoryId, title = title, items = items.take(20))
-            }
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-
-            null
-        }
     }
 
     /**

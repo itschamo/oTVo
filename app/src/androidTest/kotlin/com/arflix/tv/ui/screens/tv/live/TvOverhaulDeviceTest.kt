@@ -107,7 +107,7 @@ class TvOverhaulDeviceTest {
                             }
                         })
                     }
-                    AppTopBar(SidebarItem.TV, false, 0, profile = Profile(id = "fixture", name = "Test profile", avatarColor = 0xFF367B72))
+                    AppTopBar(SidebarItem.TV, false, 0)
                 }
             }
             screenshot("01-guide-open")

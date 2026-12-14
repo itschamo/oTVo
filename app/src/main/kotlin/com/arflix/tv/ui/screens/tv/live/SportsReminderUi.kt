@@ -71,8 +71,8 @@ private fun ReminderOption(label: String, onClick: () -> Unit, modifier: Modifie
 }
 
 @Composable
-private fun offsetLabel(minutes: Int): String = when {
-    minutes == 0 -> stringResource(R.string.sports_reminder_at_start)
+private fun offsetLabel(minutes: Int, source: String): String = when {
+    minutes == 0 -> stringResource(if (source == SportsReminders.SOURCE_EPG) R.string.epg_reminder_at_start else R.string.sports_reminder_at_start)
     minutes % 60 == 0 -> stringResource(R.string.sports_reminder_hours_before, minutes / 60)
     else -> stringResource(R.string.sports_reminder_minutes_before, minutes)
 }
@@ -80,11 +80,25 @@ private fun offsetLabel(minutes: Int): String = when {
 /** Long OK on an upcoming match: quick delays, D-pad only, plus cancel when one is already set. */
 @Composable
 internal fun SportsReminderDialog(event: SportsGuideEvent, onDismiss: () -> Unit) {
+    val channel = (event.channels + event.possibleChannels).firstOrNull()
+    ReminderDialog(SportsReminder(event.id, event.title, event.programme.startUtcMillis, 0, channel?.id, channel?.name), onDismiss)
+}
+
+/** OK on an upcoming programme of the TV guide: same dialog, the reminder opens its channel. */
+@Composable
+internal fun EpgReminderDialog(channel: EnrichedChannel, program: com.arflix.tv.data.model.IptvProgram, onDismiss: () -> Unit) {
+    ReminderDialog(SportsReminder(SportsReminders.epgId(channel.id, program.startUtcMillis), program.title,
+        program.startUtcMillis, 0, channel.id, channel.name, SportsReminders.SOURCE_EPG), onDismiss)
+}
+
+/** Quick delays for [target] (its offset is replaced by the chosen one), plus cancel when one is already set. */
+@Composable
+private fun ReminderDialog(target: SportsReminder, onDismiss: () -> Unit) {
     val context = LocalContext.current
-    val existing = SportsReminders.active.collectAsState().value[event.id]
+    val existing = SportsReminders.active.collectAsState().value[target.id]
     val now = System.currentTimeMillis()
     // A delay whose moment is already past is not offered.
-    val offsets = SportsReminders.OFFSETS_MIN.filter { event.programme.startUtcMillis - it * 60_000L > now }
+    val offsets = SportsReminders.OFFSETS_MIN.filter { target.startMs - it * 60_000L > now }
     Dialog(onDismissRequest = onDismiss) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { withFrameNanos { }; runCatching { first.requestFocus() } }
@@ -96,18 +110,21 @@ internal fun SportsReminderDialog(event: SportsGuideEvent, onDismiss: () -> Unit
             else true
         }.width(300.dp).background(ReminderPanel, ReminderShape).border(1.dp, LiveColors.DividerStrong, ReminderShape).padding(12.dp)) {
             Text(stringResource(R.string.sports_reminder_title), color = LiveColors.FgDim, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp))
-            Text(event.title, color = LiveColors.Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+            Text(target.title, color = LiveColors.Fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = if (target.channelName == null) 8.dp else 0.dp))
+            target.channelName?.let {
+                Text(it, color = LiveColors.FgDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp))
+            }
             offsets.forEachIndexed { index, minutes ->
-                ReminderOption(offsetLabel(minutes) + if (existing?.offsetMin == minutes) "  ✓" else "", onClick = {
+                ReminderOption(offsetLabel(minutes, target.source) + if (existing?.offsetMin == minutes) "  ✓" else "", onClick = {
                     requestNotificationPermission(context)
-                    SportsReminders.set(context, SportsReminder(event.id, event.title, event.programme.startUtcMillis, minutes,
-                        (event.channels + event.possibleChannels).firstOrNull()?.id))
+                    SportsReminders.set(context, target.copy(offsetMin = minutes))
                     onDismiss()
                 }, modifier = Modifier.fillMaxWidth().then(if (index == 0) Modifier.focusRequester(first) else Modifier))
             }
             if (existing != null) ReminderOption(stringResource(R.string.sports_reminder_cancel), accent = true, onClick = {
-                SportsReminders.cancel(context, event.id)
+                SportsReminders.cancel(context, target.id)
                 onDismiss()
             }, modifier = Modifier.fillMaxWidth().then(if (offsets.isEmpty()) Modifier.focusRequester(first) else Modifier))
         }
@@ -145,7 +162,8 @@ fun SportsReminderOsd(onWatch: (String) -> Unit) {
             .border(1.dp, LiveColors.DividerStrong, ReminderShape).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ReminderBell()
-                Text(stringResource(R.string.sports_reminder_starts_at, time), color = LiveColors.FgDim, fontSize = 12.sp,
+                Text(listOfNotNull(current.channelName, stringResource(R.string.sports_reminder_starts_at, time)).joinToString(" · "),
+                    color = LiveColors.FgDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(start = 8.dp))
             }
             Text(current.title, color = LiveColors.Fg, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2,

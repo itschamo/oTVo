@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Muted YouTube trailer player using ExoPlayer with direct YouTube stream extraction.
+ * YouTube trailer player using ExoPlayer with direct YouTube stream extraction; [volume] follows the "Trailer sound" setting (on by default).
  * Waits [delayMs] before resolving and playing (shows static backdrop first).
  * Uses a TextureView and fades in after the decoder renders its first frame,
  * keeping the artwork visible while ExoPlayer buffers.

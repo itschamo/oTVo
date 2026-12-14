@@ -9,7 +9,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -40,8 +45,11 @@ internal fun ChannelProgrammeCanvas(
     modifier: Modifier,
     /** How much of an on-air programme has played (0..1); drawn as a thin bar. */
     nowProgress: Float = 0f,
+    /** An active reminder: a bell before the title. */
+    hasReminder: Boolean = false,
 ) {
     val measurer = rememberTextMeasurer(cacheSize = 4)
+    val bell = if (hasReminder) rememberVectorPainter(Icons.Default.NotificationsActive) else null
     val progressColor = liveAccent()
     val time = formatClock(program.startUtcMillis)
     val badge = when {
@@ -66,7 +74,9 @@ internal fun ChannelProgrammeCanvas(
                 measurer.measure(it, LiveType.Badge.copy(fontSize = 7.5.sp, lineHeight = 9.sp))
             }
             val badgeWidth = badgeLayout?.let { it.size.width + 8.dp.toPx() } ?: 0f
-            val titleX = if (badgeLayout != null) badgeWidth + 6.dp.toPx() else 0f
+            val bellSize = 12.dp.toPx()
+            val bellX = if (badgeLayout != null) badgeWidth + 6.dp.toPx() else 0f
+            val titleX = bellX + if (bell != null) bellSize + 4.dp.toPx() else 0f
             val title = measurer.measure(program.title,
                 // Same size/weight as the channel name, one line, no start/end time inside the cell.
                 LiveType.CellTitle.copy(color = titleColor, fontSize = 11.sp, lineHeight = 13.sp),
@@ -85,6 +95,9 @@ internal fun ChannelProgrammeCanvas(
                         Offset(x, badgeY - 0.5.dp.toPx()), Size(badgeWidth, badgeLayout.size.height + 1.dp.toPx()), CornerRadius(3.dp.toPx()))
                     drawText(badgeLayout, color = LiveColors.FgDim,
                         topLeft = Offset(x + 4.dp.toPx(), badgeY))
+                }
+                if (bell != null) translate(x + bellX, (size.height - bellSize) / 2f) {
+                    with(bell) { draw(Size(bellSize, bellSize), colorFilter = ColorFilter.tint(titleColor)) }
                 }
                 drawText(title, topLeft = Offset(x + titleX, titleY))
             }

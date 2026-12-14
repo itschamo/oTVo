@@ -75,6 +75,8 @@ fun ProgramCell(
     focusable: Boolean = true,
     renderContent: Boolean = true,
     isCatchupSupported: Boolean = false,
+    /** An active reminder: a bell before the title. */
+    hasReminder: Boolean = false,
     onClick: () -> Unit,
     onFocused: () -> Unit = {},
     onMoveLeft: () -> Boolean = { false },
@@ -93,7 +95,7 @@ fun ProgramCell(
         LocalLayoutDirection.current == LayoutDirection.Ltr) {
         ChannelProgrammeCanvas(program, width, rowHeight, isNow, isPast,
             isCatchupSupported, contentStartOffsetPx, onClick, modifier,
-            nowProgress = if (isNow) liveProgrammeProgress(program, clockTickMillis) else 0f)
+            nowProgress = if (isNow) liveProgrammeProgress(program, clockTickMillis) else 0f, hasReminder = hasReminder)
         return
     }
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -216,6 +218,10 @@ fun ProgramCell(
                         Badge(stringResource(R.string.live_badge_new), secondary, if (focused) Color.Black.copy(alpha = 0.08f) else LiveColors.PanelRaised)
                         Spacer(Modifier.size(6.dp))
                     }
+                }
+                if (hasReminder) {
+                    ReminderBell()
+                    Spacer(Modifier.size(4.dp))
                 }
                 Text(
                     text = program.title,

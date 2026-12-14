@@ -196,7 +196,6 @@ class TvViewModel @Inject constructor(
     }.getOrDefault(com.arflix.tv.ui.screens.tv.live.aisubs.LiveSubtitleStyle())
 
     suspend fun cachedSportsMetadata() = sportsRepository.cachedMetadata()
-    internal var cachedSportsSchedule: com.arflix.tv.ui.screens.tv.live.SportsScanResult? = null
     /** Last live-now scan ("live:sport" -> rows), shown at once when Live TV reopens. */
     internal var cachedLiveNowRows: com.arflix.tv.ui.screens.tv.live.LiveNowRows? = null
     /** Last auto sort pass (ids only), shown at once when Live TV reopens; rescanned when its inputs change. */

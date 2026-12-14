@@ -15,17 +15,28 @@ import com.arflix.tv.MainActivity
 import com.arflix.tv.R
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** A reminder for one upcoming match: fires [offsetMin] minutes before [startMs]. */
-data class SportsReminder(val id: String, val title: String, val startMs: Long, val offsetMin: Int, val channelId: String?) {
+/**
+ * A reminder for one upcoming match or guide programme: fires [offsetMin] minutes before [startMs]
+ * and opens [channelId] ([channelName] is shown). [source] is [SportsReminders.SOURCE_SPORTS] or [SportsReminders.SOURCE_EPG].
+ */
+data class SportsReminder(
+    val id: String, val title: String, val startMs: Long, val offsetMin: Int, val channelId: String?,
+    val channelName: String? = null, val source: String = SportsReminders.SOURCE_SPORTS,
+) {
     val fireAtMs: Long get() = startMs - offsetMin * 60_000L
 }
 
 /**
- * Sports match reminders: only the active ones, a few bytes each in SharedPreferences, one
- * AlarmManager alarm each and [SportsReminderReceiver] on time. No background service.
- * A reminder whose match has started is purged on every read.
+ * Reminders (Sports matches and any upcoming TV guide programme): only the active ones, a few
+ * bytes each in SharedPreferences (kept across app kills and reboots), one AlarmManager alarm
+ * each and [SportsReminderReceiver] on time. No background service. Alarms are re-armed at app
+ * start and by [SportsReminderBootReceiver] after a reboot or an app update.
+ * A reminder whose programme has started is purged on every read.
  */
 object SportsReminders {
+    private const val V2 = "v2\t" // format marker: start, offset, channel id, channel name, source, title
+    const val SOURCE_SPORTS = "sports"
+    const val SOURCE_EPG = "epg"
     private const val PREFS = "otvo_sports_reminders"
     private const val NOTIFICATION_CHANNEL = "otvo_sports_reminders"
     const val EXTRA_ID = "otvo_reminder_id"
@@ -43,9 +54,20 @@ object SportsReminders {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun encode(r: SportsReminder) = listOf(r.startMs, r.offsetMin, r.channelId.orEmpty(), r.title).joinToString("\t")
+    /** Reminder id of the guide programme starting at [startMs] on [channelId]. */
+    fun epgId(channelId: String, startMs: Long) = "epg:$channelId|$startMs"
+
+    private fun encode(r: SportsReminder) = V2 + listOf(r.startMs, r.offsetMin, r.channelId.orEmpty(),
+        r.channelName.orEmpty().replace('\t', ' '), r.source.replace('\t', ' '), r.title).joinToString("\t")
 
     private fun decode(id: String, raw: String?): SportsReminder? {
+        if (raw != null && raw.startsWith(V2)) {
+            val p = raw.substring(V2.length).split('\t', limit = 6)
+            if (p.size < 6) return null
+            return SportsReminder(id, p[5], p[0].toLongOrNull() ?: return null, p[1].toIntOrNull() ?: return null,
+                p[2].ifBlank { null }, p[3].ifBlank { null }, p[4].ifBlank { SOURCE_SPORTS })
+        }
+        // Format of the first Sports reminders, still read.
         val parts = raw?.split('\t', limit = 4) ?: return null
         if (parts.size < 4) return null
         return SportsReminder(id, parts[3], parts[0].toLongOrNull() ?: return null, parts[1].toIntOrNull() ?: return null, parts[2].ifBlank { null })
@@ -128,7 +150,7 @@ object SportsReminders {
         val notification = NotificationCompat.Builder(context, NOTIFICATION_CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
             .setContentTitle(reminder.title)
-            .setContentText(context.getString(R.string.sports_reminder_starts_at, time))
+            .setContentText(listOfNotNull(reminder.channelName, context.getString(R.string.sports_reminder_starts_at, time)).joinToString(" · "))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
@@ -151,5 +173,13 @@ class SportsReminderReceiver : BroadcastReceiver() {
         val reminder = SportsReminders.take(context, id) ?: return
         if (SportsReminders.appVisible) SportsReminders.due.value = reminder
         else SportsReminders.notify(context, reminder)
+    }
+}
+
+/** Alarms do not survive a reboot nor an app update: re-arm every stored reminder (expired ones are purged). */
+class SportsReminderBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        SportsReminders.rescheduleAll(context)
     }
 }

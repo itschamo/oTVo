@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 
 internal const val HOME_PRESENTATION_VERSION = 1
+/** Trailer sound (Home card / hero trailers) when the profile never chose: on. The one default every reader uses. */
+internal const val TRAILER_SOUND_DEFAULT = true
 private val migrationKey = intPreferencesKey("home_presentation_defaults_version")
 private val homeToggleNames = listOf("trailer_auto_play")
 private val homeCloudFields = setOf("homePresentationVersion", "trailerAutoPlay")

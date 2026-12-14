@@ -1225,6 +1225,7 @@
     <string name="search_row_iptv_new">Nouveautés</string>
     <string name="search_row_channels">Chaînes TV</string>
     <string name="search_row_replay">Replay</string>
+    <string name="search_row_sports">Sports</string>
     <string name="search_browse_filters">Filtres</string>
     <string name="browse_categories">Catégories</string>
     <string name="search_hero_with">Avec %1$s</string>
@@ -1248,6 +1249,10 @@
     <string name="browse_history_remove">Retirer de l’historique</string>
     <string name="browse_history_select">Sélectionner plusieurs</string>
     <string name="browse_history_select_all">Tout sélectionner</string>
+    <string name="browse_category_move_up">Monter</string>
+    <string name="browse_category_move_down">Descendre</string>
+    <string name="browse_category_hide">Masquer cette catégorie</string>
+    <string name="browse_category_show_hidden">Réafficher les catégories masquées (%1$d)</string>
     <string name="browse_history_remove_selected">Retirer la sélection (%1$d)</string>
     <string name="browse_history_cancel_selection">Annuler la sélection</string>
     <string name="browse_history_hint">OK : ouvrir · Maintenir OK : retirer ou sélectionner plusieurs</string>
@@ -1478,6 +1483,8 @@
     <string name="live_sports_show_score">Afficher le score</string>
     <string name="live_sports_channels">Chaînes</string>
     <string name="live_sports_scheduled_channels">Chaînes programmées</string>
+    <string name="live_sports_broadcast_on">Diffusé sur : %1$s</string>
+    <string name="live_sports_no_listed_channel">Aucune de ces chaînes n\'est dans votre liste IPTV.</string>
     <string name="live_sports_possible_broadcast">Diffusion possible</string>
     <string name="live_sports_guide_match">Correspondance du guide</string>
     <string name="live_sports_no_matching_channels">Aucune chaîne correspondante dans vos playlists.</string>
@@ -1791,7 +1798,6 @@
     <string name="search_row_trending">Tendances</string>
     <string name="search_row_popular_this_year">Populaires cette année</string>
     <string name="search_row_top_rated">Les mieux notés</string>
-    <string name="search_row_new_releases">Nouvelles sorties</string>
     <string name="search_row_hidden_gems">Pépites méconnues</string>
     <string name="mplayer_audio_track_number">Audio %1$d</string>
     <string name="mplayer_cd_unlock">Déverrouiller</string>
@@ -2385,7 +2391,8 @@
     <string name="sports_reminder_dismiss">Ignorer</string>
     <string name="sports_reminder_starts_at">Début à %s</string>
     <string name="sports_reminder_active">Rappel programmé</string>
-    <string name="sports_reminder_channel_name">Rappels sportifs</string>
+    <string name="sports_reminder_channel_name">Rappels</string>
+    <string name="epg_reminder_at_start">Au début du programme</string>
     <string name="audio_processing">Traitement audio</string>
     <string name="audio_processing_desc">Égaliseur et nivellement du volume pour tous les lecteurs : lisse les écarts entre chaînes et atténue les pics sonores.</string>
     <string name="audio_profile_balanced">Activé — Équilibré / réduction des pics</string>

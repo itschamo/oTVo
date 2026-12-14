@@ -881,7 +881,6 @@
     <string name="search_row_trending">Em alta</string>
     <string name="search_row_popular_this_year">Populares deste ano</string>
     <string name="search_row_top_rated">Mais bem avaliados</string>
-    <string name="search_row_new_releases">Lançamentos</string>
     <string name="search_row_hidden_gems">Pérolas escondidas</string>
     <string name="player_cd_rewind">Voltar 10s</string>
     <string name="player_cd_forward">Avançar 10s</string>

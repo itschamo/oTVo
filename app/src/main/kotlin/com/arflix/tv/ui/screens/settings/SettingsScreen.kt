@@ -623,7 +623,8 @@ fun SettingsScreen(
     }
 
     var isSidebarFocused by remember { mutableStateOf(false) }
-    val hasProfile = currentProfile != null
+    // The pill has no account badge any more: index 0 is Search, never the profile.
+    val hasProfile = false
     val maxSidebarIndex = topBarMaxIndex(hasProfile)
     var sidebarFocusIndex by remember { mutableIntStateOf(com.arflix.tv.ui.components.topBarSelectedIndex(SidebarItem.SETTINGS, hasProfile)) }
     com.arflix.tv.ui.components.ReconcileTopBarFocus(sidebarFocusIndex, hasProfile) { sidebarFocusIndex = it }
@@ -2579,8 +2580,7 @@ fun SettingsScreen(
             AppTopBar(
                 selectedItem = SidebarItem.SETTINGS,
                 isFocused = activeZone == Zone.SIDEBAR,
-                focusedIndex = sidebarFocusIndex,
-                profile = currentProfile
+                focusedIndex = sidebarFocusIndex
             )
         }
 
@@ -6468,7 +6468,7 @@ private fun TvGeneralSettingsRows(
     onShowLoadingStatsToggle: (Boolean) -> Unit = {},
     onVolumeBoostClick: () -> Unit = {},
     trailerAutoPlay: Boolean = false,
-    trailerSoundEnabled: Boolean = false,
+    trailerSoundEnabled: Boolean = com.arflix.tv.util.TRAILER_SOUND_DEFAULT,
     onSubtitleSizeClick: () -> Unit = {},
     onSubtitleColorClick: () -> Unit = {},
     onSubtitleOffsetClick: () -> Unit = {},

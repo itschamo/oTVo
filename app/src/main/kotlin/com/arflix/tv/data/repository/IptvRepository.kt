@@ -4397,6 +4397,41 @@ class IptvRepository @Inject constructor(
     /** Drop the cached channel count after the paged store changes. */
     fun invalidatePagedChannelStoreCount() {
         cachedPagedChannelStoreCount = null
+        // The store was rewritten: rebuild the search index in the background, not on the next keystroke.
+        channelStoreVersion.incrementAndGet()
+        channelSearchIndex = null
+        iptvCacheScope.launch { runCatching { channelSearchIndex() } }
+    }
+
+    /** Normalized names of the stored channels ([com.arflix.tv.util.FuzzySearch.key]), one walk per channel list. */
+    private class ChannelSearchIndex(val sourceKey: String, val version: Long, val ids: List<String>, val keys: List<String>)
+    @Volatile private var channelSearchIndex: ChannelSearchIndex? = null
+    private val channelSearchIndexLock = Any()
+    /** Bumped on every channel store rewrite: an index built from the old rows is never kept. */
+    private val channelStoreVersion = java.util.concurrent.atomic.AtomicLong()
+
+    /** Current channel list and its rewrite count: changes whenever a local channel index must be rebuilt. */
+    fun channelListVersion(): String = "$currentEpgIndexKey#${channelStoreVersion.get()}"
+
+    private fun channelSearchIndex(): ChannelSearchIndex? {
+        val key = currentEpgIndexKey
+        if (key.isBlank()) return null
+        val version = channelStoreVersion.get()
+        fun ChannelSearchIndex.current() = sourceKey == key && this.version == version
+        channelSearchIndex?.takeIf { it.current() }?.let { return it }
+        synchronized(channelSearchIndexLock) {
+            channelSearchIndex?.takeIf { it.current() }?.let { return it }
+            val ids = ArrayList<String>()
+            val keys = ArrayList<String>()
+            channelStore.visitLabels(key, null) { id, name, _ ->
+                ids += id
+                keys += com.arflix.tv.util.FuzzySearch.key(name)
+            }
+            val built = ChannelSearchIndex(key, version, ids, keys)
+            // Rewritten while we read it: answer this search, but let the next one rebuild.
+            if (channelStoreVersion.get() == version) channelSearchIndex = built
+            return built
+        }
     }
 
     fun pagedChannelGroupCounts(): List<Pair<String, Int>> =
@@ -4450,8 +4485,17 @@ class IptvRepository @Inject constructor(
             channelStore.indexOfId(currentEpgIndexKey, playlistId, groupTitle, channelId)
         }.getOrDefault(-1)
 
-    fun pagedSearchChannels(query: String, limit: Int): List<IptvChannel> =
-        runCatching { channelStore.search(currentEpgIndexKey, query, limit) }.getOrDefault(emptyList())
+    /**
+     * Channels whose name matches [query], best first, typos tolerated (in-memory index, no SQL
+     * scan per keystroke). Falls back to the SQL LIKE search when the index cannot be read.
+     */
+    fun pagedSearchChannels(query: String, limit: Int): List<IptvChannel> = runCatching {
+        val index = channelSearchIndex() ?: return@runCatching emptyList()
+        val ids = com.arflix.tv.util.FuzzySearch.rank(query, index.keys, limit).map { index.ids[it] }
+        // getByIds returns playlist order: put the ranking back.
+        val byId = channelStore.getByIds(currentEpgIndexKey, ids).associateBy { it.id }
+        ids.mapNotNull(byId::get)
+    }.getOrElse { runCatching { channelStore.search(currentEpgIndexKey, query, limit) }.getOrDefault(emptyList()) }
 
     /**
      * Global search, live row: channels whose name matches, then channels whose programme
@@ -13150,6 +13194,16 @@ class IptvRepository @Inject constructor(
      * Returns recently added Xtream VOD movies and/or series as lightweight catalog seeds
      * for on-device client delegation (`vod:recent`, `vod:categories`).
      */
+    /** Normalized titles of one provider catalogue list, kept while that same list is cached. */
+    // Built once outside the search coroutine: a keystroke cancels the wait, never the build, so fast typing reuses it.
+    private val titleKeyCache by lazy { com.arflix.tv.util.SourceTaskCache<Class<*>, List<String>>(iptvCacheScope, Dispatchers.Default) }
+
+    // shortcut: one cached list per item type (movies, series); several Xtream sources rebuild in turn, keep one per source if that gets common.
+    private suspend fun <T : Any> vodTitleKeys(items: List<T>, title: (T) -> String?): List<String> {
+        val type = items.firstOrNull()?.javaClass ?: return emptyList()
+        return titleKeyCache.get(type, items) { items.map { com.arflix.tv.util.FuzzySearch.key(title(it).orEmpty()) } }
+    }
+
     suspend fun getDelegatedVodCatalogSeeds(
         mediaType: MediaType? = null,
         categoryFilter: String? = null,
@@ -13169,7 +13223,7 @@ class IptvRepository @Inject constructor(
         val config = observeConfig().first()
         val exactCategoryId = categoryId?.trim()?.takeIf { it.isNotBlank() }
         val filterNorm = (exactCategoryId ?: categoryFilter)?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotBlank() }
-        val titleNorm = titleQuery?.let(::normalizeLookupText)?.takeIf { it.isNotBlank() }
+        val titleSearch = titleQuery?.takeIf { it.isNotBlank() }
         val results = mutableListOf<VodCatalogSeed>()
 
         if (mediaType != MediaType.TV) {
@@ -13188,13 +13242,16 @@ class IptvRepository @Inject constructor(
                         .toSet()
                 } else emptySet()
 
-                for (item in streams) {
+                // Search: only the matching titles, best match first (typos tolerated).
+                val order = if (titleSearch != null) com.arflix.tv.util.FuzzySearch.rank(titleSearch,
+                    vodTitleKeys(streams) { it.name }, checkCancelled = { ensureActive() }) else streams.indices
+                for (index in order) {
+                    val item = streams[index]
                     if (results.size >= limit) break
                     val catId = item.categoryId?.trim()
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
                     if (rawTitle.isBlank()) continue
-                    if (titleNorm != null && !normalizeLookupText(rawTitle).contains(titleNorm)) continue
                     // A blank provider year must not hide the "(2025)" in the title.
                     val year = item.year?.takeIf { it.isNotBlank() }?.let(::parseYear) ?: parseYear(rawTitle)
                     if (years != null && (year == null || year !in years)) continue
@@ -13235,13 +13292,15 @@ class IptvRepository @Inject constructor(
                         .toSet()
                 } else emptySet()
 
-                for (item in series) {
+                val order = if (titleSearch != null) com.arflix.tv.util.FuzzySearch.rank(titleSearch,
+                    vodTitleKeys(series) { it.name }, checkCancelled = { ensureActive() }) else series.indices
+                for (index in order) {
+                    val item = series[index]
                     if (results.size >= limit) break
                     val catId = item.categoryId?.trim()
                     if (filterNorm != null && catId != filterNorm && catId !in matchingCategoryIds) continue
                     val rawTitle = item.name?.trim().orEmpty()
                     if (rawTitle.isBlank()) continue
-                    if (titleNorm != null && !normalizeLookupText(rawTitle).contains(titleNorm)) continue
                     // A blank provider year must not hide the "(2025)" in the title.
                     val year = item.year?.takeIf { it.isNotBlank() }?.let(::parseYear) ?: parseYear(rawTitle)
                     if (years != null && (year == null || year !in years)) continue

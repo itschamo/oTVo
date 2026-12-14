@@ -12,7 +12,6 @@ import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import com.arflix.tv.data.model.Profile
 import com.arflix.tv.ui.theme.ArvioTvTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,31 +21,28 @@ import org.junit.Test
 class AppTopBarDeviceTest {
     @get:Rule val compose = createComposeRule()
 
-    private val profile = Profile(id = "topbar-test", name = "A long test profile name", avatarColor = 0xFF367B72)
     private val tags = visibleNavigationItems().map { "topbar-item-${it.name}" }
 
     @Test fun navigationBoundsStayTheSameOnEveryPage() {
         val page = mutableStateOf(SidebarItem.HOME)
-        val showProfile = mutableStateOf(true)
         compose.setContent {
             ArvioTvTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
                     // Focused (nothing highlighted): outside Home the side navigation only shows with focus.
-                    AppTopBar(page.value, true, -1, profile = profile.takeIf { showProfile.value })
+                    AppTopBar(page.value, true, -1)
                 }
             }
         }
-        for (withProfile in listOf(true, false)) {
-            compose.runOnIdle { showProfile.value = withProfile; page.value = SidebarItem.HOME }
+        compose.waitForIdle()
+        val expected = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
+        for (destination in SidebarItem.entries) {
+            compose.runOnIdle { page.value = destination }
             compose.waitForIdle()
-            val expected = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot }
-            for (destination in SidebarItem.entries) {
-                compose.runOnIdle { page.value = destination }
-                compose.waitForIdle()
-                assertEquals("Navigation moved on $destination (profile=$withProfile)", expected,
-                    tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot })
-            }
+            assertEquals("Navigation moved on $destination", expected,
+                tags.map { compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot })
         }
+        // No account badge: the pill starts at Search.
+        compose.onNodeWithTag("topbar-profile").assertDoesNotExist()
     }
 
     @Test fun focusedNavigationRendersIdenticallyRegardlessOfCurrentPage() {
@@ -55,14 +51,13 @@ class AppTopBarDeviceTest {
         compose.setContent {
             ArvioTvTheme {
                 Box(Modifier.fillMaxSize().background(Color.Black)) {
-                    AppTopBar(page.value, true, focused.intValue, profile = profile)
+                    AppTopBar(page.value, true, focused.intValue)
                 }
             }
         }
         // The current page must not change the focused item's shape, tint or position.
-        for (tag in listOf("topbar-profile") + tags) {
-            val index = if (tag == "topbar-profile") 0 else
-                topBarSelectedIndex(SidebarItem.valueOf(tag.removePrefix("topbar-item-")), true)
+        for (tag in tags) {
+            val index = topBarSelectedIndex(SidebarItem.valueOf(tag.removePrefix("topbar-item-")), false)
             compose.runOnIdle { focused.intValue = index; page.value = SidebarItem.HOME }
             compose.waitForIdle()
             val expected = compose.onNodeWithTag(tag).captureToImage().asAndroidBitmap()

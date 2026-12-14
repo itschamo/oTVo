@@ -457,7 +457,8 @@ private fun SidePanelChannelsColumn(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (compact) 48.dp else 58.dp)
+                        // Compact (day programme open on the right): a bit shorter, still room for the programme airing now.
+                        .height(if (compact) 54.dp else 58.dp)
                         .sidePanelRow(selected, focused)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -502,7 +503,7 @@ private fun SidePanelChannelsColumn(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        if (!compact && now != null) {
+                        if (now != null) {
                             Text(
                                 text = now.title,
                                 style = LiveType.ProgramTitle.copy(color = LiveColors.FgMute, fontSize = 11.sp),

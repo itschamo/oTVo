@@ -1,6 +1,7 @@
 package com.arflix.tv.ui.screens.tv.live
 
 import com.arflix.tv.data.model.IptvChannel
+import com.arflix.tv.data.repository.OtvoSportApi
 import com.arflix.tv.data.model.IptvProgram
 import com.arflix.tv.data.model.SportsEventArtwork
 import com.arflix.tv.data.model.sportsEventIdentity
@@ -8,6 +9,30 @@ import com.arflix.tv.data.model.sportsArtworkKey
 import com.arflix.tv.data.model.sportsQualifierKey
 import java.time.Instant
 import java.time.ZoneId
+
+/**
+ * The Sports screen's events: oTVo API listings only, never the XMLTV guide. The IPTV list only supplies the channels:
+ * every broadcaster the API names ("Canal+", "Canal+ Live 1") is matched by normalized name ("|FR| CANAL+ FHD").
+ * An event stays listed, at the API's exact time, even when none of its channels is in the list.
+ */
+internal fun buildApiSportsCatalogue(artwork: List<SportsEventArtwork>, channels: List<IptvChannel>): List<SportsGuideEvent> {
+    val byChannel = channels.groupBy { sportsChannelKey(it.name) }
+    val seen = hashSetOf<String>()
+    return artwork.mapNotNull { item ->
+        val fixture = item.fixture?.takeIf { it.id.startsWith(OtvoSportApi.FIXTURE_PREFIX) } ?: return@mapNotNull null
+        val start = item.startsAt ?: return@mapNotNull null
+        if (!seen.add(fixture.id) || fixture.status in setOf("finished", "postponed")) return@mapNotNull null
+        val sport = GuideSport.fromText("${item.genres.joinToString(" ")} ${fixture.league.orEmpty()}") ?: GuideSport.OTHER
+        val matched = fixture.broadcasters.flatMap { b -> sportsBroadcasterKeys(b.name, b.country).flatMap { byChannel[it].orEmpty() } }
+            .distinctBy { it.id }
+        // The API has no end time: the same 3 h window that makes it "live" keeps its channels on air.
+        val programme = IptvProgram(title = item.title, startUtcMillis = start, endUtcMillis = start + OtvoSportApi.LIVE_MS)
+        SportsGuideEvent(id = fixture.id, title = item.title, sport = sport, programme = programme, channels = matched,
+            artwork = item.background.takeIf { it.isNotBlank() },
+            teamArtwork = item.takeIf { it.homeBadge != null && it.awayBadge != null }, artworkSource = OtvoSportApi.SOURCE,
+            competition = fixture.league, fixture = fixture, prominence = sportsProminence(fixture.league, if (matched.isEmpty()) 0 else 1))
+    }
+}
 
 /** Editorial priority plus broadcast reach, never a claim of measured viewers. */
 internal fun sportsProminence(league: String?, countries: Int = 0): Int {

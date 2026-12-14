@@ -106,7 +106,9 @@ internal data class SportsGuideEvent(
     // This is deliberately separate from LIVE; the broadcaster is not a stream probe.
     fun isScheduledNow(now: Long) = fixture?.status == "scheduled" && !isOnAir(now) &&
         now - programme.startUtcMillis in 0 until 4 * 60 * 60_000L
-    fun hasChannels(now: Long) = (if (isOnAir(now)) availableChannels(now) else channels).isNotEmpty() || possibleChannels.isNotEmpty() || addonSources.isNotEmpty()
+    /** From the oTVo API: listed even when none of its channels is in the IPTV list (its broadcasters are shown instead). */
+    val apiEvent: Boolean get() = fixture?.id?.startsWith(com.arflix.tv.data.repository.OtvoSportApi.FIXTURE_PREFIX) == true
+    fun hasChannels(now: Long) = apiEvent || (if (isOnAir(now)) availableChannels(now) else channels).isNotEmpty() || possibleChannels.isNotEmpty() || addonSources.isNotEmpty()
 }
 
 internal fun attachSportsArtwork(events: List<SportsGuideEvent>, artwork: List<SportsEventArtwork>,

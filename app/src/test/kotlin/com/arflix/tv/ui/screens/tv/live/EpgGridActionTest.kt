@@ -25,7 +25,7 @@ class EpgGridActionTest {
     }
 
     @Test
-    fun futureProgramDoesNotLeaveGuideUntilRecordingOrReminderExists() {
+    fun futureProgramIsTheReminderTargetButNotItsPlaceholder() {
         val program = IptvProgram(
             title = "Tomorrow's Movie",
             startUtcMillis = 3_000L,
@@ -38,6 +38,15 @@ class EpgGridActionTest {
                 isPast = false,
                 isLive = false,
                 isCatchupSupported = false,
+            )
+        ).isEqualTo(program)
+        assertThat(
+            epgProgramActionTarget(
+                program = program,
+                isPast = false,
+                isLive = false,
+                isCatchupSupported = false,
+                isPlaceholder = true,
             )
         ).isNull()
     }

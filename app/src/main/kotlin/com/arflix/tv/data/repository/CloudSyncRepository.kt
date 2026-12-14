@@ -355,7 +355,7 @@ class CloudSyncRepository @Inject constructor(
         val autoPlayMaxSizeGb: Int? = null,
         val homePresentationVersion: Int = 0,
         val trailerAutoPlay: Boolean = true,
-        val trailerSoundEnabled: Boolean = false,
+        val trailerSoundEnabled: Boolean = com.arflix.tv.util.TRAILER_SOUND_DEFAULT,
         val trailerDelaySeconds: Int = 1,
         val trailerInCards: Boolean = true,
         // Null from older clients: keep the local preference.
@@ -764,7 +764,7 @@ class CloudSyncRepository @Inject constructor(
 
                         homePresentationVersion = HOME_PRESENTATION_VERSION,
                         trailerAutoPlay = prefs[trailerAutoPlayKeyFor(profile.id)] ?: true,
-                        trailerSoundEnabled = prefs[trailerSoundEnabledKeyFor(profile.id)] ?: false,
+                        trailerSoundEnabled = prefs[trailerSoundEnabledKeyFor(profile.id)] ?: com.arflix.tv.util.TRAILER_SOUND_DEFAULT,
                         trailerDelaySeconds = prefs[trailerDelayKeyFor(profile.id)]?.toIntOrNull() ?: 1,
                         trailerInCards = prefs[trailerInCardsKeyFor(profile.id)] ?: true,
                         watchlistOnHome = prefs[watchlistOnHomeKeyFor(profile.id)] ?: false,

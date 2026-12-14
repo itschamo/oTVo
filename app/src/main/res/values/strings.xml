@@ -380,6 +380,8 @@
     <string name="live_sports_hidden">Hidden</string>
     <string name="live_sports_channels">Channels</string>
     <string name="live_sports_scheduled_channels">Scheduled channels</string>
+    <string name="live_sports_broadcast_on">Broadcast on: %1$s</string>
+    <string name="live_sports_no_listed_channel">None of these channels is in your IPTV list.</string>
     <string name="live_sports_possible_broadcast">Possible broadcast</string>
     <string name="live_sports_guide_match">Guide match</string>
     <string name="live_sports_no_matching_channels">No matching channels in your playlists.</string>
@@ -1160,11 +1162,11 @@
     <string name="search_row_trending">Trending</string>
     <string name="search_row_popular_this_year">Popular This Year</string>
     <string name="search_row_top_rated">Top Rated</string>
-    <string name="search_row_new_releases">New Releases</string>
     <string name="search_row_hidden_gems">Hidden Gems</string>
     <string name="search_row_iptv_new">New on IPTV</string>
     <string name="search_row_channels">TV channels</string>
     <string name="search_row_replay">Replay</string>
+    <string name="search_row_sports">Sports</string>
     <string name="search_browse_filters">Filters</string>
     <string name="browse_categories">Categories</string>
     <string name="search_hero_with">With %1$s</string>
@@ -2222,6 +2224,10 @@
     <string name="browse_history_remove">Remove from history</string>
     <string name="browse_history_select">Select several</string>
     <string name="browse_history_select_all">Select all</string>
+    <string name="browse_category_move_up">Move up</string>
+    <string name="browse_category_move_down">Move down</string>
+    <string name="browse_category_hide">Hide this category</string>
+    <string name="browse_category_show_hidden">Show hidden categories (%1$d)</string>
     <string name="browse_history_remove_selected">Remove selected (%1$d)</string>
     <string name="browse_history_cancel_selection">Cancel selection</string>
     <string name="browse_history_hint">OK: open · Hold OK: remove or select several</string>
@@ -2281,7 +2287,8 @@
     <string name="sports_reminder_dismiss">Dismiss</string>
     <string name="sports_reminder_starts_at">Starts at %s</string>
     <string name="sports_reminder_active">Reminder set</string>
-    <string name="sports_reminder_channel_name">Sports reminders</string>
+    <string name="sports_reminder_channel_name">Reminders</string>
+    <string name="epg_reminder_at_start">When it starts</string>
     <string name="audio_processing">Audio processing</string>
     <string name="audio_processing_desc">Equaliser and volume levelling for every player: evens out loudness between channels and softens loud peaks.</string>
     <string name="audio_profile_balanced">On — Balanced / peak reduction</string>

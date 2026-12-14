@@ -48,6 +48,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -167,6 +168,8 @@ fun EpgGrid(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    // Collected once for the whole grid: each programme cell only checks its id.
+    val reminderIds = com.arflix.tv.data.repository.SportsReminders.active.collectAsState().value.keys
     val pxPerMin = if (compact) 96f / 30f else LiveDims.EpgPxPerMinute.toFloat()
     val selectedChannelFocusRequester = remember { FocusRequester() }
     val firstChannelFocusRequester = remember { FocusRequester() }
@@ -921,6 +924,7 @@ fun EpgGrid(
                                     !indexHasGuide && rowHasGuideIdentity && (isGuideLoading || isIndexPending)
                                 ) "…" else ""
                                 ProgramsRow(
+                                    reminderIds = reminderIds,
                                     channel = ch,
                                     programs = rowPrograms,
                                     placeholderTitle = placeholderTitle,
@@ -937,9 +941,14 @@ fun EpgGrid(
                                     renderWindow = renderWindow,
                                     hScrollOffsetPx = { hScroll.value },
                                     onClick = { program ->
-                                        onExitEpg(ch)
-                                        onProgramSelect(ch, program)
-                                        keepChannelFocus(idx)
+                                        // An upcoming programme only opens its reminder: focus stays on the cell.
+                                        if (program != null && program.startUtcMillis > clockTickMillis) {
+                                            onProgramSelect(ch, program)
+                                        } else {
+                                            onExitEpg(ch)
+                                            onProgramSelect(ch, program)
+                                            keepChannelFocus(idx)
+                                        }
                                     },
                                     onFocused = { program ->
                                         if (focusMode == EpgGridFocusMode.Epg) {
@@ -1038,6 +1047,8 @@ private fun ProgramsRow(
     rowIdx: Int,
     focusRequesters: MutableMap<String, List<FocusRequester>>,
     focusTargets: MutableMap<String, List<ProgramFocusTarget>>,
+    /** Ids of the active reminders ([com.arflix.tv.data.repository.SportsReminders.epgId]). */
+    reminderIds: Set<String> = emptySet(),
 ) {
     val nowMillis = clockTickMillis
     val density = LocalDensity.current
@@ -1132,6 +1143,8 @@ private fun ProgramsRow(
                         focusable = isFocusable && epgMode,
                         renderContent = renderWindow.intersects(placement.startMin, placement.endMin),
                         isCatchupSupported = isCatchupSupported,
+                        hasReminder = reminderIds.isNotEmpty() && !placementIsPast &&
+                            com.arflix.tv.data.repository.SportsReminders.epgId(channel.id, placement.program.startUtcMillis) in reminderIds,
                         contentStartOffsetPx = {
                             (hScrollOffsetPx() - cellOffsetPx).coerceIn(0f, maxShiftPx).toInt()
                         },
@@ -1141,6 +1154,7 @@ private fun ProgramsRow(
                                 isPast = placementIsPast,
                                 isLive = placementIsNow,
                                 isCatchupSupported = isCatchupSupported,
+                                isPlaceholder = placement.isPlaceholder,
                             )?.let(onClick)
                         },
                         onFocused = { onFocused(placement.program) },
@@ -1243,9 +1257,12 @@ internal fun epgProgramActionTarget(
     isPast: Boolean,
     isLive: Boolean,
     isCatchupSupported: Boolean,
+    isPlaceholder: Boolean = false,
 ): IptvProgram? = when {
     isPast && isCatchupSupported -> program
     isLive -> program
+    // Upcoming programme: OK sets a reminder (never on a "…" placeholder).
+    !isPast && !isPlaceholder -> program
     else -> null
 }
 

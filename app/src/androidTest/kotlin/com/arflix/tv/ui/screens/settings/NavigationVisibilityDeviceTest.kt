@@ -105,7 +105,7 @@ class NavigationVisibilityDeviceTest {
                             initialSection = if (device == DeviceType.TV) "appearance" else null,
                             onNavigateToHome = { wentHome = true })
                         else if (device.isTouchDevice()) AppBottomBar("home", { selectedRoute = it })
-                        else AppTopBar(SidebarItem.HOME, false, 0, Profile(id = profile.value, name = "Navigation", avatarColor = 0xff367b72))
+                        else AppTopBar(SidebarItem.HOME, false, 0)
                     }
                 }
             }

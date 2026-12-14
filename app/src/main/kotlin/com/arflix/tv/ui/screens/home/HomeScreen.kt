@@ -1509,12 +1509,13 @@ fun HomeScreen(
                                 startY = 0f,
                                 endY = height
                             )
-                            val bottomScrim = Brush.verticalGradient(
+                            // Erases the left scrim below the synopsis: the rows sit on the bare backdrop (no dark band, no bottom scrim).
+                            val rowsMask = Brush.verticalGradient(
                                 colorStops = arrayOf(
                                     0.0f to Color.Transparent,
-                                    0.35f to Color.Black.copy(alpha = 0.45f),
-                                    0.70f to Color.Black.copy(alpha = 0.85f),
-                                    1.0f to Color.Black.copy(alpha = 0.97f)
+                                    0.46f to Color.Transparent,
+                                    0.60f to Color.Black,
+                                    1.0f to Color.Black
                                 ),
                                 startY = 0f,
                                 endY = height
@@ -1525,14 +1526,11 @@ fun HomeScreen(
                                     topLeft = Offset(if (isRtl) width * 0.30f else 0f, 0f),
                                     size = Size(width * 0.70f, height)
                                 )
+                                // Offscreen layer above: DstOut only cuts this scrim, never the backdrop.
+                                drawRect(brush = rowsMask, blendMode = androidx.compose.ui.graphics.BlendMode.DstOut)
                                 drawRect(
                                     brush = topScrim,
                                     size = Size(width, height * 0.26f)
-                                )
-                                drawRect(
-                                    brush = bottomScrim,
-                                    topLeft = Offset(0f, height * 0.45f),
-                                    size = Size(width, height * 0.55f)
                                 )
                             }
                         }
@@ -1670,8 +1668,12 @@ fun HomeScreen(
                         color = TextSecondary
                     )
                     Spacer(modifier = Modifier.height(24.dp))
+                    // The rows are gone: give Retry the D-pad focus so OK works at once.
+                    val retryFocus = remember { FocusRequester() }
+                    LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { retryFocus.requestFocus() } }
                     androidx.tv.material3.Button(
-                        onClick = { viewModel.refresh() }
+                        onClick = { viewModel.refresh() },
+                        modifier = Modifier.focusRequester(retryFocus)
                     ) {
                         Text(stringResource(R.string.retry))
                     }
@@ -2612,7 +2614,8 @@ internal fun HomeInputLayer(
     )
     // Profile avatar is always shown when a profile exists (clickable, opens
     // profile switcher). Focus navigation includes it as the first focusable item.
-    val hasProfile = currentProfile != null
+    // The pill has no account badge any more: index 0 is Search, never the profile.
+    val hasProfile = false
     val maxSidebarIndex = topBarMaxIndex(hasProfile)
     com.arflix.tv.ui.components.ReconcileTopBarFocus(focusState.sidebarFocusIndex, hasProfile) { focusState.sidebarFocusIndex = it }
 
@@ -3053,8 +3056,6 @@ internal fun HomeInputLayer(
                 isFocused = focusState.isSidebarFocused,
                 focusedIndex = focusState.sidebarFocusIndex,
                 showCompactRail = true,
-                profile = currentProfile,
-                profileCount = profileCount,
                 clockFormat = clockFormat,
                 hasUpdateBadge = hasUpdateBadge
             )

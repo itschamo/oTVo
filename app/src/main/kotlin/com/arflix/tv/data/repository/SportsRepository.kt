@@ -40,8 +40,7 @@ class SportsRepository @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     private val streamRepository: StreamRepository,
     private val streamApi: StreamApi,
-    private val sportsMetadataRepository: SportsMetadataRepository,
-    private val espnScoreboardSource: EspnScoreboardSource,
+    private val otvoSportApi: OtvoSportApi,
 ) {
     companion object {
         private const val MAX_EVENT_ITEMS = 24
@@ -74,13 +73,9 @@ class SportsRepository @Inject constructor(
     )
 
 
-    suspend fun cachedMetadata() = sportsMetadataRepository.peek()
-    /** Arvio's sports metadata, enriched with ESPN scoreboards as the hardware tier allows. */
-    suspend fun loadMetadata(): List<SportsEventArtwork> = coroutineScope {
-        val metadata = async { sportsMetadataRepository.load() }
-        val espn = async { runCatching { espnScoreboardSource.load() }.getOrDefault(emptyList()) }
-        EspnScoreboardSource.merge(metadata.await(), espn.await())
-    }
+    suspend fun cachedMetadata() = otvoSportApi.peek()
+    /** The Sports screen's events: oTVo's API only (no XMLTV guide, Arvio feed or ESPN scoreboards). */
+    suspend fun loadMetadata(): List<SportsEventArtwork> = otvoSportApi.load()
 
     private val sportsCategories = listOf(
         SportsCategoryDef("basketball", "Basketball", setOf("sports_basketball"), setOf("basketball", "nba", "wnba"), drawable("sports_card_basketball")),

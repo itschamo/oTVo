@@ -60,6 +60,8 @@ internal enum class EpgInteractionAction {
     PlayCatchup,
     ResolveVodOrPlayFullscreen,
     ShowVodDialog,
+    /** Upcoming programme: open the reminder dialog. */
+    Remind,
     NoOp,
 }
 
@@ -99,7 +101,7 @@ internal fun epgProgramInteractionAction(
     } else {
         EpgInteractionAction.NoOp
     }
-    EpgTemporalState.Future -> EpgInteractionAction.NoOp
+    EpgTemporalState.Future -> EpgInteractionAction.Remind
     EpgTemporalState.Live -> when {
         !isSamePlayingChannel -> EpgInteractionAction.PlayLiveMini
         vodActionsEnabled -> EpgInteractionAction.ResolveVodOrPlayFullscreen

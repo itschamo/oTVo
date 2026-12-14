@@ -22,4 +22,24 @@ class SportsRemindersTest {
         assertThat(SportsReminders.take(context, "a")?.title).isEqualTo("PSG vs OM")
         assertThat(SportsReminders.load(context, now)).isEmpty()
     }
+
+    @Test fun guideRemindersKeepChannelAndSourceAndOldEntriesStillLoad() {
+        val context = RuntimeEnvironment.getApplication()
+        val now = System.currentTimeMillis()
+        val start = now + 7_200_000
+        val id = SportsReminders.epgId("xtream:42", start)
+        SportsReminders.set(context, SportsReminder(id, "Le Journal", start, 5, "xtream:42", "|FR| TF1 FHD", SportsReminders.SOURCE_EPG))
+        // An entry written by the first Sports reminders (no channel name nor source).
+        context.getSharedPreferences("otvo_sports_reminders", android.content.Context.MODE_PRIVATE).edit()
+            .putString("old", "$start\t15\txtream:2\tPSG vs OM").commit()
+        // A cold start (process killed, box rebooted) reads everything back from disk.
+        SportsReminders.active.value = emptyMap()
+        val loaded = SportsReminders.load(context, now)
+        assertThat(loaded.getValue(id)).isEqualTo(
+            SportsReminder(id, "Le Journal", start, 5, "xtream:42", "|FR| TF1 FHD", SportsReminders.SOURCE_EPG))
+        assertThat(loaded.getValue("old").channelId).isEqualTo("xtream:2")
+        assertThat(loaded.getValue("old").source).isEqualTo(SportsReminders.SOURCE_SPORTS)
+        // Once the programme has started, the next read purges it.
+        assertThat(SportsReminders.load(context, start + 1)).isEmpty()
+    }
 }

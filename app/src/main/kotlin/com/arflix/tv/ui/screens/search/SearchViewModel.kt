@@ -17,9 +17,11 @@ import com.arflix.tv.data.repository.MediaRepository
 import com.arflix.tv.data.repository.MediaSearchResults
 import com.arflix.tv.data.repository.PersonMediaSearchResult
 import com.arflix.tv.data.repository.RecentSearchRepository
+import com.arflix.tv.data.repository.SportsRepository
 import com.arflix.tv.data.repository.TraktRepository
 import com.arflix.tv.data.repository.ViewingHistoryRepository
 import com.arflix.tv.util.ContentRating
+import com.arflix.tv.util.FuzzySearch
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
@@ -29,6 +31,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -185,6 +189,8 @@ data class SearchUiState(
     // Global search, IPTV side: live channels, replays and the provider's own films/series.
     val channelResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     val replayResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
+    /** Upcoming / live matches of the oTVo Sports API whose broadcaster is in the IPTV list. */
+    val sportsResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     val vodMovieResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     val vodSeriesResults: List<MediaItem> = EMPTY_MEDIA_ITEMS,
     /** What a channel/replay card plays, by its card id. */
@@ -213,6 +219,19 @@ data class YouTubeSearch(
     val videos: List<MediaItem> = EMPTY_MEDIA_ITEMS
 )
 
+/**
+ * First list channel airing one of [broadcasters], matched exactly like the Sports screen
+ * ([sportsBroadcasterKeys] against [SportsBroadcasterIndex], never a fuzzy guess), never an adult channel.
+ */
+internal fun sportsSearchChannel(
+    broadcasters: List<com.arflix.tv.data.model.SportsBroadcaster>,
+    index: com.arflix.tv.ui.screens.tv.live.SportsBroadcasterIndex,
+    channelsByIds: (List<String>) -> List<com.arflix.tv.data.model.IptvChannel>,
+): com.arflix.tv.data.model.IptvChannel? = broadcasters.firstNotNullOfOrNull { broadcaster ->
+    val ids = index.matchingIds(com.arflix.tv.ui.screens.tv.live.sportsBroadcasterKeys(broadcaster.name, broadcaster.country).toSet())
+    if (ids.isEmpty()) null else channelsByIds(ids).firstOrNull { !isAdultGroup(it.group, it.name) }
+}
+
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
@@ -221,7 +240,8 @@ class SearchViewModel @Inject constructor(
     private val kidsContentFilter: KidsContentFilter,
     private val youTubeSearchApi: YouTubeSearchApi = YouTubeSearchApi(),
     private val iptvRepository: IptvRepository? = null,
-    private val viewingHistory: ViewingHistoryRepository? = null
+    private val viewingHistory: ViewingHistoryRepository? = null,
+    private val sportsRepository: SportsRepository? = null
 ) : ViewModel() {
 
     /** False in Play builds: the YouTube button never shows there. */
@@ -284,6 +304,7 @@ class SearchViewModel @Inject constructor(
             // Live TV is closed to kids profiles, and provider VOD has no age rating either.
             channelResults = EMPTY_MEDIA_ITEMS,
             replayResults = EMPTY_MEDIA_ITEMS,
+            sportsResults = EMPTY_MEDIA_ITEMS,
             vodMovieResults = EMPTY_MEDIA_ITEMS,
             vodSeriesResults = EMPTY_MEDIA_ITEMS,
             iptvTargets = emptyMap(),
@@ -530,19 +551,12 @@ class SearchViewModel @Inject constructor(
 
                 val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                 val cal = java.util.Calendar.getInstance()
-                cal.add(java.util.Calendar.DAY_OF_YEAR, -90)
-                val threeMonthsAgo = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
-                cal.time = java.util.Date()
                 cal.add(java.util.Calendar.YEAR, -1)
                 val oneYearAgo = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
 
                 // Each row brings its own sort and vote floor — that is what makes it a row and
                 // not a slice of the grid. A non-default sort opens the grid instead.
-                //
-                // The rows stay on the any-release window on purpose (B34): "New Releases" asks
-                // what turned up in the last 90 days, and a film that just landed on a platform
-                // belongs there. Only the grid, where the user compares the year against the
-                // card, moved to the premiere date.
+                // No TMDB "New Releases" row: the provider's "Nouveautés" row is the only one.
                 fun row(sort: String, minVotes: Int, page: Int = 1, from: String? = null) = DiscoverRequest(
                     type = type, genres = genres, sort = sort, minVotes = minVotes, page = page,
                     releaseDateGte = from, releaseDateLte = today
@@ -559,12 +573,9 @@ class SearchViewModel @Inject constructor(
                         val row2 = async { buildRow("Popular This Year", row("popularity.desc", 20, from = oneYearAgo)) }
                         // Row 3: Top Rated - high quality, well-known titles
                         val row3 = async { buildRow("Top Rated", row("vote_average.desc", 1000)) }
-                        // Row 4: New Releases - last 90 days ONLY, must be actually released (date <= today)
-                        val row4 = async { buildRow("New Releases", row("popularity.desc", 10, from = threeMonthsAgo)) }
-                        // Row 5: Hidden Gems - good ratings but less mainstream
+                        // Row 4: Hidden Gems - good ratings but less mainstream
                         val row5 = async { buildRow("Hidden Gems", row("vote_average.desc", 200, page = 2)) }
-                        // New Releases leads, right under the IPTV "Nouveautés" row.
-                        listOfNotNull(row4.await(), row1.await(), row2.await(), row3.await(), row5.await())
+                        listOfNotNull(row1.await(), row2.await(), row3.await(), row5.await())
                     }
                 }
                 categories.forEach { cat -> cat.items.forEach { mediaRepository.cacheItem(it) } }
@@ -1115,6 +1126,7 @@ class SearchViewModel @Inject constructor(
     fun updateQuery(newQuery: String) {
         if (newQuery == _uiState.value.query) return
         searchJob?.cancel()
+        cancelLocalSearch()
         activeSearchQuery = null
         resetYouTubeFor(newQuery)
         _uiState.update { it.copy(query = newQuery, isAiSearch = false, aiInterpretation = null, aiResults = EMPTY_MEDIA_ITEMS) }
@@ -1147,7 +1159,7 @@ class SearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = it.results.isEmpty(), error = null, isAiSearch = false) }
             // Channels, replays and provider VOD come in beside the TMDB results, row by row.
-            launch(Dispatchers.IO) { searchIptv(query, scope) }
+            startLocalSearch(query, scope)
             try {
                 val nativeResults = if (tmdbAllowed && (cachedSuggestionQuery != query || cachedPeopleQuery != query)) {
                     async(Dispatchers.IO) { mediaRepository.searchNativeAddonItems(query).filter { scope == null || it.mediaType == scope } }
@@ -1303,7 +1315,7 @@ class SearchViewModel @Inject constructor(
         val state = _uiState.value
         val hasResults = if (state.isAiSearch) state.aiResults.isNotEmpty()
             else state.results.isNotEmpty() || state.personResults.isNotEmpty() ||
-                state.channelResults.isNotEmpty() || state.replayResults.isNotEmpty() ||
+                state.channelResults.isNotEmpty() || state.replayResults.isNotEmpty() || state.sportsResults.isNotEmpty() ||
                 state.vodMovieResults.isNotEmpty() || state.vodSeriesResults.isNotEmpty()
         if (hasResults) savePendingRecentSearch(query)
     }
@@ -1330,7 +1342,31 @@ class SearchViewModel @Inject constructor(
     private fun debounceSearch() {
         searchJob?.cancel()
         // Off the main thread: the wait (and what it cancels) never competes with remote input.
-        searchJob = viewModelScope.launch(Dispatchers.Default) { delay(SEARCH_DEBOUNCE_MS); search() }
+        searchJob = viewModelScope.launch(Dispatchers.Default) {
+            // Local indexes answer after a short pause; TMDB (network) keeps the longer tier debounce.
+            delay(LOCAL_SEARCH_DEBOUNCE_MS)
+            val query = _uiState.value.query.trim()
+            if (!isSmartDiscoveryQuery(query)) startLocalSearch(query, searchScope)
+            delay((SEARCH_DEBOUNCE_MS - LOCAL_SEARCH_DEBOUNCE_MS).coerceAtLeast(0L))
+            search()
+        }
+    }
+
+    private var localSearchJob: Job? = null
+    private var localSearchKey: Pair<String, MediaType?>? = null
+
+    /** Channels, replays, Sports and provider VOD for [query]; started once per query, kept when TMDB starts. */
+    private fun startLocalSearch(query: String, scope: MediaType?) {
+        if (localSearchKey == (query to scope) && localSearchJob != null) return
+        localSearchJob?.cancel()
+        localSearchKey = query to scope
+        localSearchJob = viewModelScope.launch(Dispatchers.Default) { searchIptv(query, scope) }
+    }
+
+    private fun cancelLocalSearch() {
+        localSearchJob?.cancel()
+        localSearchJob = null
+        localSearchKey = null
     }
 
     // ── Global search, IPTV side ────────────────────────────────────────
@@ -1373,20 +1409,80 @@ class SearchViewModel @Inject constructor(
                 }
                 publish { it.copy(replayResults = cards, iptvTargets = it.iptvTargets + targets) }
             }
+            if (sportsRepository != null) launch {
+                val (cards, targets) = searchSports(repo, sportsRepository, query)
+                publish { it.copy(sportsResults = cards, iptvTargets = it.iptvTargets + targets) }
+            }
         }
+        // Provider cards show at once (local index), then their TMDB matches replace them.
         if (scope != MediaType.TV) launch {
-            val movies = guarded { mediaRepository.searchIptvVod(MediaType.MOVIE, query, SEARCH_ROW_LIMIT) }
-            movies.forEach { cacheVodResult(it) }
-            publish { it.copy(vodMovieResults = movies.map { r -> r.item },
-                vodTargets = it.vodTargets + movies.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
+            fun show(movies: List<IptvVodResult>) {
+                movies.forEach { cacheVodResult(it) }
+                publish { it.copy(vodMovieResults = movies.map { r -> r.item },
+                    vodTargets = it.vodTargets + movies.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
+            }
+            show(guarded { mediaRepository.searchIptvVod(MediaType.MOVIE, query, SEARCH_ROW_LIMIT, ::show) })
         }
         if (scope != MediaType.MOVIE) launch {
-            val series = guarded { mediaRepository.searchIptvVod(MediaType.TV, query, SEARCH_ROW_LIMIT) }
-            series.forEach { cacheVodResult(it) }
-            publish { it.copy(vodSeriesResults = series.map { r -> r.item },
-                vodTargets = it.vodTargets + series.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
+            fun show(series: List<IptvVodResult>) {
+                series.forEach { cacheVodResult(it) }
+                publish { it.copy(vodSeriesResults = series.map { r -> r.item },
+                    vodTargets = it.vodTargets + series.filter { r -> r.isProviderOnly }.associateBy { r -> r.item.id }) }
+            }
+            show(guarded { mediaRepository.searchIptvVod(MediaType.TV, query, SEARCH_ROW_LIMIT, ::show) })
         }
     }
+
+    /**
+     * Global search, Sports row: matches of the oTVo API (cached copy, no request) not yet over,
+     * ranked by [FuzzySearch] on title + competition; a card plays its first broadcaster found in the list.
+     */
+    private suspend fun searchSports(repo: IptvRepository, sports: SportsRepository, query: String):
+        Pair<List<MediaItem>, Map<Int, IptvLaunchTarget>> {
+        val now = System.currentTimeMillis()
+        val events = guarded { sports.cachedMetadata() }.filter { (it.startsAt ?: 0L) + SPORTS_EVENT_SPAN_MS > now }
+        val keys = events.map { FuzzySearch.key(listOfNotNull(it.title, it.fixture?.league).joinToString(" ")) }
+        val ranked = FuzzySearch.rank(query, keys)
+        if (ranked.isEmpty()) return emptyList<MediaItem>() to emptyMap()
+        val broadcasterIndex = try { sportsBroadcasterIndex(repo) } catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+            ?: return emptyList<MediaItem>() to emptyMap()
+        val cards = ArrayList<MediaItem>()
+        val targets = HashMap<Int, IptvLaunchTarget>()
+        for (index in ranked) {
+            if (cards.size >= SEARCH_ROW_LIMIT) break
+            val event = events[index]
+            val channel = sportsSearchChannel(event.fixture?.broadcasters.orEmpty(), broadcasterIndex) { ids ->
+                repo.pagedChannelsByIds(ids)
+            } ?: continue
+            val id = -1 - (("sport|${event.fixture?.id ?: event.title}|${event.startsAt}").hashCode() and 0x3FFFFFFF)
+            cards += MediaItem(
+                id = id,
+                title = event.title,
+                subtitle = listOfNotNull(channel.name, event.startsAt?.let { slotLabel(it) }).joinToString(" · "),
+                image = event.background.ifBlank { channel.logo.orEmpty() },
+                backdrop = event.background.takeIf { it.isNotBlank() }
+            )
+            targets[id] = IptvLaunchTarget(channel.id, null)
+        }
+        return cards to targets
+    }
+
+    /** Same index as the Sports screen (hidden groups excluded), rebuilt only when the channel list or hidden groups change. */
+    @Volatile private var sportsChannelIndex: Pair<String, com.arflix.tv.ui.screens.tv.live.SportsBroadcasterIndex>? = null
+
+    private suspend fun sportsBroadcasterIndex(repo: IptvRepository): com.arflix.tv.ui.screens.tv.live.SportsBroadcasterIndex =
+        withContext(Dispatchers.IO) {
+            val hidden = repo.observeHiddenGroups().first().toSet()
+            val version = "${repo.channelListVersion()}|${hidden.hashCode()}"
+            sportsChannelIndex?.takeIf { it.first == version }?.second ?: run {
+                val alive = currentCoroutineContext()
+                com.arflix.tv.ui.screens.tv.live.SportsBroadcasterIndex.build(
+                    com.arflix.tv.ui.screens.tv.live.SportsBroadcasterIndexKey(null, "all", 0L, hidden)
+                ) { visitor ->
+                    repo.visitStoredChannelLabels(null) { id, name, group -> alive.ensureActive(); visitor(id, name, group) }
+                }.also { sportsChannelIndex = version to it }
+            }
+        }
 
     private fun cacheVodResult(result: IptvVodResult) {
         mediaRepository.cacheItem(result.item)
@@ -1425,12 +1521,14 @@ class SearchViewModel @Inject constructor(
         emptyList()
     }
 
-    private fun slotLabel(program: IptvProgram): String =
+    private fun slotLabel(program: IptvProgram): String = slotLabel(program.startUtcMillis)
+
+    private fun slotLabel(startMs: Long): String =
         java.text.SimpleDateFormat("EEE d MMM HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(program.startUtcMillis))
+            .format(java.util.Date(startMs))
 
     private fun SearchUiState.withoutIptvResults() = copy(
-        channelResults = EMPTY_MEDIA_ITEMS, replayResults = EMPTY_MEDIA_ITEMS,
+        channelResults = EMPTY_MEDIA_ITEMS, replayResults = EMPTY_MEDIA_ITEMS, sportsResults = EMPTY_MEDIA_ITEMS,
         vodMovieResults = EMPTY_MEDIA_ITEMS, vodSeriesResults = EMPTY_MEDIA_ITEMS, iptvTargets = emptyMap(),
         vodTargets = emptyMap()
     )
@@ -1438,6 +1536,7 @@ class SearchViewModel @Inject constructor(
     fun clearSearch() {
         cancelGridLoad()
         searchJob?.cancel()
+        cancelLocalSearch()
         activeSearchQuery = null
         peopleNeedingCredits = emptyList()
         cachedSuggestionQuery = ""; cachedSuggestionResults = EMPTY_MEDIA_ITEMS
@@ -1461,6 +1560,10 @@ private const val MIN_RECENT_SEARCH_LENGTH = 2
 /** Typing searches from this many characters on, once the remote has paused for the debounce. */
 internal const val MIN_SEARCH_QUERY_LENGTH = 2
 internal val SEARCH_DEBOUNCE_MS: Long get() = com.arflix.tv.util.PerformanceMode.tier.searchDebounceMs
+/** Local indexes (channels, provider VOD, Sports) are searched after this pause: they cost no request. */
+internal const val LOCAL_SEARCH_DEBOUNCE_MS = 120L
+/** The oTVo API has no end time: a match counts as over 3 h after its start (same as LIVE_MS). */
+private const val SPORTS_EVENT_SPAN_MS = 3 * 60 * 60_000L
 /** Each global search row stops here: 15 / 25 / 30 by hardware tier. */
 private val SEARCH_ROW_LIMIT: Int get() = com.arflix.tv.util.PerformanceMode.tier.searchRowLimit
 

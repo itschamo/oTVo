@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -304,7 +305,8 @@ internal fun SportsGuidePane(
         rows.associate { it.id to disambiguatedLazyKeys(it.events) { event -> event.id } }
     }
     fun moveTo(rowIndex: Int, columnIndex: Int) {
-        val row = rows.getOrNull(rowIndex) ?: return
+        // No rows (error, nothing matched): Down from the header lands on the state's first action.
+        val row = rows.getOrNull(rowIndex) ?: run { runCatching { firstFocus.requestFocus() }; return }
         val column = columnIndex.coerceIn(0, row.events.lastIndex)
         val eventKey = keysByRow.getValue(row.id)[column]
         navigationJob?.cancel()
@@ -537,17 +539,16 @@ internal fun SportsGuidePane(
                         color = LiveColors.FgDim,
                         modifier = Modifier.padding(14.dp),
                     )
-                    Text(
-                        text = stringResource(R.string.retry),
-                        color = LiveColors.Fg,
-                        modifier = Modifier.clickable(onClick = onRetry).padding(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.live_groups_title),
-                        color = LiveColors.Fg,
-                        modifier = Modifier.focusRequester(firstFocus)
-                            .clickable(onClick = onOpenCategories).padding(16.dp),
-                    )
+                    // Real focus targets: the focus starts on Retry (the main action), OK runs it.
+                    // Same rule as the first card: only when Sports asked for the focus, never taken from the side navigation.
+                    if (!touch) LaunchedEffect(focusSignal, sidebarOpen) {
+                        if (focusSignal > handledFocusSignal && !sidebarOpen) { withFrameNanos { }; runCatching { firstFocus.requestFocus() } }
+                    }
+                    val actionFocused = { handledFocusSignal = focusSignal; onContentFocused() }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SportsStateAction(stringResource(R.string.retry), onRetry, actionFocused, Modifier.focusRequester(firstFocus))
+                        SportsStateAction(stringResource(R.string.live_groups_title), onOpenCategories, actionFocused)
+                    }
                 }
             }
         } else Column(Modifier.fillMaxSize()) {
@@ -674,10 +675,13 @@ internal fun SportsGuidePane(
                                     val count = remember(event, now) {
                                         ((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels).distinctBy { it.id }.size + event.addonSources.size
                                     }
-                                    if (count > 0) {
+                                    // oTVo API: the broadcaster it names ("beIN SPORTS 3"), then how many matching channels the IPTV list has.
+                                    val broadcaster = event.fixture?.takeIf { event.apiEvent }?.broadcasters?.firstOrNull()?.name
+                                    if (count > 0 || broadcaster != null) {
                                         Icon(Icons.Default.Tv, null, tint = LiveColors.FgDim, modifier = Modifier.size(13.dp))
-                                        Text(if (event.addonSources.isEmpty()) channelCount(count) else stringResource(R.string.live_sports_source_count, count), color = LiveColors.FgDim, fontSize = if (touch) 12.sp else 9.sp, lineHeight = if (touch) 16.sp else 12.sp,
-                                            modifier = Modifier.padding(start = 6.dp))
+                                        val available = if (count == 0) null else if (event.addonSources.isEmpty()) channelCount(count) else stringResource(R.string.live_sports_source_count, count)
+                                        Text(listOfNotNull(broadcaster, available).joinToString(" · "), color = LiveColors.FgDim, fontSize = if (touch) 12.sp else 9.sp, lineHeight = if (touch) 16.sp else 12.sp,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
                                     }
                                 }
                             }
@@ -737,6 +741,14 @@ internal fun SportsGuidePane(
                 Text(listOfNotNull(event.competition, fixture.venue, fixture.round?.let { stringResource(R.string.live_sports_round, it) }).joinToString(" · "),
                     color = LiveColors.FgDim, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 10.dp))
+                // Every channel the API names; the list below holds only those found in the IPTV list.
+                if (event.apiEvent && fixture.broadcasters.isNotEmpty()) {
+                    Text(stringResource(R.string.live_sports_broadcast_on, fixture.broadcasters.joinToString(", ") { it.name }),
+                        color = LiveColors.Fg, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp))
+                    if (sourceChannels.isEmpty() && event.addonSources.isEmpty()) Text(stringResource(R.string.live_sports_no_listed_channel),
+                        color = LiveColors.FgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                }
                 if (fixture.homeScore != null && fixture.awayScore != null && event?.isConfirmedLive(now) == true) {
                     Text(if (showScore) "${fixture.homeScore} : ${fixture.awayScore}" else stringResource(R.string.live_sports_show_score), color = LiveColors.Fg,
                         fontSize = 12.sp, modifier = Modifier.clickable { showScore = !showScore }.padding(vertical = 10.dp))
@@ -965,10 +977,16 @@ private fun EventArtwork(
     val layers: @Composable BoxScope.(Int, Int) -> Unit = { artW, artH ->
         if (showImage) {
             val url = art.image!!
+            // A non-landscape picture (the API's square competition logo) is a logo too: cropping would cut it.
+            var squareArt by remember(url) { mutableStateOf(false) }
+            val whole = art.logo || squareArt
             // A competition badge is a logo: whole and centred, the tinted gradient behind it.
             AsyncImage(remember(url, artW, artH) { request(url, artW, artH) }, null,
-                contentScale = if (art.logo) ContentScale.Fit else ContentScale.Crop,
-                onError = { imageFailed = true }, modifier = Modifier.fillMaxSize().then(if (art.logo) Modifier.padding(14.dp) else Modifier))
+                // Bundled sport picture while a slow network loads the real one.
+                placeholder = if (event.lookupSection == null && !art.logo) painterResource(sportCardDrawable(event.sport)) else null,
+                contentScale = if (whole) ContentScale.Fit else ContentScale.Crop,
+                onSuccess = { loaded -> loaded.result.drawable.let { squareArt = it.intrinsicWidth in 1 until it.intrinsicHeight * 7 / 5 } },
+                onError = { imageFailed = true }, modifier = Modifier.fillMaxSize().then(if (whole) Modifier.padding(14.dp) else Modifier))
         } else if (showBadges) {
             val badgeSize = (artH * 0.55f).toInt().coerceAtLeast(1)
             Row(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
@@ -1005,6 +1023,24 @@ private fun EventArtwork(
     } else BoxWithConstraints(boxModifier) {
         layers(with(density) { maxWidth.roundToPx() }.coerceAtLeast(1), with(density) { maxHeight.roundToPx() }.coerceAtLeast(1))
     }
+}
+
+private fun sportCardDrawable(sport: GuideSport): Int = when (sport.asset) {
+    "football" -> R.drawable.sports_card_football
+    "basketball" -> R.drawable.sports_card_basketball
+    "tennis" -> R.drawable.sports_card_tennis
+    "fight" -> R.drawable.sports_card_fight
+    "american_football" -> R.drawable.sports_card_american_football
+    "cricket" -> R.drawable.sports_card_cricket
+    "baseball" -> R.drawable.sports_card_baseball
+    "hockey" -> R.drawable.sports_card_hockey
+    "motor_sports" -> R.drawable.sports_card_motor_sports
+    "rugby" -> R.drawable.sports_card_rugby
+    "golf" -> R.drawable.sports_card_golf
+    "billiards" -> R.drawable.sports_card_billiards
+    "darts" -> R.drawable.sports_card_darts
+    "afl" -> R.drawable.sports_card_afl
+    else -> R.drawable.sports_card_other
 }
 
 private fun sportIcon(sport: GuideSport): androidx.compose.ui.graphics.vector.ImageVector = when (sport.asset) {
@@ -1082,4 +1118,21 @@ private fun PickerBadge(label: String) {
     Text(label, color = LiveColors.Fg, fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.padding(start = 8.dp)
         .border(1.dp, LiveColors.DividerStrong, RoundedCornerShape(8.dp)).background(LiveColors.Bg)
         .padding(horizontal = 7.dp, vertical = 3.dp))
+}
+
+/** An action of the empty / error state: a pill that turns white with the focus, like the header icons. */
+@Composable
+private fun SportsStateAction(label: String, onClick: () -> Unit, onFocused: () -> Unit, modifier: Modifier = Modifier) {
+    var focused by remember { mutableStateOf(false) }
+    Text(
+        text = label,
+        color = if (focused) Color.Black else LiveColors.Fg,
+        fontWeight = FontWeight.SemiBold,
+        modifier = modifier
+            // The screen's focus zone must follow, or its key handler keeps steering the side navigation.
+            .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }
+            .background(if (focused) Color.White else LiveColors.Panel, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    )
 }

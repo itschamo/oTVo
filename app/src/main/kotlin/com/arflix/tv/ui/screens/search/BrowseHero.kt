@@ -155,10 +155,12 @@ internal fun BrowseCategoryPanel(
     }
 }
 
-/** The History row's actions (remove, select several...), painted like the categories panel; keys stay with the screen. */
+/** Actions of the History row and of a categories panel entry, painted like the categories panel; keys stay with the screen. */
 @Composable
-internal fun HistoryActionsMenu(
+internal fun BrowseActionsMenu(
     labels: List<String>,
+    // The categories panel reuses this menu under the category's name.
+    title: String = stringResource(R.string.browse_history),
     focusedIndex: Int,
     modifier: Modifier = Modifier
 ) {
@@ -170,7 +172,7 @@ internal fun HistoryActionsMenu(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            stringResource(R.string.browse_history),
+            title,
             style = ArvioSkin.typography.sectionTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
             color = Color.White.copy(alpha = 0.6f),
             modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
