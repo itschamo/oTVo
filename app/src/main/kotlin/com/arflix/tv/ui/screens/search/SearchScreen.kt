@@ -149,6 +149,7 @@ private fun localizedDiscoverRowTitle(category: Category): String = when (catego
     "Popular This Year" -> stringResource(R.string.search_row_popular_this_year)
     "Top Rated" -> stringResource(R.string.search_row_top_rated)
     "Hidden Gems" -> stringResource(R.string.search_row_hidden_gems)
+    LATEST_EPISODES_ROW_TITLE -> stringResource(R.string.search_row_latest_episodes)
     IPTV_NEW_ROW_TITLE -> stringResource(R.string.search_row_iptv_new)
     else -> category.title
 }
@@ -230,9 +231,13 @@ fun SearchScreen(
     }
     // Rebuilt only when one of its rows changes, not on every focus move or hero update.
     // History and an opened provider category stay first; the user's layout orders the rows after them.
+    // Provider "Nouveautés" is always row 0, then the type's lead TMDB row (Films: Trending, Series: Latest Episodes);
+    // the saved layout orders (and hides) the rest only.
     val browseCategories = remember(historyRow, uiState.iptvCategoryRow, uiState.iptvNewRow, uiState.discoverCategories, categoryLayout) {
-        (listOfNotNull(historyRow, uiState.iptvCategoryRow) +
-            categoryLayout.arrange(listOfNotNull(uiState.iptvNewRow) + uiState.discoverCategories) { it.id })
+        val arranged = categoryLayout.arrange(listOfNotNull(uiState.iptvNewRow) + uiState.discoverCategories) { it.id }
+        val pinnedIds = listOfNotNull(uiState.iptvNewRow?.id, uiState.discoverCategories.firstOrNull()?.id)
+        val pinned = pinnedIds.mapNotNull { id -> arranged.firstOrNull { it.id == id } }
+        (listOfNotNull(historyRow, uiState.iptvCategoryRow) + pinned + arranged.filterNot { it.id in pinnedIds })
             .filter { it.items.isNotEmpty() }
     }
 
@@ -329,6 +334,14 @@ fun SearchScreen(
             currentItemIndex = 0
             resultsLastNavEventTime = SystemClock.elapsedRealtime()
             focusZone = FocusZone.RESULTS
+        }
+    }
+    // Provider "Nouveautés" loads after the TMDB rows: when it lands on row 0, the focus (and the hero) start on its first title.
+    LaunchedEffect(uiState.iptvNewRow?.id) {
+        if (!isTouchDevice && uiState.iptvNewRow != null && uiState.query.isEmpty() &&
+            focusZone == FocusZone.RESULTS && currentRowIndex == 0 && browseCategories.firstOrNull()?.id == uiState.iptvNewRow?.id) {
+            rowPositions.clear()
+            currentItemIndex = 0
         }
     }
     // Entering Search/Films/Series with a restored state still on the pill: focus the content, the pill stays hidden.
@@ -1902,6 +1915,7 @@ private fun RowsLayer(
 
     val listState = rememberLazyListState()
     var lastAppliedTargetIndex by remember { mutableIntStateOf(-1) }
+    var lastAppliedRowId by remember { mutableStateOf<String?>(null) }
     // Grid mode: one list entry per line (category index, line); the title rides on line 0.
     val gridLines = remember(categories, gridColumns) {
         gridColumns?.let { cols -> categories.flatMapIndexed { c, cat -> List(maxOf(1, (cat.items.size + cols - 1) / cols)) { c to it } } }
@@ -1912,9 +1926,14 @@ private fun RowsLayer(
 
     // Only move the results viewport in response to actual D-pad navigation on TV.
     if (!isTouchDevice) {
-        LaunchedEffect(targetIndex, isFocused) {
+        val targetRowId = categories.getOrNull(currentRowIndex)?.id
+        LaunchedEffect(targetIndex, isFocused, targetRowId) {
             val currentFirst = listState.firstVisibleItemIndex
-            val initialPlacement = lastAppliedTargetIndex < 0
+            // A row inserted above the focused one (provider "Nouveautés" arriving after Trending) keeps the
+            // viewport on the old row by key: follow the focus there too, without waiting for a key press.
+            val rowReplaced = lastAppliedRowId != null && lastAppliedRowId != targetRowId
+            lastAppliedRowId = targetRowId
+            val initialPlacement = lastAppliedTargetIndex < 0 || rowReplaced
             if (currentFirst == targetIndex) {
                 lastAppliedTargetIndex = targetIndex
                 return@LaunchedEffect

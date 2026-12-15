@@ -381,6 +381,7 @@
     <string name="live_sports_channels">Channels</string>
     <string name="live_sports_scheduled_channels">Scheduled channels</string>
     <string name="live_sports_broadcast_on">Broadcast on: %1$s</string>
+    <string name="live_sports_other_airings">Other airings: %1$s</string>
     <string name="live_sports_no_listed_channel">None of these channels is in your IPTV list.</string>
     <string name="live_sports_possible_broadcast">Possible broadcast</string>
     <string name="live_sports_guide_match">Guide match</string>
@@ -1160,6 +1161,7 @@
     <string name="home_still_loading_catalogue">Still loading your catalogue…</string>
     <string name="home_view_all">View all</string>
     <string name="search_row_trending">Trending</string>
+    <string name="search_row_latest_episodes">Latest Episodes</string>
     <string name="search_row_popular_this_year">Popular This Year</string>
     <string name="search_row_top_rated">Top Rated</string>
     <string name="search_row_hidden_gems">Hidden Gems</string>
@@ -1325,7 +1327,7 @@
     <string name="player_phase_found_sources">Found %1$d sources (%2$d/%3$d)</string>
     <string name="player_error_magnet_unsupported">Selected source is P2P (magnet) and not supported. Choose an HTTP/debrid source.</string>
     <string name="player_error_open_source_failed">Failed to open selected source. Try another one.</string>
-    <string name="player_error_no_streaming_addons">No streaming addons configured.\n\nGo to Settings → Addons to add a streaming addon, then come back and try again.</string>
+    <string name="player_error_no_streaming_addons">No source available.\n\nAdd an IPTV playlist with VOD (Settings → TV) or a media server, then try again.</string>
     <string name="player_error_no_streams_from_addons">No streams found for this content. The addons may not have sources for this title.</string>
     <string name="player_error_no_streams_media_servers">No streams found for this content. The configured media servers may not have this title.</string>
     <string name="player_error_no_streams_other_source">No streams found for this content. Try another source or check your configured sources.</string>
@@ -1513,9 +1515,9 @@
     <string name="stream_tab_all_sources">All sources</string>
     <string name="stream_recently_played">Recently played</string>
     <string name="stream_title_select_source">Select Source</string>
-    <string name="stream_no_streaming_addons">No Streaming Addons</string>
+    <string name="stream_no_streaming_addons">No Sources</string>
     <string name="stream_no_sources_found">No sources found</string>
-    <string name="stream_no_addons_hint">Go to Settings → Addons to add\na streaming addon</string>
+    <string name="stream_no_addons_hint">Add an IPTV playlist with VOD\nin Settings → TV</string>
     <string name="stream_try_adding_addons">Try adding more addons</string>
     <string name="stream_searching_addons">Searching addons (%1$d/%2$d)...</string>
     <string name="stream_no_sources_match">No sources match this filter</string>

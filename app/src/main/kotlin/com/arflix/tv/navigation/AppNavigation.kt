@@ -928,7 +928,6 @@ fun AppNavigation(
                 isLiveStream = isLiveStream,
                 iptvSourceId = iptvSourceId,
                 onBack = { navController.popBackStack() },
-                onOpenAddonSettings = { navigateTopLevel(Screen.Settings.createRoute(initialSection = "stremio")) },
                 onPlayNext = { nextIdentity, nextPreferredAddonId, nextPreferredSourceName, nextPreferredBingeGroup ->
                     // Navigate to next episode
                     navController.navigate(

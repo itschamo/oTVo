@@ -121,7 +121,7 @@ class StreamRepositoryAddonMutationTest {
     @Test
     fun installDoesNotUndoAnOverlappingRemoval() = runBlocking {
         overlap({ repository.installPreparedAddon(addon("a")) }, { repository.removeAddon("seed") })
-        assertEquals(setOf("opensubtitles", "a"), repository.installedAddons.first().map { it.id }.toSet())
+        assertEquals(setOf("opensubtitles", "a"), repository.personalAddons.first().map { it.id }.toSet())
     }
 
     @Test
@@ -130,7 +130,7 @@ class StreamRepositoryAddonMutationTest {
             { repository.installPreparedAddon(addon("a")) },
             { repository.applyAddonCloudState(listOf(addon("seed"), addon("cloud")), 100L, emptyMap()) }
         )
-        assertEquals(setOf("seed", "opensubtitles", "cloud", "a"), repository.installedAddons.first().map { it.id }.toSet())
+        assertEquals(setOf("seed", "opensubtitles", "cloud", "a"), repository.personalAddons.first().map { it.id }.toSet())
     }
 
     @Test
@@ -158,7 +158,7 @@ class StreamRepositoryAddonMutationTest {
     @Test
     fun togglePreservesAnOverlappingInstall() = runBlocking {
         overlap({ repository.toggleAddon("seed") }, { repository.installPreparedAddon(addon("b")) })
-        val saved = repository.installedAddons.first()
+        val saved = repository.personalAddons.first()
         assertFalse(saved.first { it.id == "seed" }.isEnabled)
         assertTrue(saved.any { it.id == "b" })
     }
@@ -183,7 +183,7 @@ class StreamRepositoryAddonMutationTest {
             }
             pending.await()
         }
-        val saved = repository.installedAddons.first()
+        val saved = repository.personalAddons.first()
         assertTrue(saved.any { it.id == "b" })
         assertFalse(saved.first { it.id == "seed" }.isEnabled)
     }
@@ -207,7 +207,7 @@ class StreamRepositoryAddonMutationTest {
             }
             pending.await()
         }
-        assertEquals(listOf("opensubtitles"), repository.installedAddons.first().map { it.id })
+        assertEquals(listOf("opensubtitles"), repository.personalAddons.first().map { it.id })
     }
 
     @Test
@@ -215,7 +215,7 @@ class StreamRepositoryAddonMutationTest {
         coEvery { api.getAddonManifest("https://seed.example/manifest.json") } returns
             StremioManifestResponse("seed", "seed", "2.0.0")
         repository.refreshInstalledAddons()
-        assertEquals("2.0.0", repository.installedAddons.first().first { it.id == "seed" }.version)
+        assertEquals("2.0.0", repository.personalAddons.first().first { it.id == "seed" }.version)
     }
 
     // Hold the first write before its transaction, let a second write finish, then resume it.

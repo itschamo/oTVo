@@ -51,6 +51,8 @@ data class Genre(val id: Int, val name: String)
 
 /** Title of the IPTV row; English like the other row titles (the screen localizes it). */
 internal const val IPTV_NEW_ROW_TITLE = "IPTV New"
+/** Series row 1: recently aired episodes (title is part of the row id; localized for display). */
+internal const val LATEST_EPISODES_ROW_TITLE = "Latest Episodes"
 private const val IPTV_NEW_ROW_LIMIT = 30
 private const val IPTV_CATEGORY_ROW_LIMIT = 60
 private const val IPTV_CATEGORY_CACHE_SIZE = 12
@@ -553,6 +555,8 @@ class SearchViewModel @Inject constructor(
                 val cal = java.util.Calendar.getInstance()
                 cal.add(java.util.Calendar.YEAR, -1)
                 val oneYearAgo = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+                val twoWeeksAgo = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                    .format(java.util.Date(System.currentTimeMillis() - 14L * 24 * 3_600_000))
 
                 // Each row brings its own sort and vote floor — that is what makes it a row and
                 // not a slice of the grid. A non-default sort opens the grid instead.
@@ -575,7 +579,9 @@ class SearchViewModel @Inject constructor(
                         val row3 = async { buildRow("Top Rated", row("vote_average.desc", 1000)) }
                         // Row 4: Hidden Gems - good ratings but less mainstream
                         val row5 = async { buildRow("Hidden Gems", row("vote_average.desc", 200, page = 2)) }
-                        listOfNotNull(row1.await(), row2.await(), row3.await(), row5.await())
+                        // Series: episodes aired in the last two weeks (TV maps the date to air_date), first after "Nouveautés".
+                        val latest = if (type == DiscoverType.TV_SHOWS) async { buildRow(LATEST_EPISODES_ROW_TITLE, row("popularity.desc", 20, from = twoWeeksAgo)) } else null
+                        listOfNotNull(latest?.await(), row1.await(), row2.await(), row3.await(), row5.await())
                     }
                 }
                 categories.forEach { cat -> cat.items.forEach { mediaRepository.cacheItem(it) } }

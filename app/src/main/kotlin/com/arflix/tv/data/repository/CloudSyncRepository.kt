@@ -367,7 +367,7 @@ class CloudSyncRepository @Inject constructor(
         val showBudget: Boolean = true,
         val showEpisodeRatings: Boolean = false,
         val animeEpisodeStructuring: String = AnimeStructuringStyle.BROADCAST.id,
-        val iptvFavoritesOnHome: Boolean = true,
+        val iptvFavoritesOnHome: Boolean = false,
         val showLoadingStats: Boolean? = null,
         // Older clients omit this field; do not reset an opted-in TV on restore.
         val showAddonStreamDetails: Boolean? = null,
@@ -775,7 +775,7 @@ class CloudSyncRepository @Inject constructor(
                         showBudget = prefs[showBudgetKeyFor(profile.id)] ?: true,
                         showEpisodeRatings = prefs[showEpisodeRatingsKeyFor(profile.id)] ?: false,
                         animeEpisodeStructuring = prefs[animeEpisodeStructuringKeyFor(profile.id)] ?: AnimeStructuringStyle.BROADCAST.id,
-                        iptvFavoritesOnHome = prefs[iptvFavoritesOnHomeKeyFor(profile.id)] ?: true,
+                        iptvFavoritesOnHome = prefs[iptvFavoritesOnHomeKeyFor(profile.id)] ?: false,
                         showLoadingStats = prefs[showLoadingStatsKeyFor(profile.id)] ?: true,
                         showAddonStreamDetails = prefs[com.arflix.tv.util.addonStreamDetailsKey(profile.id)] ?: false,
                         spoilerBlurEnabled = prefs[spoilerBlurKeyFor(profile.id)] ?: false,

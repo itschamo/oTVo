@@ -24,13 +24,27 @@ class OtvoSportApiTest {
 
     private val start = ZonedDateTime.of(2026, 12, 13, 21, 0, 0, 0, ZoneId.of("Europe/Paris")).toInstant().toEpochMilli()
 
-    @Test fun keepsLiveBroadcastsAndMatchesButNeverMagazinesOrReplays() {
-        assertThat(OtvoSportApi.parse(body).map { it.get("type").asString }).containsExactly("direct", "direct", "sans_tv")
+    @Test fun keepsLiveBroadcastsMatchesAndReplaysButNeverMagazines() {
+        assertThat(OtvoSportApi.parse(body).map { it.get("type").asString }).containsExactly("direct", "direct", "rediffusion", "sans_tv")
+    }
+
+    @Test fun everySportOfTheListingIsKeptAndClassified() {
+        val raw = OtvoSportApi.parse("""{"matchs":[
+            ${match("Ju jitsu UFC BJJ 2026", "rediffusion", false, false, "RMC Sport 1", sport = "Ju jitsu")},
+            ${match("Biathlon : Coupe du monde", "rediffusion", false, false, "L'Équipe", sport = "Biathlon")},
+            ${match("Grand Prix de Valence : Course", "non_confirme", false, false, null, sport = "Motocyclisme")}
+        ]}""")
+        val events = OtvoSportApi.toArtwork(raw, start + 60_000L)
+        assertThat(events.map { it.title }).containsExactly("Ju jitsu UFC BJJ 2026", "Biathlon : Coupe du monde", "Grand Prix de Valence : Course")
+        // A replay on air is never claimed live.
+        assertThat(events.map { it.fixture!!.status }.toSet()).containsExactly("scheduled")
+        assertThat(events.map { GuideSport.fromText(it.genres.joinToString(" ")) ?: GuideSport.OTHER })
+            .containsExactly(GuideSport.MMA, GuideSport.OTHER, GuideSport.MOTORSPORT).inOrder()
     }
 
     @Test fun oneEventPerMatchWithEveryChannelAndParisTime() {
         val events = OtvoSportApi.toArtwork(OtvoSportApi.parse(body), start - 3600_000L)
-        assertThat(events).hasSize(2)
+        assertThat(events).hasSize(3) // the 23:30 replay is its own airing
         val psg = events.first { it.title.startsWith("PSG") }
         assertThat(psg.startsAt).isEqualTo(start)
         assertThat(psg.fixture!!.broadcasters.map { it.name }).containsExactly("beIN SPORTS 3", "Ligue 1+").inOrder()
@@ -50,6 +64,28 @@ class OtvoSportApiTest {
         assertThat(status(start + 4 * 3600_000L, "PSG")).isEqualTo("finished")
     }
 
+    @Test fun groupedReplaysShowTheAiringOnNowOrNextAndListTheOthers() {
+        fun d(date: String, heure: String, chaine: String, type: String) =
+            """{"date":"$date","heure_debut":"$heure","chaines":["$chaine"],"type":"$type","est_direct":${type == "direct"}}"""
+        val raw = OtvoSportApi.parse("""{"matchs":[{"titre":"Toulouse – Leinster","sport":"Rugby","competition":"Champions Cup",
+            "date":"2026-12-13","heure_debut":"21:00","chaine_tv":"Canal+","chaines":["Canal+"],"type":"direct","est_direct":true,
+            "est_match":true,"diffusions":[${d("2026-12-13", "21:00", "Canal+", "direct")},${d("2026-12-14", "10:00", "Canal+ Sport", "rediffusion")},
+            ${d("2026-12-15", "08:00", "Canal+ Foot", "rediffusion")}]}]}""")
+        fun at(now: Long) = OtvoSportApi.toArtwork(raw, now).single()
+        val live = at(start + 60_000L)
+        assertThat(live.startsAt).isEqualTo(start)
+        assertThat(live.fixture!!.status).isEqualTo("live")
+        assertThat(live.fixture!!.airings!!.map { it.name }).containsExactly("Canal+ Sport", "Canal+ Foot").inOrder()
+        // After the live match: the next replay is the card, never claimed live, on its own channel only.
+        val replay = at(start + 4 * 3600_000L)
+        assertThat(replay.startsAt).isEqualTo(start + 13 * 3600_000L)
+        assertThat(replay.fixture!!.broadcasters.map { it.name }).containsExactly("Canal+ Sport")
+        assertThat(at(start + 13 * 3600_000L + 60_000L).fixture!!.status).isEqualTo("scheduled")
+        assertThat(replay.fixture!!.airings!!.map { it.name }).containsExactly("Canal+ Foot")
+        // Every airing over: the last one, finished.
+        assertThat(at(start + 72 * 3600_000L).fixture!!.status).isEqualTo("finished")
+    }
+
     @Test fun frenchSportLabelsReachTheirGuideSport() {
         fun sport(label: String) = GuideSport.fromText(OtvoSportApi.sportLabel(label))
         assertThat(sport("Foot")).isEqualTo(GuideSport.FOOTBALL)
@@ -59,5 +95,7 @@ class OtvoSportApiTest {
         assertThat(sport("Formule 1")).isEqualTo(GuideSport.F1)
         assertThat(sport("Rugby")).isEqualTo(GuideSport.RUGBY)
         assertThat(sport("Hockey sur glace")).isEqualTo(GuideSport.HOCKEY)
+        assertThat(sport("Ju jitsu")).isEqualTo(GuideSport.MMA)
+        assertThat(sport("Tennis de table")).isNull()
     }
 }

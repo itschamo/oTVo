@@ -873,9 +873,9 @@
     <string name="update_msg_installer_hint">L’installateur de paquets Android devrait apparaître. Si ce n’est pas le cas, vous pouvez appuyer à nouveau sur Installer.</string>
     <string name="stream_tab_all_sources">Toutes les sources</string>
     <string name="stream_title_select_source">Choisir une source</string>
-    <string name="stream_no_streaming_addons">Aucun addon de streaming</string>
+    <string name="stream_no_streaming_addons">Aucune source</string>
     <string name="stream_no_sources_found">Aucune source trouvée</string>
-    <string name="stream_no_addons_hint">Allez dans Paramètres → Addons pour ajouter\nun addon de streaming</string>
+    <string name="stream_no_addons_hint">Ajoutez une liste IPTV avec VOD\ndans Paramètres → TV</string>
     <string name="stream_try_adding_addons">Essayez d’ajouter d’autres addons</string>
     <string name="stream_searching_addons">Recherche dans les addons (%1$d/%2$d)…</string>
     <string name="stream_no_sources_match">Aucune source ne correspond à ce filtre</string>
@@ -1473,7 +1473,7 @@
     <string name="live_sports_live_and_upcoming">En direct et à venir</string>
     <string name="live_channel_count_one">%1$d chaîne</string>
     <string name="live_cat_sports">Sports</string>
-    <string name="live_sports_badge_on_air">EN DIRECT</string>
+    <string name="live_sports_badge_on_air">À L\'ANTENNE</string>
     <string name="live_sports_badge_scheduled_now">PRÉVU MAINTENANT</string>
     <string name="live_sports_reading_schedule">Lecture du programme sportif</string>
     <string name="live_sports_schedule_unavailable">Programme indisponible</string>
@@ -1484,6 +1484,7 @@
     <string name="live_sports_channels">Chaînes</string>
     <string name="live_sports_scheduled_channels">Chaînes programmées</string>
     <string name="live_sports_broadcast_on">Diffusé sur : %1$s</string>
+    <string name="live_sports_other_airings">Autres diffusions : %1$s</string>
     <string name="live_sports_no_listed_channel">Aucune de ces chaînes n\'est dans votre liste IPTV.</string>
     <string name="live_sports_possible_broadcast">Diffusion possible</string>
     <string name="live_sports_guide_match">Correspondance du guide</string>
@@ -1796,6 +1797,7 @@
     <string name="home_still_loading_catalogue">Chargement de votre catalogue…</string>
     <string name="home_view_all">Tout voir</string>
     <string name="search_row_trending">Tendances</string>
+    <string name="search_row_latest_episodes">Derniers épisodes</string>
     <string name="search_row_popular_this_year">Populaires cette année</string>
     <string name="search_row_top_rated">Les mieux notés</string>
     <string name="search_row_hidden_gems">Pépites méconnues</string>
@@ -1932,7 +1934,7 @@
     <string name="player_phase_found_sources">%1$d sources trouvées (%2$d/%3$d)</string>
     <string name="player_error_magnet_unsupported">La source choisie est P2P (magnet) et non prise en charge. Choisissez une source HTTP/debrid.</string>
     <string name="player_error_open_source_failed">Impossible d\'ouvrir la source choisie. Essayez-en une autre.</string>
-    <string name="player_error_no_streaming_addons">Aucun add-on de streaming configuré.\n\nAllez dans Paramètres → Add-ons pour en ajouter un, puis réessayez.</string>
+    <string name="player_error_no_streaming_addons">Aucune source disponible.\n\nAjoutez une liste IPTV avec VOD (Paramètres → TV) ou un serveur multimédia, puis réessayez.</string>
     <string name="player_error_no_streams_from_addons">Aucun flux trouvé pour ce contenu. Les add-ons n\'ont peut-être pas de source pour ce titre.</string>
     <string name="player_error_no_streams_media_servers">Aucun flux trouvé pour ce contenu. Les serveurs multimédias configurés n\'ont peut-être pas ce titre.</string>
     <string name="player_error_no_streams_other_source">Aucun flux trouvé pour ce contenu. Essayez une autre source ou vérifiez vos sources.</string>

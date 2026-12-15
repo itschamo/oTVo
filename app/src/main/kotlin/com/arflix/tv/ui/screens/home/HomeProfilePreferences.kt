@@ -38,7 +38,7 @@ internal fun readHomeProfilePreferences(
         showBudget = preferences[booleanPreferencesKey("${prefix}show_budget_on_home")] ?: true,
         iptvFavoritesOnHome = preferences[
             booleanPreferencesKey("$prefix$IPTV_FAVORITES_ON_HOME")
-        ] ?: true,
+        ] ?: false,
         watchlistOnHome = preferences[booleanPreferencesKey("$prefix$WATCHLIST_ON_HOME")] ?: false,
         clockFormat = preferences[stringPreferencesKey("${prefix}clock_format")] ?: "24h",
         smoothScrolling = preferences[booleanPreferencesKey("${prefix}smooth_scrolling")] ?: false,

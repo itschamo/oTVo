@@ -31,6 +31,8 @@ class AppUpdateRepository @Inject constructor(
     private val okHttpClient: OkHttpClient
 ) {
     private val gson = Gson()
+    // Short budget: offline or a slow GitHub fails silently at startup instead of hanging the check.
+    private val checkClient by lazy { okHttpClient.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build() }
 
     fun isPlayStoreInstall(): Boolean {
         val installer = getInstallerPackageName()
@@ -62,7 +64,7 @@ class AppUpdateRepository @Inject constructor(
                     .header("User-Agent", "ARVIO/${BuildConfig.VERSION_NAME}")
                     .build()
 
-                okHttpClient.newCall(request).execute().use { response ->
+                checkClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         error(context.getString(R.string.update_error_github_api, response.code))
                     }

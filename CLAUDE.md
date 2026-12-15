@@ -45,7 +45,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   L'Accueil TV utilise le Hero classique (`HomeHeroLayer`/`HeroSection`) qui suit l'affiche focalisée : fond, titre, année/durée/note, synopsis 2-3 lignes ;
   il est dessiné sous les rangées et la barre ; en LITE, pas d'image de fond plein écran (Accueil et Films/Séries), seulement le dégradé. Rangées TV à 92 % (`HOME_TV_ROW_SCALE`). Scrims Hero (Brush simples, sans flou) : noir quasi opaque à gauche (~70 % de la largeur) **derrière le titre/synopsis seulement** (effacé en `BlendMode.DstOut` de 46 à 60 % de la hauteur), plus de scrim bas : fond 100 % transparent derrière les rangées de vignettes (l'image du Hero reste visible) ; `BrowseHeroBackdrop` (Films/Séries) inchangé.
   Bande-annonce miniature (carte focalisée et Hero) : **son activé par défaut** (`trailer_sound_enabled` absent = `TRAILER_SOUND_DEFAULT` (vrai, util/HomePresentationMigration.kt, seule valeur par défaut lue partout), Réglages > « Son des bandes-annonces » pour couper ; un choix « Off » déjà enregistré reste respecté) ; le lecteur du `TrailerPlaybackPool` prend le focus audio (`setAudioAttributes(USAGE_MEDIA, true)`). Titre de secours : `heightIn(min)` + `lineHeight` explicite (pas de rognage). Films/Séries : Hero `BrowseHero` = toujours la vignette focalisée (titre/note immédiats, `heroItem = focusedRowItem`) ; seuls l'image de fond et les détails TMDB attendent `HERO_DEBOUNCE_MS` (`restingHeroItem`), et le fond n'affiche jamais l'image d'un autre titre (dégradé seul en attendant).
-  Plus de rangée TMDB « New Releases / Nouvelles sorties » (ni chaîne `search_row_new_releases`, ni catalogue `new_releases`) : les nouveautés sont la rangée fournisseur « Nouveautés » (`IPTV_NEW_ROW_TITLE`), suivie de Trending, Popular This Year, Top Rated, Hidden Gems.
+  Plus de rangée TMDB « New Releases / Nouvelles sorties » (ni chaîne `search_row_new_releases`, ni catalogue `new_releases`) : les nouveautés sont la rangée fournisseur « Nouveautés » (`IPTV_NEW_ROW_TITLE`), **toujours rangée 0**, puis rangée 1 fixe : Films = Trending, Séries = « Derniers épisodes » (`LATEST_EPISODES_ROW_TITLE`, TMDB `air_date` des 14 derniers jours) ; puis Popular This Year, Top Rated, Hidden Gems. Ces deux rangées sont épinglées dans `browseCategories` (la disposition enregistrée ne réordonne que les suivantes, Monter/Descendre sur elles est sans effet ; Masquer reste respecté) ; Historique ou une catégorie fournisseur ouverte passent encore devant.
 - **Sports** : onglet dédié (`SideNavigation.pendingSports` → `SPORTS_GUIDE_CATEGORY`) ; TV et Sports partagent la route `tv` (état restauré, `sportsSelected` saveable) : `navigateTopLevel(tv)` pose `SideNavigation.pendingTvGuide` (hors Sports), que `LiveTvScreen` consomme pour quitter une vue Sports restaurée vers les catégories, pas d'entrée « Sports » dans la barre de catégories TV.
   `LiveNowSection.Sport` reste un classificateur caché (évite que le sport tombe en Divertissement).
 - **Sections dynamiques** (`LiveNowSections.kt`, `live:*`) : scan EPG « Maintenant » sur chaînes FHD/4K, rendu dans la grille Arvio standard
@@ -146,12 +146,19 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `buildApiSportsCatalogue` (SportsCatalogue.kt) : une carte par `fixture` `otvo:` (heure exacte de l'API, programme de 3 h = fenêtre « en direct »), chaque
   diffuseur de l'API apparié à la liste IPTV par nom normalisé (`sportsBroadcasterKeys`/`sportsChannelKey` : « Canal+ » ↔ « |FR| CANAL+ FHD », « Canal+ Live 1 » ↔
   « |FR| CANAL+ LIVE 1 HD » ; index `SportsBroadcasterIndex`, groupes exclus et adultes écartés) ; `SportsGuideEvent.apiEvent` reste visible sans aucune chaîne trouvée.
-  Ne garde que `est_direct` ou `est_match` hors rediffusion (ni émissions ni rediffusions ; le serveur, projet `mon-api-sport`, filtre déjà pareil) ; heures `date`+`heure_debut` en Europe/Paris ; une entrée par
+  Garde tout sauf `type == "emission"` (le serveur, projet `mon-api-sport`, retire déjà émissions, magazines et résumés) : directs, matchs, séances
+  officielles sans chaîne (`non_confirme`, F1/MotoGP) **et rediffusions** (beaucoup de sports n'existent qu'en différé : jiu-jitsu, biathlon…), jamais `live`, affichées « À l'antenne » pendant 3 h ;
+  libellés français hors liste `SPORTS` (`sportLabel`) → « Other sports » ; sports de combat (ju jitsu, arts martiaux, grappling) → UFC / MMA ; « Tennis de table » ≠ Tennis.
+  La collecte doit couvrir J..J+7 (`collecter(nb_jours=8)`) : une collecte ancienne à 4 jours faisait disparaître Top 14 et autres compétitions du week-end ; heures `date`+`heure_debut` en Europe/Paris ; une entrée par
   match et horaire, chaînes (`chaines` + `chaine_tv`) fusionnées en `SportsBroadcaster(pays France)` → appariées aux chaînes IPTV comme le flux ARVIO.
   Statut : `live` si direct et commencé depuis < 3 h (`LIVE_MS`, l'API n'a pas d'heure de fin), `finished` après 3 h, sinon `scheduled`.
   `thumb_url` = image de la carte, `logos.domicile/exterieur` = badges face à face ; libellés français mappés vers `GuideSport` (`sportLabel` : Foot, Basket…).
   OkHttp `callTimeout` 15 s (hébergeur en veille), rafraîchi toutes les 10 min (60 s après un échec), copie disque `cacheDir/otvo_sport_matchs.json`
-  (24 h, servie hors ligne) ; sports décochés filtrés, tout décoché = aucune requête. Carte : badge = nom du 1er diffuseur oTVo (`fixture.id` `otvo:`),
+  (24 h, servie hors ligne) + son ETag `otvo_sport_matchs.etag` : `If-None-Match` envoyé seulement avec une copie en main, `304` = copie gardée
+  (date du fichier rafraîchie), rien téléchargé ni analysé ;
+  rediffusions regroupées par le serveur (`diffusions`) : `toArtwork` montre le passage en cours (3 h), sinon le prochain, sinon le dernier
+  (statut `live` seulement si ce passage est un direct, chaînes de ce seul passage) ; les autres passages à venir → `SportsFixture.airings`
+  (affichage seul), ligne « Autres diffusions : … » sur la fiche (`live_sports_other_airings`, 6 max) ; sports décochés filtrés, tout décoché = aucune requête. Carte : badge = nom du 1er diffuseur oTVo (`fixture.id` `otvo:`),
   + « · N chaînes » trouvées dans la liste ; fiche : « Diffusé sur : … » (tous les diffuseurs de l'API), puis les seules chaînes de la liste, ou
   « Aucune de ces chaînes n'est dans votre liste IPTV ». Visuel : `thumb_url`, puis logos domicile/extérieur ; image non paysage (logo de compétition) en `Fit`.
   Échec de l'API (liste vide) → `sportsError`, rouvrir Sports relance la requête (`sportsRefresh`).
@@ -159,6 +166,8 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   focus initial sur Réessayer quand Sports demande le focus (`focusSignal`, comme la 1re carte, jamais volé à la pilule), Bas depuis l'en-tête y mène
   (`moveTo` sans rangée), et leur focus passe la zone TV à `SPORTS` (`onContentFocused`), sinon le gestionnaire de touches de `LiveTvScreen` pilotait encore la barre.
   Accueil en erreur (aucune rangée) : focus initial sur Réessayer. Test : `ApiSportsCatalogueTest`.
+  Fenêtre des rangées : `sportsGuideRows` filtre par défaut sur `SportsDay.WEEK` (aujourd'hui + 6 jours, comme la vue calendrier) ; l'ancien `BOTH` (aujourd'hui/demain)
+  vidait l'écran quand les sports cochés ne jouaient qu'à J+2.. (Pro D2) ; le message « Visuel de l'événement indisponible » ne compte que les sports/championnats affichés. Test : `SportsGuideTest.defaultRowsKeepMatchesLaterThisWeek`.
   Image de secours : `EventArtwork` affiche `sports_card_<sport>` (local) en placeholder Coil pendant le chargement. Test : `OtvoSportApiTest`.
 
 - **Films / Séries (TV, `SearchScreen`)** : plus de menu d'onglets (Films / Séries TV / Anime / Recherche) ni dans l'UI ni dans le code
@@ -279,6 +288,23 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 - **CI GitHub** : seul `actionlint.yml` est gardé. Les workflows ARVIO (déploiement web/Cloudflare `deploy-web`, `deploy-resolver`,
   image Unraid GHCR `unraid-web`, `build-check` des sites, `labeler`) sont supprimés : ils publiaient vers l'infrastructure d'ARVIO.
 - **Traitement audio global** (`util/AudioProcessing.kt`) : profils `AudioProfile` BALANCED (« Activé — Équilibré / réduction des pics ») / VOICE (« Voix claires ») / OFF, préférence appareil (SharedPreferences `otvo_audio_processing`, Réglages > Lecture ligne 67, OK fait défiler) ; sans choix : BALANCED, OFF en LITE. `AudioProcessingEffect(exoPlayer, boostMb)` dans `PlayerScreen` (Films/Séries, mobile inclus ; porte aussi l'amplification `volume_boost_db` et la bascule « normalisation » : **un seul** `LoudnessEnhancer` par session, un 2e partagerait le moteur et le couperait en se libérant) et `LiveTvScreen` (direct, replay, Sports) : suit `onAudioSessionIdChanged`, libère à la sortie. `LoudnessEnhancer` +5 dB min. (compresseur/limiteur intégré) + `Equalizer` 1-4 kHz en VOICE. **Jamais `DynamicsProcessing`** : il déclare `EFFECT_FLAG_VOLUME_CTRL` et bloquait Volume +/- sur la Shield. Tout échec = repli silencieux sans effet. Sans action en passthrough HDMI (AC3/E-AC3/DTS) et avec le moteur non-ExoPlayer.
+
+- **Mise à jour GitHub** (`updater/`, déjà présent) : `HomeViewModel.checkForAppUpdates(silent = true)` 10 s (15 s faible RAM) après l'ouverture de l'Accueil,
+  en tâche de fond ; `AppUpdateRepository.getLatestUpdate` interroge `releases/latest` de `itschamo/oTVo` (`GITHUB_OWNER/REPO`) avec `callTimeout` 6 s ;
+  hors ligne/échec = rien. Nouvelle version → `AppUpdateModal` (Télécharger → `ApkDownloader` dans `cacheDir/updates` → `ApkInstaller`, FileProvider,
+  autorisation « sources inconnues » demandée si besoin, contrôle de signature) ; « Ignorer » mémorise le tag. Le flavor `play` a `SELF_UPDATE_ENABLED = true`
+  et garde `REQUEST_INSTALL_PACKAGES` + `ApkInstallReceiver` (oTVo n'est pas sur le Play Store ; une vraie installation Play reste exclue).
+  Comparaison `VersionUtils.isRemoteNewer(tag, versionName)` : **`versionName` doit suivre le tag de release (`1.2.1` ↔ `v1.2.1`)** ; à chaque release,
+  monter `versionName` **et** `versionCode`, publier l'APK en asset de la release GitHub.
+- **Chaînes favorites sur l'Accueil** : désactivées par défaut (`iptv_favorites_on_home` absent = `false` partout : `HomeProfilePreferences`,
+  `HomeViewModel.isIptvFavoritesOnHomeEnabled`, `SettingsViewModel`, `CloudSyncRepository`) ; activables dans Paramètres > TV. Test : `HomeProfilePreferencesTest`.
+- **Films / Séries, focus initial** : la rangée fournisseur « Nouveautés » arrive après les rangées TMDB et s'insère en rangée 0 ; quand elle apparaît
+  (rangée 0 focalisée, pas de requête), le focus revient sur son 1er titre (`LaunchedEffect(uiState.iptvNewRow?.id)`), et `RowsLayer` suit une rangée
+  remplacée à l'index ciblé (`lastAppliedRowId`) : sinon la liste à clés restait sur « Tendances » sans focus pendant que le Hero montrait les Nouveautés.
+- **Add-ons externes (Stremio) retirés** : plus de section « Addons » dans Paramètres (TV et mobile), plus de lien `stremio://` (manifeste),
+  plus de bouton « réglages des add-ons » du lecteur. `StreamRepository.installedAddons` ne garde que les add-ons `SUBTITLE` (OpenSubtitles) :
+  catalogues, flux, sports et musique par add-on ne sont plus interrogés ; les add-ons enregistrés restent stockés (`personalAddons`) mais inactifs.
+  Le moteur et ses écrans (`StremioAddonsSettings`, `CommunityAddonsBrowser`…) restent dans le code, injoignables. « Intégrations de flux » et la VOD IPTV inchangées.
 
 ## Build & Déploiement Shield
 - **Git** : `origin` = dépôt public de l'utilisateur `itschamo/oTVo` (branche `refonte-ui`, releases `v1.x` ; les tags locaux `v2.x` viennent d'ARVIO).

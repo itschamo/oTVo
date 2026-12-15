@@ -685,11 +685,13 @@ class StreamRepository @Inject constructor(
         }
     }
 
-    val installedAddons: Flow<List<Addon>> = if (!com.arflix.tv.BuildConfig.PARTNER_MANAGEMENT_ENABLED || partnerDelivery == null) {
+    // oTVo: external Stremio addons are removed from the app; only subtitle sources (OpenSubtitles) stay active.
+    // shortcut: stored addons are ignored, not deleted, and the engine stays; strip it if the feature never returns.
+    val installedAddons: Flow<List<Addon>> = (if (!com.arflix.tv.BuildConfig.PARTNER_MANAGEMENT_ENABLED || partnerDelivery == null) {
         personalAddons
     } else kotlinx.coroutines.flow.combine(personalAddons, partnerDelivery.get().deliveries) { personal, delivery ->
         personal.filterNot { PartnerCatalogs.isManaged(it.id) } + delivery?.addons.orEmpty()
-    }
+    }).map { addons -> addons.filter { it.type == AddonType.SUBTITLE } }
 
     private fun readSharedOrLegacyAddons(prefs: Preferences): List<Addon>? {
         parseAddons(prefs[sharedAddonsKey])?.takeIf { it.isNotEmpty() }?.let { return it }

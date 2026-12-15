@@ -26,7 +26,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * oTVo's French TV sports listings (otvo-sport-api): live broadcasts and matches, never magazines or replays.
+ * oTVo's French TV sports listings (otvo-sport-api): live broadcasts, matches and event replays, never magazines.
  * Channels become broadcasters, matched to the user's IPTV channels like Arvio's own feed.
  */
 @Singleton
@@ -35,6 +35,8 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
     private val http = client.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private val mutex = Mutex()
     private val disk = File(context.cacheDir, "otvo_sport_matchs.json")
+    /** ETag of the listing in [disk]: an unchanged listing answers 304, nothing downloaded or parsed. */
+    private val etagFile = File(context.cacheDir, "otvo_sport_matchs.etag")
     @Volatile private var matches: List<JsonObject>? = null
     private var nextFetch = 0L
     private var lastSuccess = 0L
@@ -51,18 +53,28 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
             readDisk()
             val now = android.os.SystemClock.elapsedRealtime()
             if (now >= nextFetch) {
+                val known = matches?.takeIf { it.isNotEmpty() }
+                // Only with a copy to fall back on: a 304 without one would leave the screen empty.
+                val tag = known?.let { runCatching { etagFile.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } }
+                var newTag: String? = null
                 val fetched = runCatching {
-                    http.newCall(Request.Builder().url(ENDPOINT).get().build()).execute().use { response ->
+                    val request = Request.Builder().url(ENDPOINT).get().apply { tag?.let { header("If-None-Match", it) } }.build()
+                    http.newCall(request).execute().use { response ->
+                        if (response.code == 304 && known != null) return@use known
                         check(response.isSuccessful)
                         val body = response.body ?: error("Empty oTVo sports listing")
                         // Chunked responses have an unknown length: bound the actual read.
                         check(!body.source().request(MAX_BYTES + 1))
-                        parse(body.source().readUtf8())
+                        parse(body.source().readUtf8()).also { newTag = response.header("ETag") }
                     }
                 }.getOrNull()
                 if (fetched != null) {
                     matches = fetched; lastSuccess = System.currentTimeMillis()
-                    runCatching { disk.writeText(JsonArray().apply { fetched.forEach(::add) }.toString()) }
+                    if (fetched === known) runCatching { disk.setLastModified(lastSuccess) } // still fresh for STALE_MS
+                    else runCatching {
+                        disk.writeText(JsonArray().apply { fetched.forEach(::add) }.toString())
+                        newTag?.let(etagFile::writeText) ?: etagFile.delete()
+                    }
                 } else if (System.currentTimeMillis() - lastSuccess > STALE_MS) matches = emptyList()
                 nextFetch = now + if (fetched == null) 60_000L else 10 * 60_000L
             }
@@ -103,12 +115,16 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
             "flechettes" to "Darts", "volley-ball" to "Volleyball", "athletisme" to "Athletics", "cyclo-cross" to "Cycling",
             "velo" to "Cycling", "cyclisme" to "Cycling", "sports mecaniques" to "Motorsport", "automobilisme" to "Motorsport",
             "rallye" to "Motorsport", "endurance" to "Motorsport", "motocyclisme" to "Motorsport", "billard" to "Snooker",
+            "vtt" to "Cycling", "ju jitsu" to "MMA", "jiu-jitsu" to "MMA", "jiu jitsu" to "MMA", "grappling" to "MMA",
+            "sports de combat" to "MMA", "arts martiaux" to "MMA", "football australien" to "Australian football",
+            // "tennis" alone would file it under Tennis.
+            "tennis de table" to "Ping-pong", "beach-volley" to "Beach volleyball",
         )
 
-        /** Matches and live broadcasts only: magazines and replays would bury the events. */
+        /** Every event the server keeps (it already drops magazines): many sports only air as replays (jiu-jitsu, biathlon…). */
         fun parse(body: String): List<JsonObject> =
             JsonParser.parseString(body).asJsonObject.getAsJsonArray("matchs").take(5000).mapNotNull { raw ->
-                (raw as? JsonObject)?.takeIf { it.flag("est_direct") || (it.flag("est_match") && it.text("type") != "rediffusion") }
+                (raw as? JsonObject)?.takeIf { it.text("type") != "emission" }
             }
 
         fun sportLabel(sport: String): String {
@@ -117,21 +133,33 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
             return SPORTS[key] ?: sport
         }
 
-        private class Row(val item: JsonObject, val title: String, val sport: String, val start: Long, val channels: List<String>)
+        private class Airing(val start: Long, val channels: List<String>, val direct: Boolean)
+        private class Row(val item: JsonObject, val title: String, val sport: String, val start: Long, val channels: List<String>,
+            val direct: Boolean, val others: List<Airing>)
 
-        /** One event per match and start time; a match on several channels keeps all of them. */
+        private fun airing(o: JsonObject, withMainChannel: Boolean) = Airing(
+            LocalDate.parse(o.text("date")).atTime(LocalTime.parse(o.text("heure_debut"))).atZone(PARIS).toInstant().toEpochMilli(),
+            ((o.get("chaines") as? JsonArray)?.mapNotNull { c -> c.takeUnless { it.isJsonNull }?.asString }.orEmpty() +
+                listOfNotNull(o.text("chaine_tv").takeIf { withMainChannel })).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
+            o.flag("est_direct"))
+
+        /**
+         * One event per match and start time; a match on several channels keeps all of them. An entry with `diffusions`
+         * (the live broadcast and its replays, grouped by the server) shows its airing on now, else the next one, else the last.
+         */
         fun toArtwork(raw: List<JsonObject>, now: Long): List<SportsEventArtwork> = raw.mapNotNull { item ->
             runCatching {
+                val airings = (item.get("diffusions") as? JsonArray)?.mapNotNull { d -> (d as? JsonObject)?.let { airing(it, false) } }
+                    ?.sortedBy { it.start }?.takeIf { it.isNotEmpty() } ?: listOf(airing(item, true))
+                val shown = airings.firstOrNull { now < it.start + LIVE_MS } ?: airings.last()
                 Row(item, item.text("titre")?.takeIf { it.isNotBlank() } ?: return@runCatching null,
                     sportLabel(item.text("sport")?.takeIf { it.isNotBlank() } ?: return@runCatching null),
-                    LocalDate.parse(item.text("date")).atTime(LocalTime.parse(item.text("heure_debut"))).atZone(PARIS).toInstant().toEpochMilli(),
-                    ((item.get("chaines") as? JsonArray)?.mapNotNull { c -> c.takeUnless { it.isJsonNull }?.asString }.orEmpty() +
-                        listOfNotNull(item.text("chaine_tv"))).map { it.trim() }.filter { it.isNotEmpty() })
+                    shown.start, shown.channels, shown.direct, airings.filter { it !== shown && now < it.start + LIVE_MS })
             }.getOrNull()
         }.groupBy { "${it.start}|${sportsEventIdentity(it.title)}" }.values.map { group ->
             val first = group.first()
             val item = first.item; val title = first.title; val sport = first.sport; val start = first.start
-            val direct = group.any { it.item.flag("est_direct") }
+            val direct = group.any { it.direct }
             val status = when {
                 now < start -> "scheduled"
                 now >= start + LIVE_MS -> "finished"
@@ -147,7 +175,9 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
                 homeTeam = teams?.first, awayTeam = teams?.second, source = SOURCE,
                 fixture = SportsFixture(id = "$FIXTURE_PREFIX$start:${sportsEventIdentity(title)}", league = item.text("competition"),
                     qualifier = null, venue = null, round = null, status = status, observedAt = now, homeScore = null, awayScore = null,
-                    broadcasters = group.flatMap { it.channels }.distinct().map { SportsBroadcaster(it, "France", start) }))
+                    broadcasters = group.flatMap { it.channels }.distinct().map { SportsBroadcaster(it, "France", start) },
+                    airings = group.flatMap { it.others }.distinctBy { it.start to it.channels }
+                        .map { SportsBroadcaster(it.channels.joinToString(", "), "France", it.start) }.takeIf { it.isNotEmpty() }))
         }
 
         private fun JsonObject.text(key: String): String? = get(key)?.takeUnless { it.isJsonNull }?.asString

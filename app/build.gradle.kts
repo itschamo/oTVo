@@ -74,9 +74,9 @@ android {
         minSdk = 23
         targetSdk = 36
         versionCode = 323
-        versionName = "2.4"
-        buildConfigField("String", "GITHUB_OWNER", "\"ProdigyV21\"")
-        buildConfigField("String", "GITHUB_REPO", "\"ARVIO\"")
+        versionName = "1.2.1" // = tag GitHub de la release oTVo (v1.x) : la vérification de mise à jour compare les deux
+        buildConfigField("String", "GITHUB_OWNER", "\"itschamo\"")
+        buildConfigField("String", "GITHUB_REPO", "\"oTVo\"")
         buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")
         buildConfigField("Boolean", "PARTNER_MANAGEMENT_ENABLED", (providers.gradleProperty("partnerManagement").orNull == "true").toString())
         // Use the same resolution for generated values and release validation.
@@ -144,7 +144,9 @@ android {
             dimension = "distribution"
             // Automatic Play protection requires Android 7.0 or newer.
             minSdk = 24
-            buildConfigField("Boolean", "SELF_UPDATE_ENABLED", "false")
+            // oTVo n'est pas sur le Play Store : l'APK « play » est installé à la main, il se met à jour depuis GitHub
+            // (supportsSelfUpdate écarte toujours une installation réelle par le Play Store).
+            buildConfigField("Boolean", "SELF_UPDATE_ENABLED", "true")
             buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")
             // The initial Sync by Hearing rollout is limited to sideload builds.
             buildConfigField("Boolean", "AUDIO_SYNC_AVAILABLE", "false")

@@ -8,6 +8,8 @@ data class SportsFixture(
     val id: String, val league: String?, val qualifier: String?, val venue: String?, val round: String?,
     val status: String, val observedAt: Long, val homeScore: Int?, val awayScore: Int?,
     val broadcasters: List<SportsBroadcaster>,
+    /** Other airings of the same event (oTVo API `diffusions`: replays, or the live broadcast): channels + start. Display only. */
+    val airings: List<SportsBroadcaster>? = null,
 )
 
 private val fixtureIdRegex = Regex("(?:\\d+|espn:[a-z]+:\\d+|mlb:\\d+)")

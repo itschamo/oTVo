@@ -46,13 +46,13 @@ class HomeProfilePreferencesTest {
         val preferences = MutableStateFlow<Preferences>(mutablePreferencesOf())
 
         observeHomeProfilePreferences(profileId, preferences).test {
-            assertThat(awaitItem().iptvFavoritesOnHome).isTrue()
+            assertThat(awaitItem().iptvFavoritesOnHome).isFalse()
 
             preferences.value = mutablePreferencesOf(
-                booleanPreferencesKey("profile_primary_iptv_favorites_on_home") to false
+                booleanPreferencesKey("profile_primary_iptv_favorites_on_home") to true
             )
 
-            assertThat(awaitItem().iptvFavoritesOnHome).isFalse()
+            assertThat(awaitItem().iptvFavoritesOnHome).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -92,7 +92,7 @@ class HomeProfilePreferencesTest {
         assertThat(settings.trailerDelaySeconds).isEqualTo(1)
         assertThat(settings.trailerInCards).isTrue()
         assertThat(settings.showBudget).isTrue()
-        assertThat(settings.iptvFavoritesOnHome).isTrue()
+        assertThat(settings.iptvFavoritesOnHome).isFalse()
         assertThat(settings.watchlistOnHome).isFalse()
         assertThat(settings.clockFormat).isEqualTo("24h")
         assertThat(settings.smoothScrolling).isFalse()

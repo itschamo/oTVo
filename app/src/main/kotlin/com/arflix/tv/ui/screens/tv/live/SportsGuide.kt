@@ -372,13 +372,14 @@ internal fun sportsPresentationRows(events: List<SportsGuideEvent>, now: Long, f
 }
 
 internal enum class SportsDay(val label: String) {
-    BOTH("Today & tomorrow"), TODAY("Today"), TOMORROW("Tomorrow");
+    // WEEK = today + 6 days, like the calendar view: a sport playing only at J+2..J+6 (Pro D2) keeps its row.
+    WEEK("This week"), TODAY("Today"), TOMORROW("Tomorrow");
 
     fun includes(start: Long, now: Long, zone: ZoneId): Boolean {
         val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
         val date = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
         return when (this) {
-            BOTH -> date == today || date == today.plusDays(1)
+            WEEK -> !date.isBefore(today) && date.isBefore(today.plusDays(7))
             TODAY -> date == today
             TOMORROW -> date == today.plusDays(1)
         }
@@ -386,7 +387,7 @@ internal enum class SportsDay(val label: String) {
 }
 
 internal fun sportsGuideRows(events: List<SportsGuideEvent>, now: Long,
-    day: SportsDay = SportsDay.BOTH, zone: ZoneId = ZoneId.systemDefault()): List<SportsGuideRow> {
+    day: SportsDay = SportsDay.WEEK, zone: ZoneId = ZoneId.systemDefault()): List<SportsGuideRow> {
     val live = events.filter { it.isOnAir(now) }.sortedWith(compareByDescending<SportsGuideEvent> { it.prominence }
         .thenBy { it.programme.startUtcMillis }.thenBy { it.id })
     val verifiedLive = live.filterNot { it.channelOnly }

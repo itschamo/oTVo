@@ -534,7 +534,7 @@ internal fun SportsGuidePane(
                     Icon(Icons.Default.SportsSoccer, null, tint = LiveColors.FgDim, modifier = Modifier.size(36.dp))
                     Text(
                         text = if (failed) stringResource(R.string.live_sports_schedule_unavailable)
-                        else if (events.any { it.hasChannels(now) && (it.isOnAir(now) || it.programme.startUtcMillis > now) }) stringResource(R.string.live_sports_artwork_unavailable)
+                        else if (events.any { it.sport !in hiddenSports && sportsLeagueAllowed(it, selectedLeagues) && it.hasChannels(now) && (it.isOnAir(now) || it.programme.startUtcMillis > now) }) stringResource(R.string.live_sports_artwork_unavailable)
                         else stringResource(R.string.live_sports_no_events_matched),
                         color = LiveColors.FgDim,
                         modifier = Modifier.padding(14.dp),
@@ -748,6 +748,14 @@ internal fun SportsGuidePane(
                         modifier = Modifier.padding(top = 6.dp))
                     if (sourceChannels.isEmpty() && event.addonSources.isEmpty()) Text(stringResource(R.string.live_sports_no_listed_channel),
                         color = LiveColors.FgDim, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                }
+                // Replays (or the live broadcast) of the same event, grouped by the API: the card shows one airing.
+                fixture.airings?.takeIf { event.apiEvent && it.isNotEmpty() }?.let { airings ->
+                    val format = remember { java.time.format.DateTimeFormatter.ofPattern("EEE d HH:mm", java.util.Locale.getDefault()) }
+                    Text(stringResource(R.string.live_sports_other_airings, airings.take(6).joinToString("  ·  ") {
+                        "${Instant.ofEpochMilli(it.startsAt).atZone(ZoneId.systemDefault()).format(format)} (${it.name})"
+                    }), color = LiveColors.FgDim, fontSize = 11.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 4.dp))
                 }
                 if (fixture.homeScore != null && fixture.awayScore != null && event?.isConfirmedLive(now) == true) {
                     Text(if (showScore) "${fixture.homeScore} : ${fixture.awayScore}" else stringResource(R.string.live_sports_show_score), color = LiveColors.Fg,

@@ -66,6 +66,14 @@ class SportsGuideTest {
         val rows = sportsGuideRows(listOf(event), clock, SportsDay.TODAY, zone)
         assertTrue(rows.isEmpty())
     }
+    @Test fun defaultRowsKeepMatchesLaterThisWeek() {
+        val zone = ZoneId.systemDefault()
+        val day = 24 * 3_600_000L
+        val event = SportsGuideEvent("prod2", "US Dax vs FC Grenoble", GuideSport.RUGBY,
+            IptvProgram("US Dax vs FC Grenoble", startUtcMillis = now + 3 * day, endUtcMillis = now + 3 * day + 60_000), listOf(a))
+        assertTrue(sportsGuideRows(listOf(event), now).any { it.id == "RUGBY" })
+        assertFalse(SportsDay.WEEK.includes(now + 8 * day, now, zone))
+    }
     private val now = Instant.parse("2026-09-09T18:00:00Z").toEpochMilli()
     private val a = IptvChannel("one:1", "Football 1", streamUrl = "https://example.invalid/a", group = "Football")
     private val b = a.copy(id = "two:1", streamUrl = "https://example.invalid/b")

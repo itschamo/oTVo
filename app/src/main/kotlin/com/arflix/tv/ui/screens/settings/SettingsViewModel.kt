@@ -266,7 +266,7 @@ data class SettingsUiState(
     val showEpisodeRatings: Boolean = false,
     val animeStructuringStyle: AnimeStructuringStyle = AnimeStructuringStyle.BROADCAST,
     /** Pin the IPTV "Favorite TV" row to the top of the home screen. */
-    val iptvFavoritesOnHome: Boolean = true,
+    val iptvFavoritesOnHome: Boolean = false,
     /** Smart Live TV sections ("live:sport", …) turned off for this profile. */
     val iptvHiddenLiveNowSections: List<String> = emptyList(),
     // Volume boost in decibels (0 = off, up to 15 dB). Applied via system LoudnessEnhancer
@@ -927,7 +927,7 @@ class SettingsViewModel @Inject constructor(
             val showBudget = prefs[showBudgetKey()] ?: true
             val showEpisodeRatings = prefs[showEpisodeRatingsKey()] ?: false
             val animeStructuringStyle = AnimeStructuringStyle.fromId(prefs[animeStructuringStyleKey()])
-            val iptvFavoritesOnHome = prefs[iptvFavoritesOnHomeKey()] ?: true
+            val iptvFavoritesOnHome = prefs[iptvFavoritesOnHomeKey()] ?: false
             val clockFormat = prefs[clockFormatKey()] ?: "24h"
             // One-time migration: read old "focus_border_color" key if new "accent_color" is absent
             val OLD_FOCUS_BORDER_COLOR_KEY = stringPreferencesKey("focus_border_color")

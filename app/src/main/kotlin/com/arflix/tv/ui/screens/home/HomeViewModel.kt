@@ -1403,8 +1403,8 @@ class HomeViewModel @Inject constructor(
     /** Settings > IPTV > "Show IPTV favorites on home". Defaults to on. */
     private suspend fun isIptvFavoritesOnHomeEnabled(): Boolean = runCatching {
         val prefs = context.settingsDataStore.data.first()
-        prefs[profileManager.profileBooleanKey(IPTV_FAVORITES_ON_HOME)] ?: true
-    }.getOrDefault(true)
+        prefs[profileManager.profileBooleanKey(IPTV_FAVORITES_ON_HOME)] ?: false
+    }.getOrDefault(false)
 
     private fun isCustomCatalogConfig(cfg: CatalogConfig): Boolean {
         if (cfg.kind == CatalogKind.COLLECTION || cfg.kind == CatalogKind.COLLECTION_RAIL) {

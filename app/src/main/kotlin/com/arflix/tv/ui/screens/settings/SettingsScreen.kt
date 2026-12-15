@@ -607,7 +607,7 @@ fun SettingsScreen(
             add("ai_subtitles")
             add("stream_integrations")
             add("iptv")
-            add("stremio")
+            // No "stremio" (Addons) section: external addons are removed from oTVo.
             add("catalogs")
             add("home_server")
             if (BuildConfig.FEATURE_PLUGINS_ENABLED) {
@@ -5051,7 +5051,6 @@ private fun MobileSettingsMainPage(
                     add("Playback & Controls" to Icons.Default.PlayArrow)
                     add("Audio & Subtitles" to Icons.Default.Speaker)
                     add("Appearance" to Icons.Default.Palette)
-                    add("Addons" to Icons.Default.Extension)
                     if (BuildConfig.FEATURE_PLUGINS_ENABLED) {
                         add("Plugins & Extensions" to Icons.Default.Apps)
                     }
@@ -7550,7 +7549,7 @@ internal fun IptvSettings(
     onEpgVodActionsToggle: (Boolean) -> Unit = {},
     fallbackChannelLogosEnabled: Boolean = false,
     onFallbackChannelLogosToggle: (Boolean) -> Unit = {},
-    favoritesOnHomeEnabled: Boolean = true,
+    favoritesOnHomeEnabled: Boolean = false,
     onFavoritesOnHomeToggle: (Boolean) -> Unit = {},
     /** Smart Live TV sections turned off ("live:sport", …). */
     hiddenLiveNowSections: List<String> = emptyList(),

@@ -310,7 +310,7 @@ class SaferAddonSyncAndVodCatalogTest {
         assertEquals(1, report?.refreshed)
         assertFalse(streamRepository.needsImmediateAddonManifestRefresh())
 
-        val refreshed = streamRepository.installedAddons.first().first { it.id == "tv.arvio.discover_caffa292bf26" }
+        val refreshed = streamRepository.personalAddons.first().first { it.id == "tv.arvio.discover_caffa292bf26" }
         assertEquals("vod:recent?type=movie", refreshed.manifest?.catalogs?.single()?.clientDelegate)
         assertEquals("""{"availableOn":"vod"}""", refreshed.manifest?.catalogs?.single()?.clientFilter)
         assertTrue(refreshed.metadataUpdatedAt > 0L)
