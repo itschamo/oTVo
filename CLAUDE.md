@@ -147,7 +147,9 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   diffuseur de l'API apparié à la liste IPTV par nom normalisé (`sportsBroadcasterKeys`/`sportsChannelKey` : « Canal+ » ↔ « |FR| CANAL+ FHD », « Canal+ Live 1 » ↔
   « |FR| CANAL+ LIVE 1 HD » ; index `SportsBroadcasterIndex`, groupes exclus et adultes écartés) ; `SportsGuideEvent.apiEvent` reste visible sans aucune chaîne trouvée.
   Garde tout sauf `type == "emission"` (le serveur, projet `mon-api-sport`, retire déjà émissions, magazines et résumés) : directs, matchs, séances
-  officielles sans chaîne (`non_confirme`, F1/MotoGP) **et rediffusions** (beaucoup de sports n'existent qu'en différé : jiu-jitsu, biathlon…), jamais `live`, affichées « À l'antenne » pendant 3 h ;
+  officielles sans chaîne (`non_confirme`, F1/MotoGP) **et rediffusions** (beaucoup de sports n'existent qu'en différé : jiu-jitsu, biathlon…), jamais `live` ; passage affiché de type `rediffusion` → `SportsFixture.replay` (faux si un direct partage l'horaire) →
+  `SportsGuideEvent.isReplay` : badge « REDIFFUSION » (`live_sports_badge_replay`, fond bleu) **en bas à gauche** de la miniature de la carte, à l'antenne ou à venir ;
+  à l'antenne, plus de badge en haut (réservé aux directs et aux horaires) ; carte sans image (`overlay`) : légende remontée de 18 dp. Test : `OtvoSportApiTest` ;
   libellés français hors liste `SPORTS` (`sportLabel`) → « Other sports » ; sports de combat (ju jitsu, arts martiaux, grappling) → UFC / MMA ; « Tennis de table » ≠ Tennis.
   La collecte doit couvrir J..J+7 (`collecter(nb_jours=8)`) : une collecte ancienne à 4 jours faisait disparaître Top 14 et autres compétitions du week-end ; heures `date`+`heure_debut` en Europe/Paris ; une entrée par
   match et horaire, chaînes (`chaines` + `chaine_tv`) fusionnées en `SportsBroadcaster(pays France)` → appariées aux chaînes IPTV comme le flux ARVIO.
@@ -320,6 +322,8 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   APK : `app/build/outputs/apk/play/debug/app-play-debug.apk`.
 - Déploiement : `"$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe" connect <IP_SHIELD>:5555` puis `install -r -d <apk>`.
   L'IP DHCP de la Shield change (vue en `<IP_SHIELD>`) : si elle ne répond pas, vérifier `adb devices`.
+  La Shield a la **release** signée : un APK debug y est refusé (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`, signatures différentes). Installer la release
+  (`assemblePlayRelease`, ~20 min), jamais désinstaller pour passer au debug (efface playlists, profils, favoris, rappels).
 
 ## Conventions
 - Fichiers en CRLF ; garder les commentaires « pourquoi » d'une ligne ; réutiliser les helpers existants (`CardArtworkLookup`, `PerformanceMode`, `IptvEpgIndex`).

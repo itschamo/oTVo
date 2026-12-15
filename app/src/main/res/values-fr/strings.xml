@@ -1475,6 +1475,7 @@
     <string name="live_cat_sports">Sports</string>
     <string name="live_sports_badge_on_air">À L\'ANTENNE</string>
     <string name="live_sports_badge_scheduled_now">PRÉVU MAINTENANT</string>
+    <string name="live_sports_badge_replay">REDIFFUSION</string>
     <string name="live_sports_reading_schedule">Lecture du programme sportif</string>
     <string name="live_sports_schedule_unavailable">Programme indisponible</string>
     <string name="live_sports_artwork_unavailable">Visuel de l\'événement indisponible</string>

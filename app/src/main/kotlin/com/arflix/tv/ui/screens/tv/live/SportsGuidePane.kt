@@ -656,11 +656,17 @@ internal fun SportsGuidePane(
                                 // Schedule rows get the same art card: the generated fallback replaces the old text-only tile.
                                 Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).testTag("sports-event-art").clip(RoundedCornerShape(8.dp))) {
                                     EventArtwork(event, Modifier.fillMaxSize(), knownSize = cardArtSize)
-                                    Row(Modifier.padding(6.dp).background(Color.Black.copy(alpha = .85f), RoundedCornerShape(8.dp))
+                                    val replay = event.isReplay
+                                    // The top stays for real live broadcasts and start times; a replay on air shows only its bottom badge.
+                                    if (!(replay && event.isOnAir(now))) Row(Modifier.padding(6.dp).background(Color.Black.copy(alpha = .85f), RoundedCornerShape(8.dp))
                                         .padding(horizontal = 5.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         if (event.isOnAir(now)) Box(Modifier.padding(end = 4.dp).size(7.dp).background(LiveColors.LiveRed, RoundedCornerShape(50)))
                                         Text(eventTime(event), color = Color.White, fontSize = 10.sp, lineHeight = 12.sp)
                                     }
+                                    if (replay) Text(stringResource(R.string.live_sports_badge_replay), color = Color.White, fontSize = 10.sp, lineHeight = 12.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1,
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(6.dp).testTag("sports-replay-badge")
+                                            .background(Color(0xFF1F4FA8).copy(alpha = .92f), RoundedCornerShape(8.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
                                     if (event.id in reminders) ReminderBell(Modifier.align(Alignment.TopEnd).padding(6.dp))
                                     Box(Modifier.matchParentSize().liveFocusOutline(focused, 4.dp))
                                 }
@@ -1013,7 +1019,8 @@ private fun EventArtwork(
         if (overlay) {
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.6f).background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)))))
-            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp)) {
+            // Room for the card's « REDIFFUSION » badge below the caption.
+            Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(8.dp).padding(bottom = if (event.isReplay) 18.dp else 0.dp)) {
                 Text((event.competition ?: event.sport.title).uppercase(), color = Color.White.copy(alpha = 0.8f),
                     fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(event.title, color = Color.White, fontSize = 13.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold,

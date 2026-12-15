@@ -38,6 +38,8 @@ class OtvoSportApiTest {
         assertThat(events.map { it.title }).containsExactly("Ju jitsu UFC BJJ 2026", "Biathlon : Coupe du monde", "Grand Prix de Valence : Course")
         // A replay on air is never claimed live.
         assertThat(events.map { it.fixture!!.status }.toSet()).containsExactly("scheduled")
+        // Replays are flagged; an unconfirmed official session is not.
+        assertThat(events.map { it.fixture!!.replay }).containsExactly(true, true, false).inOrder()
         assertThat(events.map { GuideSport.fromText(it.genres.joinToString(" ")) ?: GuideSport.OTHER })
             .containsExactly(GuideSport.MMA, GuideSport.OTHER, GuideSport.MOTORSPORT).inOrder()
     }
@@ -75,11 +77,15 @@ class OtvoSportApiTest {
         val live = at(start + 60_000L)
         assertThat(live.startsAt).isEqualTo(start)
         assertThat(live.fixture!!.status).isEqualTo("live")
+        assertThat(live.fixture!!.replay).isFalse()
         assertThat(live.fixture!!.airings!!.map { it.name }).containsExactly("Canal+ Sport", "Canal+ Foot").inOrder()
         // After the live match: the next replay is the card, never claimed live, on its own channel only.
         val replay = at(start + 4 * 3600_000L)
         assertThat(replay.startsAt).isEqualTo(start + 13 * 3600_000L)
         assertThat(replay.fixture!!.broadcasters.map { it.name }).containsExactly("Canal+ Sport")
+        // Flagged as a replay (card badge « REDIFFUSION »), before and while it airs.
+        assertThat(replay.fixture!!.replay).isTrue()
+        assertThat(at(start + 13 * 3600_000L + 60_000L).fixture!!.replay).isTrue()
         assertThat(at(start + 13 * 3600_000L + 60_000L).fixture!!.status).isEqualTo("scheduled")
         assertThat(replay.fixture!!.airings!!.map { it.name }).containsExactly("Canal+ Foot")
         // Every airing over: the last one, finished.

@@ -108,6 +108,8 @@ internal data class SportsGuideEvent(
         now - programme.startUtcMillis in 0 until 4 * 60 * 60_000L
     /** From the oTVo API: listed even when none of its channels is in the IPTV list (its broadcasters are shown instead). */
     val apiEvent: Boolean get() = fixture?.id?.startsWith(com.arflix.tv.data.repository.OtvoSportApi.FIXTURE_PREFIX) == true
+    /** The card's airing is a replay (on now or later): badge « REDIFFUSION » at the bottom, never « À l'antenne » at the top. */
+    val isReplay: Boolean get() = apiEvent && fixture?.replay == true
     fun hasChannels(now: Long) = apiEvent || (if (isOnAir(now)) availableChannels(now) else channels).isNotEmpty() || possibleChannels.isNotEmpty() || addonSources.isNotEmpty()
 }
 

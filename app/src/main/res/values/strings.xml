@@ -360,6 +360,7 @@
     <!-- Extracted from code: Live TV sports guide -->
     <string name="live_sports_badge_on_air">ON AIR</string>
     <string name="live_sports_badge_scheduled_now">SCHEDULED NOW</string>
+    <string name="live_sports_badge_replay">REPLAY</string>
     <string name="live_sports_reading_schedule">Reading sports schedule</string>
     <string name="live_sports_schedule_unavailable">Schedule unavailable</string>
     <string name="live_sports_artwork_unavailable">Event artwork unavailable</string>

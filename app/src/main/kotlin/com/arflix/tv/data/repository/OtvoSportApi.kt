@@ -133,15 +133,15 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
             return SPORTS[key] ?: sport
         }
 
-        private class Airing(val start: Long, val channels: List<String>, val direct: Boolean)
+        private class Airing(val start: Long, val channels: List<String>, val direct: Boolean, val replay: Boolean)
         private class Row(val item: JsonObject, val title: String, val sport: String, val start: Long, val channels: List<String>,
-            val direct: Boolean, val others: List<Airing>)
+            val direct: Boolean, val replay: Boolean, val others: List<Airing>)
 
         private fun airing(o: JsonObject, withMainChannel: Boolean) = Airing(
             LocalDate.parse(o.text("date")).atTime(LocalTime.parse(o.text("heure_debut"))).atZone(PARIS).toInstant().toEpochMilli(),
             ((o.get("chaines") as? JsonArray)?.mapNotNull { c -> c.takeUnless { it.isJsonNull }?.asString }.orEmpty() +
                 listOfNotNull(o.text("chaine_tv").takeIf { withMainChannel })).map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-            o.flag("est_direct"))
+            o.flag("est_direct"), o.text("type") == "rediffusion")
 
         /**
          * One event per match and start time; a match on several channels keeps all of them. An entry with `diffusions`
@@ -154,7 +154,7 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
                 val shown = airings.firstOrNull { now < it.start + LIVE_MS } ?: airings.last()
                 Row(item, item.text("titre")?.takeIf { it.isNotBlank() } ?: return@runCatching null,
                     sportLabel(item.text("sport")?.takeIf { it.isNotBlank() } ?: return@runCatching null),
-                    shown.start, shown.channels, shown.direct, airings.filter { it !== shown && now < it.start + LIVE_MS })
+                    shown.start, shown.channels, shown.direct, shown.replay, airings.filter { it !== shown && now < it.start + LIVE_MS })
             }.getOrNull()
         }.groupBy { "${it.start}|${sportsEventIdentity(it.title)}" }.values.map { group ->
             val first = group.first()
@@ -177,7 +177,9 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
                     qualifier = null, venue = null, round = null, status = status, observedAt = now, homeScore = null, awayScore = null,
                     broadcasters = group.flatMap { it.channels }.distinct().map { SportsBroadcaster(it, "France", start) },
                     airings = group.flatMap { it.others }.distinctBy { it.start to it.channels }
-                        .map { SportsBroadcaster(it.channels.joinToString(", "), "France", it.start) }.takeIf { it.isNotEmpty() }))
+                        .map { SportsBroadcaster(it.channels.joinToString(", "), "France", it.start) }.takeIf { it.isNotEmpty() },
+                    // A live airing at the same start wins over a replay of it.
+                    replay = !direct && group.all { it.replay }))
         }
 
         private fun JsonObject.text(key: String): String? = get(key)?.takeUnless { it.isJsonNull }?.asString
