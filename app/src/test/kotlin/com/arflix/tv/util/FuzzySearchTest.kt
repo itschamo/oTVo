@@ -32,6 +32,17 @@ class FuzzySearchTest {
         assertThat(FuzzySearch.rank("tf1", keys)).containsExactly(1, 0).inOrder()
     }
 
+    @Test fun shortWordsAndSoundAlikesStayStrict() {
+        // Seen on device: "dune" listed these channels.
+        assertThat(matches("dune", "Un gars une fille")).isFalse()
+        assertThat(matches("dune", "Toute une histoire")).isFalse()
+        assertThat(matches("dune", "Duck TV")).isFalse()
+        assertThat(matches("dune", "Vantage Dance")).isFalse()
+        assertThat(matches("dune", "Dune : deuxième partie")).isTrue()
+        // A typo never replaces the first letter.
+        assertThat(matches("matrix", "Patrix")).isFalse()
+    }
+
     @Test fun typoMatchesRankBelowDirectMatches() {
         val keys = listOf("brakes", "breaking bad", "breaking").map(FuzzySearch::key)
         assertThat(FuzzySearch.rank("breaking", keys).first()).isEqualTo(2)

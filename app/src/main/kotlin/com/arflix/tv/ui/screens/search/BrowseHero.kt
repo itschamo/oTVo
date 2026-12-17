@@ -210,11 +210,11 @@ private fun BrowseBarIcon(icon: ImageVector, description: String, focused: Boole
 
 /** Backdrop of the focused title, top-right, faded into the screen background on both edges. */
 @Composable
-internal fun BrowseHeroBackdrop(item: MediaItem?) {
+internal fun BrowseHeroBackdrop(item: MediaItem?, modifier: Modifier = Modifier) {
     val background = appBackgroundDark()
     val context = LocalContext.current
     val url = item?.backdrop?.takeIf { it.isNotBlank() } ?: item?.image?.takeIf { it.isNotBlank() }
-    Box(Modifier.fillMaxWidth().fillMaxHeight(0.66f)) {
+    Box(modifier.fillMaxWidth().fillMaxHeight(0.66f)) {
         if (url != null) {
             val request = remember(url) { ImageRequest.Builder(context).data(url).crossfade(250).build() }
             AsyncImage(

@@ -9,6 +9,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 
 class EpisodeAirDateTest {
+    // Labels follow the default locale (the app language); pin it so the English expectations hold on any machine.
+    private val originalLocale = java.util.Locale.getDefault()
+    @org.junit.Before fun englishLocale() = java.util.Locale.setDefault(java.util.Locale.US)
+    @org.junit.After fun restoreLocale() = java.util.Locale.setDefault(originalLocale)
 
     private fun withDefaultTimeZone(zoneId: String, block: () -> Unit) {
         val original = TimeZone.getDefault()
@@ -91,6 +95,13 @@ class EpisodeAirDateTest {
         withDefaultTimeZone("UTC") {
             assertEquals("1 Jan 2026", formatEpisodeAirDateLabel("2026-01-01T23:30:00Z"))
         }
+    }
+
+    @Test fun labelsFollowTheAppLanguage() {
+        java.util.Locale.setDefault(java.util.Locale.FRANCE)
+        assertEquals("16 déc. 2026", formatEpisodeAirDateLabel("2026-12-16"))
+        // Stored English release dates are re-rendered, not shown as "16 Dec 2026".
+        assertEquals("16 déc. 2026", formatEpisodeAirDateLabel("16 Dec 2026"))
     }
 
     @Test

@@ -306,7 +306,8 @@ internal fun SportsGuidePane(
     }
     fun moveTo(rowIndex: Int, columnIndex: Int) {
         // No rows (error, nothing matched): Down from the header lands on the state's first action.
-        val row = rows.getOrNull(rowIndex) ?: run { runCatching { firstFocus.requestFocus() }; return }
+        // Past the last row (Down on it): stay put, never jump back to the first card.
+        val row = rows.getOrNull(rowIndex) ?: run { if (rows.isEmpty()) runCatching { firstFocus.requestFocus() }; return }
         val column = columnIndex.coerceIn(0, row.events.lastIndex)
         val eventKey = keysByRow.getValue(row.id)[column]
         navigationJob?.cancel()
@@ -562,8 +563,9 @@ internal fun SportsGuidePane(
                 isLive = { it.isOnAir(now) },
                 hasReminder = { it.id in reminders },
                 channelNames = { event ->
-                    ((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels)
-                        .distinctBy { it.id }.map { it.name }
+                    // One name per channel, not its FHD/HD/SD copies.
+                    sportsChannelVariants(((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels)
+                        .distinctBy { it.id }).map { com.arflix.tv.util.StreamName.display(it.first().name) }
                 },
             )
             LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("sports-guide-list"), state = listState, contentPadding = PaddingValues(bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
@@ -577,7 +579,7 @@ internal fun SportsGuidePane(
                 }
                 Column {
                     Row(Modifier.fillMaxWidth().height(if (narrow) 44.dp else 20.dp).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.title, color = LiveColors.Fg, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp,
+                        Text(sportsRowTitle(row), color = LiveColors.Fg, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp,
                             modifier = Modifier.weight(1f))
                     }
                     val eventKeys = keysByRow.getValue(row.id)
@@ -673,21 +675,26 @@ internal fun SportsGuidePane(
                                 Text(event.title, color = LiveColors.Fg, fontSize = if (touch) 14.sp else 11.sp, lineHeight = if (touch) 18.sp else 14.sp, fontWeight = FontWeight.Medium,
                                     minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 4.dp))
-                                if (touch) Text(listOfNotNull(event.sport.title.takeIf { rowBuilder == null }, event.competition).joinToString(" · "),
+                                // In the sport's own row its name only takes the competition's room.
+                                val competitionLine = listOfNotNull(event.sport.title.takeIf { rowBuilder == null && row.id.removeSuffix("-schedule") != event.sport.name },
+                                    event.competition).joinToString(" · ")
+                                if (touch) Text(competitionLine,
                                     color = LiveColors.FgDim, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Row(Modifier.fillMaxWidth().height(if (touch) 24.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (!touch) Text(listOfNotNull(event.sport.title.takeIf { rowBuilder == null }, event.competition).joinToString(" · "), color = LiveColors.FgDim, fontSize = 10.sp, lineHeight = 13.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    if (!touch) Text(competitionLine, color = LiveColors.FgDim, fontSize = 10.sp, lineHeight = 13.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1.5f))
                                     val count = remember(event, now) {
-                                        ((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels).distinctBy { it.id }.size + event.addonSources.size
+                                        ((if (event.isOnAir(now)) event.availableChannels(now) else event.channels) + event.possibleChannels).distinctBy { it.id }
+                                            .distinctBy(::sportsChannelVariantKey).size + event.addonSources.size
                                     }
                                     // oTVo API: the broadcaster it names ("beIN SPORTS 3"), then how many matching channels the IPTV list has.
                                     val broadcaster = event.fixture?.takeIf { event.apiEvent }?.broadcasters?.firstOrNull()?.name
                                     if (count > 0 || broadcaster != null) {
                                         Icon(Icons.Default.Tv, null, tint = LiveColors.FgDim, modifier = Modifier.size(13.dp))
                                         val available = if (count == 0) null else if (event.addonSources.isEmpty()) channelCount(count) else stringResource(R.string.live_sports_source_count, count)
+                                        // Capped (weight without fill): a long broadcaster no longer squeezes the competition to « Rugby ·… ».
                                         Text(listOfNotNull(broadcaster, available).joinToString(" · "), color = LiveColors.FgDim, fontSize = if (touch) 12.sp else 9.sp, lineHeight = if (touch) 16.sp else 12.sp,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false))
                                     }
                                 }
                             }
@@ -714,7 +721,11 @@ internal fun SportsGuidePane(
         val canOpenChannel = onAir || event?.isScheduledNow(now) == true
         val confirmedChannels = if (onAir) event?.availableChannels(now).orEmpty() else event?.channels.orEmpty()
         val possibleIds = event?.possibleChannels.orEmpty().mapTo(hashSetOf()) { it.id }
-        val sourceChannels = (confirmedChannels + event?.possibleChannels.orEmpty()).distinctBy { it.id }
+        // FHD/HD/SD of one channel: a single row (best copy plays), its qualities listed under the name.
+        val channelVariants = remember(confirmedChannels, possibleIds) {
+            sportsChannelVariants((confirmedChannels + event?.possibleChannels.orEmpty()).distinctBy { it.id }, possibleIds)
+        }
+        val sourceChannels = channelVariants.map { it.first() }
         val initialFocus = remember(event?.id) { FocusRequester() }
         LaunchedEffect(event?.id, sourceChannels.isEmpty()) {
             if (touch) return@LaunchedEffect
@@ -795,7 +806,10 @@ internal fun SportsGuidePane(
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(channel.name, color = LiveColors.Fg, fontSize = 13.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             val provider = providerNames[channelPlaylistId(channel.id)]
-                            Text("${provider ?: channel.group.orEmpty()} · ${if (channel.id in possibleIds) stringResource(R.string.live_sports_possible_broadcast) else stringResource(R.string.live_sports_guide_match)}", color = LiveColors.FgDim, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val qualities = channelVariants.getOrNull(index)?.takeIf { it.size > 1 }
+                                ?.mapNotNull { it.enrichForFastStartup(0).quality.label.ifBlank { null } }?.distinct()?.joinToString("/")
+                            Text(listOfNotNull(provider ?: channel.group.orEmpty(), qualities?.ifBlank { null },
+                                if (channel.id in possibleIds) stringResource(R.string.live_sports_possible_broadcast) else stringResource(R.string.live_sports_guide_match)).joinToString(" · "), color = LiveColors.FgDim, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         val enriched = remember(channel) { channel.enrich(0) }
                         if (enriched.quality != Quality.UNKNOWN) PickerBadge(enriched.quality.label)
@@ -1150,4 +1164,14 @@ private fun SportsStateAction(label: String, onClick: () -> Unit, onFocused: () 
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 10.dp),
     )
+}
+
+/** Rows keep English ids/titles as data; the fixed ones are localized here (sport names stay the data title). */
+@Composable
+private fun sportsRowTitle(row: SportsGuideRow): String = when (row.id.removeSuffix("-schedule")) {
+    "featured" -> stringResource(R.string.sports_row_featured)
+    "live-channels" -> stringResource(R.string.sports_row_live_channels)
+    "upcoming" -> stringResource(R.string.sports_row_upcoming)
+    "scheduled-now" -> stringResource(R.string.sports_row_scheduled_now)
+    else -> if (row.id.endsWith("-schedule")) stringResource(R.string.sports_row_schedule, row.title.removeSuffix(" schedule")) else row.title
 }

@@ -31,7 +31,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   index 0 ; chaque écran passe `hasProfile = false` aux helpers `topBarMaxIndex/topBarSelectedIndex/topBarFocusedItem`, paramètre `profile` retiré d'`AppTopBar` ; changer de profil passe par les Réglages/la sélection de profil), affichée **uniquement quand elle a le focus**, dans toutes
   les sections sauf l'Accueil (`showCompactRail = true` : rail d'icônes seules sans focus, libellés quand Gauche lui donne le focus ; Droite/OK la replie), dessinée après le contenu de chaque écran pour rester au premier plan. Valider une section dans la pilule (Accueil, TV, Films,
   Séries, Sports, Recherche, Réglages) la masque et met le focus sur le 1er élément du contenu, comme Réglages : Accueil → rangées (`isSidebarFocused = false`),
-  TV → catégories (`openCategoryDrawer`), Recherche → barre de recherche, Films/Séries → 1re affiche. Une entrée dans une section avec un état restauré
+  TV → chaînes (`enterChannels` : chaîne mémorisée, en cours ou 1re ; catégories si la liste est vide, puis les chaînes dès qu'elle arrive ; jamais « Outils EPG »), Recherche → barre de recherche, Films/Séries → 1re affiche. Une entrée dans une section avec un état restauré
   encore sur la pilule (`restoreState`) ramène aussi le focus au contenu (`LaunchedEffect(Unit)` dans Home/LiveTv/Search). Gauche au bord / Retour la réaffichent.
   Le contenu Accueil/TV commence encore à `SideNavContentStartPadding` (104 dp) ; Recherche/Films/Séries n'ont plus cette réserve : marges symétriques 28 dp (20 dp en hauteur compacte).
 - **Démarrage sur Accueil** (`MainActivity`, `LaunchedEffect(Unit)` près de `partnerRetry`) : une pile restaurée (redémarrage du processus) sur une autre
@@ -115,8 +115,8 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   Regarder ouvre `channelId` (`playRequest`). Purge des rappels commencés à chaque lecture (`load`). Tests : `SportsRemindersTest`, `EpgProgramActionsTest`, `EpgGridActionTest`.
 - **Recherche floue** (`util/FuzzySearch.kt`) : clé normalisée = `FreeEpgFallback.normalize` (minuscules, sans accents, sans préfixe pays `|FR|`, sans
   qualité FHD/HD/4K, « + » → plus). `score` : exact > préfixe > début de mot > sous-chaîne > chaque mot de la requête trouvé exact/préfixe/à 1 faute
-  (≤ 6 lettres) ou 2 (≥ 7) (distance OSA bornée : inversion comprise, aussi sur le début d'un mot inachevé) > pliage phonétique français (`fold` : ph→f, qu→k…,
-  seulement si les mots commencent par le même son) ; mots < 3 lettres et nombres jamais approximés (tf1 ≠ tf2). `rank` trie par score puis ordre du catalogue.
+  (5-7 lettres) ou 2 (≥ 8), aucune sous 5 lettres, 1re lettre jamais modifiée (« dune » ≠ « une ») (distance OSA bornée : inversion comprise, aussi sur le début d'un mot inachevé) > pliage phonétique français (`fold` : ph→f, qu→k…,
+  seulement si les mots commencent par le même son, mot plié ≥ 4 lettres, égalité ou préfixe sans faute en plus : dun ≠ duk ≠ dan) ; mots < 3 lettres et nombres jamais approximés (tf1 ≠ tf2). `rank` trie par score puis ordre du catalogue.
   Index en mémoire : chaînes (`IptvRepository.channelSearchIndex`, noms du `IptvChannelStore` visités une fois par liste, reconstruit en tâche de fond à
   chaque `invalidatePagedChannelStoreCount`, qui incrémente `channelStoreVersion` : un index lu pendant une réécriture sert la recherche en cours sans être gardé ;
   `channelListVersion()` = clé liste + version, pour les autres index locaux) → `pagedSearchChannels` (overlay de recherche TV, ligne Chaînes de la recherche globale ; repli SQL LIKE si échec) ;
@@ -168,6 +168,7 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   focus initial sur Réessayer quand Sports demande le focus (`focusSignal`, comme la 1re carte, jamais volé à la pilule), Bas depuis l'en-tête y mène
   (`moveTo` sans rangée), et leur focus passe la zone TV à `SPORTS` (`onContentFocused`), sinon le gestionnaire de touches de `LiveTvScreen` pilotait encore la barre.
   Accueil en erreur (aucune rangée) : focus initial sur Réessayer. Test : `ApiSportsCatalogueTest`.
+  `SportsGuidePane.moveTo` : une rangée hors limites (Bas sur la dernière) ne bouge pas ; seul l'état sans rangée renvoie à `firstFocus` (sinon retour à la 1re carte).
   Fenêtre des rangées : `sportsGuideRows` filtre par défaut sur `SportsDay.WEEK` (aujourd'hui + 6 jours, comme la vue calendrier) ; l'ancien `BOTH` (aujourd'hui/demain)
   vidait l'écran quand les sports cochés ne jouaient qu'à J+2.. (Pro D2) ; le message « Visuel de l'événement indisponible » ne compte que les sports/championnats affichés. Test : `SportsGuideTest.defaultRowsKeepMatchesLaterThisWeek`.
   Image de secours : `EventArtwork` affiche `sports_card_<sport>` (local) en placeholder Coil pendant le chargement. Test : `OtvoSportApiTest`.
@@ -278,6 +279,12 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   pour `LiveSidePanel`, tiroir `CategorySidebar`, HUD plein écran, recherche TV ; jamais de `fadeIn()`/`slideIn` sans durée explicite sur TV.
   `FullscreenHud.playbackPositionMs` est un `() -> Long` lu seulement dans le HUD visible (pas de recomposition de `LiveTvScreen` à chaque tick) ;
   l'horloge du HUD ne tourne que s'il est affiché. Pas d'animation infinie en LITE (pastille LIVE du Hero fixe).
+  Navigation TV : onglet → onglet sans transition (`tvTabSwitch` dans `AppNavigation`, sinon deux gros écrans composés pendant le fondu) ; autres fondus TV via `overlayMs`.
+  Accueil : l'index de focus (`currentRowIndex/currentItemIndex`) n'est jamais lu directement dans le corps de `HomeScreen` (`derivedStateOf` : `focusedCategory`, `focusedHomeItemState`, `focusedHasCardTrailer`), sinon chaque appui D-Pad recompose tout l'écran.
+  SQLite : jamais une lecture > 2 Mo d'un coup (`CursorWindow: Window is full` = requête relancée à chaque remplissage) : programmes EPG par
+  `IptvEpgIndex.PROGRAM_READ_CHANNEL_CHUNK` (32 chaînes), `IptvChannelStore.loadAll` par pages de 1000 sur la clé `ord`. Catalogue séries du résolveur VOD
+  dans `cacheDir/iptv_series_catalog_<hash>.json` (lu/écrit en flux), jamais dans des SharedPreferences (gardées entières en mémoire) ; test `IptvVodQualityCacheTest`.
+  Films ↔ Séries : `SearchViewModel.selectType` ressert les rangées, logos et « Nouveautés » de l'onglet quitté (`typeSnapshots`, 10 min, clé type + genres + langue) sans réseau.
 - **Guide des actions TV** (`LiveTvScreen`) : `actionGuideNowNext` est un `GuideOverlay` (EpgProgramActions.kt, lecture par clé, égalité
   par identité), jamais une copie de `snapshot.nowNext` ; la table des clés d'identité EPG n'est construite (lazy) qu'à la première action.
 
@@ -298,10 +305,24 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   et garde `REQUEST_INSTALL_PACKAGES` + `ApkInstallReceiver` (oTVo n'est pas sur le Play Store ; une vraie installation Play reste exclue).
   Comparaison `VersionUtils.isRemoteNewer(tag, versionName)` : **`versionName` doit suivre le tag de release (`1.2.1` ↔ `v1.2.1`)** ; à chaque release,
   monter `versionName` **et** `versionCode`, publier l'APK en asset de la release GitHub.
+- **Recherche globale (TV)** : rangées Films, Séries, puis Chaînes, Replay, Sports. Noms de flux affichés via `util/StreamName.display` (sans « |FR| » ni « [P.TV] » ; une chaîne sans programme affiche son groupe, pas « Film ») ; test `StreamNameTest`.
+  En recherche, l'image du Hero (`BrowseHeroBackdrop`) commence sous le champ de recherche. `MediaCard` retire le titre de secours dès que l'image est chargée (il transparaissait sous les logos).
+  Séparateurs fournisseur (« •●★-----|FR| CINEMA-----★●• », « ##### ») écartés à l'import Xtream/M3U et des caches (`isProviderSeparatorName`) ; test `ProviderSeparatorTest`.
+  TV : le tiroir des catégories se replie tant que la pilule a le focus (il transparaissait derrière).
+- **Libellés traduits à l'affichage (Lot 3)** : rangées Sports par id (`sportsRowTitle`), genres de la fiche détail via `movieGenreNameRes`/`tvGenreNameRes`,
+  « Director » (donnée TMDB du 1er membre) → `cast_director`, genre de chaîne TV → `liveGenreLabel` (jamais `genre.name`), temps restant TV →
+  `timeRemainingBadgeLabel`, valeurs de Paramètres (Unlimited, Landscape/Poster, System/Custom DNS) via `localizeSettingValue`.
+  Dates : `formatEpisodeAirDateLabel` formate dans la locale par défaut (langue de l'app) et relit les dates de sortie stockées en anglais (« 12 Jan 2025 ») ;
+  les tests `EpisodeAirDateTest` fixent `Locale.US`.
+- **Lecteur, boutons ±** : flèche `Replay` (miroir pour avancer) + chiffre tiré de `PLAYER_SEEK_STEP_MS` (60), plus d'icône « 10 ». Le PiP garde Replay10/Forward10 (il saute bien de 10 s).
+- **Sports, variantes** : FHD/HD/SD d'une chaîne d'une même playlist = une entrée (`sportsChannelVariants`, clé `sportsChannelVariantKey`) dans le compteur
+  des cartes, le Hero et le dialogue (la copie confirmée puis la meilleure qualité est lue ; qualités listées sous le nom). Test `SportsChannelVariantsTest`.
+  Cartes : le nom du sport est omis dans la rangée de ce sport, le diffuseur/compteur est plafonné pour laisser la place à la compétition.
+- **Accueil, Hero borné** : `HomeHeroLayer` s'arrête au-dessus de la rangée (`homeRowsViewportHeight`, même calcul que les rangées), le synopsis cède en premier (`weight(fill = false)`). La carte bande-annonce agrandie : son image 360 dp (`featuredCardImageUrl`) est préchargée pendant le délai de focus (plus de carte noire).
 - **Chaînes favorites sur l'Accueil** : désactivées par défaut (`iptv_favorites_on_home` absent = `false` partout : `HomeProfilePreferences`,
   `HomeViewModel.isIptvFavoritesOnHomeEnabled`, `SettingsViewModel`, `CloudSyncRepository`) ; activables dans Paramètres > TV. Test : `HomeProfilePreferencesTest`.
 - **Films / Séries, focus initial** : la rangée fournisseur « Nouveautés » arrive après les rangées TMDB et s'insère en rangée 0 ; quand elle apparaît
-  (rangée 0 focalisée, pas de requête), le focus revient sur son 1er titre (`LaunchedEffect(uiState.iptvNewRow?.id)`), et `RowsLayer` suit une rangée
+  (rangée 0 focalisée, pas de requête), le focus revient sur son 1er titre ; tant qu'elle charge (`SearchUiState.iptvNewRowPending`), les rangées TMDB attendent (indicateur de chargement, 2,5 s max, `NEW_ROW_MAX_WAIT_MS`) pour arriver dans leur ordre final sans saut (`LaunchedEffect(uiState.iptvNewRow?.id)`), et `RowsLayer` suit une rangée
   remplacée à l'index ciblé (`lastAppliedRowId`) : sinon la liste à clés restait sur « Tendances » sans focus pendant que le Hero montrait les Nouveautés.
 - **Add-ons externes (Stremio) retirés** : plus de section « Addons » dans Paramètres (TV et mobile), plus de lien `stremio://` (manifeste),
   plus de bouton « réglages des add-ons » du lecteur. `StreamRepository.installedAddons` ne garde que les add-ons `SUBTITLE` (OpenSubtitles) :
@@ -343,5 +364,6 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   `SportsRepository.loadGuideArtwork/loadAddonGuideArtwork` (illustrations Sports = `SportsDbArtwork` seul), déplacement favori ±1 (`moveFavoriteChannelTo` seul).
   Horloge du lecteur : `LaunchedEffect(clockFormat)` + `rememberUpdatedState`, jamais relancée à chaque tick de position.
 - **ARVIO Cloud retiré des Réglages** : plus de ligne/carte/dialogue Cloud dans Paramètres > Compte (TV : index 0..18 dans `AccountsSettings` et le `when` des touches, max `"accounts" -> 18` ; mobile : plus de sous-page « Cloud Sync & Account ») ni `autoCloudAuth` dans la route Réglages. Le moteur (CloudSyncRepository, AuthRepository, synchro, appairage TV/profils) reste ; la connexion Cloud ne passe plus que par la sélection de profil.
+  Sans session cloud (`CloudSyncRepository.hasCloudSession`), ni `CloudSyncWorker` mis en file ni réessai : l'état reste marqué à pousser, la connexion le pousse (`AuthRepository`).
 - Chaînes `live_auto_*` / `live_section_*` : traduites en de, es, it, nl, pt, pt-rPT, pt-rBR, sv, da, el, cs, ja, ko, zh-rCN, zh-rTW, iw (+ fr) ;
   toute nouvelle chaîne du tri auto doit suivre ces langues.

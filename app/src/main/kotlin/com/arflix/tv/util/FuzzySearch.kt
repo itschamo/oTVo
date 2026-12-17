@@ -15,7 +15,7 @@ object FuzzySearch {
     /**
      * How well [target] matches [query] (both from [key]); 0 = no match. Tiers, best first:
      * exact, prefix, word start, substring, then every query word found in the title exactly,
-     * by prefix, or within 1-2 edits (typo, swapped letters, missing letter, French spelling fold).
+     * by prefix, or within 1-2 edits keeping the first letter (none under 5 letters), or a French spelling fold.
      */
     fun score(query: String, target: String): Int {
         if (query.isEmpty() || target.isEmpty()) return 0
@@ -62,18 +62,24 @@ object FuzzySearch {
         if (w.startsWith(q)) return 95
         // Short words and numbers ("tf1", "m6", "2") must be typed right: tf1 is never tf2.
         if (q.length < 3 || q.any { it.isDigit() }) return 0
-        val allowed = if (q.length >= 7) 2 else 1
+        // Short words must be typed right ("dune" is never "une"), and a typo keeps the first letter.
+        val allowed = when {
+            q.length >= 8 -> 2
+            q.length >= 5 -> 1
+            else -> 0
+        }
         // A full word, or the start of one still being typed ("brekain" → "breaking").
-        val d = minOf(
+        val d = if (allowed == 0 || w.isEmpty() || w[0] != q[0]) allowed + 1 else minOf(
             distance(q, w, allowed),
             if (w.length > q.length) distance(q, w.substring(0, q.length), allowed) else allowed + 1,
         )
         if (d <= allowed) return 90 - 15 * d
         if (q.length >= 4 && w.contains(q)) return 70
         // Sound fold only for words that start alike (c/k/q/s, f/p…): it is the costly step.
-        if (fq.length < 3 || soundClass(q[0]) != soundClass(w[0])) return 0
+        // Same sound only, no extra typo on top: "dun" / "duk" / "dan" are different words.
+        if (fq.length < 4 || soundClass(q[0]) != soundClass(w[0])) return 0
         val fw = fold(w)
-        return if (fw == fq || fw.startsWith(fq) || distance(fq, fw, 1) <= 1) 55 else 0
+        return if (fw == fq || fw.startsWith(fq)) 55 else 0
     }
 
     /**

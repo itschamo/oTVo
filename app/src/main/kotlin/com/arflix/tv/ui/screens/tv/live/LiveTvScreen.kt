@@ -2306,7 +2306,8 @@ fun LiveTvScreen(
     }
     // On TV, Sports is its own full-width view: no TV category drawer beside it.
     val sportsStandalone = sportsSelected && !isTouchDevice
-    val sidebarExpanded = !useTouchRail && categoryDrawerOpen && !sportsStandalone
+    // Folded while the side navigation has the focus: it showed through the floating pill.
+    val sidebarExpanded = !useTouchRail && categoryDrawerOpen && !sportsStandalone && focusZone != LiveTvFocusZone.TOPBAR
     // Show the guide as soon as the schedule scan has data. Metadata, channel
     // matching and artwork are enrichment passes and must not keep a usable
     // schedule behind a full-page spinner.
@@ -2778,6 +2779,27 @@ fun LiveTvScreen(
         }
     }
 
+    val enterChannelsWhenReady = remember { mutableStateOf(false) }
+    // Entering TV (pill, restored state): straight to the channels, never to « Outils EPG » holding the hidden « all » category.
+    fun enterChannels() {
+        categoryDrawerOpen = false
+        focusGuideAfterDrawerClose = false
+        val target = rememberedChannelByCategory[categoryScope]
+            ?.takeIf { it in filteredChannelIndexById }
+            ?: playingChannelId?.let { displayChannelIdFor(it, visibleEnrichedState.value.index.byId, variantGroups) }
+                ?.takeIf { it in filteredChannelIndexById }
+            ?: filteredChannels.firstOrNull()?.id
+        // No channel yet (list loading, nothing configured): the categories, then the channels once they arrive.
+        enterChannelsWhenReady.value = target == null && !channelsReady
+        if (target == null) openCategoryDrawer() else focusChannelList(target)
+    }
+    LaunchedEffect(channelsReady) {
+        if (!channelsReady) return@LaunchedEffect
+        val pending = enterChannelsWhenReady.value
+        enterChannelsWhenReady.value = false
+        if (pending && focusZone == LiveTvFocusZone.CATEGORY_LIST && !sportsSelected) enterChannels()
+    }
+
     fun focusEpg(channelId: String) {
         noteGuideUserNavigation()
         // Until a real guide cell reports focus, show this channel's own
@@ -2863,7 +2885,7 @@ fun LiveTvScreen(
         val leaveSports = com.arflix.tv.ui.components.SideNavigation.pendingTvGuide && sportsSelected
         com.arflix.tv.ui.components.SideNavigation.pendingTvGuide = false
         if (leaveSports) sportsSelected = false
-        if (!isTouchDevice && (leaveSports || focusZone == LiveTvFocusZone.TOPBAR)) openCategoryDrawer()
+        if (!isTouchDevice && (leaveSports || focusZone == LiveTvFocusZone.TOPBAR)) enterChannels()
     }
 
     fun requestCategoryLockToggle(playlistId: String?, groupName: String, wasLocked: Boolean) {
@@ -4764,9 +4786,9 @@ fun LiveTvScreen(
                                                 SidebarItem.HOME -> onNavigateToHome()
                                                 SidebarItem.WATCHLIST -> onNavigateToWatchlist()
                                                 SidebarItem.TV -> {
-                                                    // Like Settings: TV closes the pill and opens on its categories (also back from Sports).
+                                                    // TV closes the pill and opens on its channels (also back from Sports).
                                                     sportsSelected = false
-                                                    openCategoryDrawer()
+                                                    enterChannels()
                                                 }
                                                 SidebarItem.SETTINGS -> onNavigateToSettings()
                                                 SidebarItem.MOVIES, SidebarItem.SERIES, SidebarItem.SPORTS -> com.arflix.tv.ui.components.SideNavigation.open(navItem)
@@ -5166,14 +5188,7 @@ fun LiveTvScreen(
                         if (sportsSelected) {
                             focusZone = LiveTvFocusZone.SPORTS
                             sportsFocusSignal++
-                        } else {
-                        val target = rememberedChannelByCategory[categoryScope]
-                            ?.takeIf { it in filteredChannelIndexById }
-                            ?: playingChannelId?.let { displayChannelIdFor(it, visibleEnrichedState.value.index.byId, variantGroups) }
-                                ?.takeIf { it in filteredChannelIndexById }
-                            ?: filteredChannels.firstOrNull()?.id
-                        focusChannelList(target)
-                        }
+                        } else enterChannels()
                     },
                     onMoveLeft = {
                         if (!isTouchDevice) {

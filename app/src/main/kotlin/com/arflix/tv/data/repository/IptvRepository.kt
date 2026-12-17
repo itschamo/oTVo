@@ -195,6 +195,15 @@ internal fun isVodPlaylistEntry(streamUrl: String, tvgType: String?): Boolean {
     val path = streamUrl.substringBefore('?').substringBefore('#')
     return VodPathRegex.containsMatchIn(path) || VodFileRegex.containsMatchIn(path)
 }
+private val SeparatorRunRegex = Regex("""[-=_#*~─━═]{4,}""")
+
+/**
+ * A provider's group heading listed as a channel ("•●★----- |FR| CINEMA -----★●•", "##### SPORT #####"):
+ * nothing to play, never shown in the channel list.
+ */
+internal fun isProviderSeparatorName(name: String): Boolean =
+    SeparatorRunRegex.containsMatchIn(name) || name.none { it.isLetterOrDigit() }
+
 internal const val MAX_IPTV_PLAYLISTS = 10
 
 internal fun normalizeIptvSortOrder(value: String?): String = when (value?.trim()?.lowercase()) {
@@ -6101,21 +6110,34 @@ class IptvRepository @Inject constructor(
          */
         private val catalogFormatVersion = 1
 
+        // A file, not SharedPreferences: a preferences file stays whole in the heap for the process lifetime
+        // and is rewritten whole on every apply (the catalogue is several MB for ~14k series).
+        private fun catalogFile(providerKey: String) = java.io.File(context.cacheDir, "iptv_series_catalog_${providerKey.hashCode()}.json")
+
         private fun readPersistedCatalog(providerKey: String): ResolverPersistedCatalog? {
-            val raw = try { prefs.getString(catalogPrefKey(providerKey), null) } catch (_: Exception) { null }
-            if (raw.isNullOrBlank()) return null
+            // Older builds kept it in the preferences: drop it once so they shrink back.
+            if (prefs.contains(catalogPrefKey(providerKey))) runCatching { prefs.edit().remove(catalogPrefKey(providerKey)).apply() }
+            val file = catalogFile(providerKey)
+            if (!file.isFile) return null
             val persisted = try {
-                gson.fromJson(raw, ResolverPersistedCatalog::class.java)
+                file.bufferedReader().use { gson.fromJson(it, ResolverPersistedCatalog::class.java) }
             } catch (_: Exception) { null } ?: return null
             if (persisted.formatVersion != catalogFormatVersion) {
                 System.err.println(
                     "[VOD-Resolver] loadCatalog: discarding catalog written in format " +
                         "${persisted.formatVersion} (current $catalogFormatVersion)"
                 )
-                runCatching { prefs.edit().remove(catalogPrefKey(providerKey)).apply() }
+                file.delete()
                 return null
             }
             return persisted.takeIf { it.entries.isNotEmpty() }
+        }
+
+        private fun writePersistedCatalog(providerKey: String, payload: ResolverPersistedCatalog) {
+            val file = catalogFile(providerKey)
+            val tmp = java.io.File(file.path + ".tmp")
+            tmp.bufferedWriter().use { gson.toJson(payload, it) }
+            if (!tmp.renameTo(file)) tmp.delete()
         }
 
         suspend fun refreshCatalog(
@@ -6527,16 +6549,14 @@ class IptvRepository @Inject constructor(
                 val built = buildCatalogIndex(lockNow, entries)
                 System.err.println("[VOD-Resolver] loadCatalog: buildCatalogIndex took ${System.currentTimeMillis() - buildStart}ms")
                 catalogMemory[providerKey] = built
-                // Persist to SharedPreferences in background — don't block resolution
+                // Persist to disk in background — don't block resolution
                 if (entries.isNotEmpty() && entries.size <= 50_000) {
-                    runCatching {
-                        val payload = ResolverPersistedCatalog(
-                            formatVersion = catalogFormatVersion,
-                            createdAtMs = lockNow,
-                            entries = entries
-                        )
-                        prefs.edit().putString(catalogPrefKey(providerKey), gson.toJson(payload)).apply()
-                    }
+                    val payload = ResolverPersistedCatalog(
+                        formatVersion = catalogFormatVersion,
+                        createdAtMs = lockNow,
+                        entries = entries
+                    )
+                    iptvCacheScope.launch { runCatching { writePersistedCatalog(providerKey, payload) } }
                 }
                 built
             } }
@@ -9576,6 +9596,7 @@ class IptvRepository @Inject constructor(
 
             val streamId = stream.streamId ?: return@mapIndexedNotNull null
             val name = stream.name?.trim().orEmpty().ifBlank { return@mapIndexedNotNull null }
+            if (isProviderSeparatorName(name)) return@mapIndexedNotNull null
             val categoryId = stream.categoryId.orEmpty().trim()
             val group = categoryMap[categoryId].orEmpty().ifBlank { "Uncategorized" }
             val streamUrl = buildXtreamLiveStreamUrl(
@@ -11063,6 +11084,11 @@ class IptvRepository @Inject constructor(
 
                 val tvgName = attributes["tvg-name"]
                 val channelName = tvgName?.takeIf { it.isNotBlank() } ?: extractChannelName(metadata)
+                if (isProviderSeparatorName(channelName)) {
+                    pendingHeaders.clear()
+                    pendingDrmProps.clear()
+                    continue
+                }
                 val groupTitle = attributes["group-title"]?.takeIf { it.isNotBlank() } ?: "Uncategorized"
                 val logo = normalizeIptvLogoUrlOrNull(attributes["tvg-logo"])
                 val catchupType = attributes["catchup"]
@@ -12880,8 +12906,8 @@ class IptvRepository @Inject constructor(
                 channel.copy(streamUrl = streamUrl, logo = logo)
             }
         }
-        // Caches written before the VOD filter still hold films/series.
-        return (if (changed) sanitized else channels).filterNot { isVodPlaylistEntry(it.streamUrl, null) }
+        // Caches written before the VOD and separator filters still hold films/series and group headings.
+        return (if (changed) sanitized else channels).filterNot { isVodPlaylistEntry(it.streamUrl, null) || isProviderSeparatorName(it.name) }
     }
 
     private fun cacheJsonReader(file: File): JsonReader {

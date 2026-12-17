@@ -56,6 +56,8 @@ internal const val LATEST_EPISODES_ROW_TITLE = "Latest Episodes"
 private const val IPTV_NEW_ROW_LIMIT = 30
 private const val IPTV_CATEGORY_ROW_LIMIT = 60
 private const val IPTV_CATEGORY_CACHE_SIZE = 12
+// Films <-> Séries : les rangées quittées sont resservies telles quelles pendant ce délai, sans réseau.
+private const val TYPE_SWITCH_CACHE_MS = 10 * 60_000L
 
 /** What the TV browse hero shows beyond the card's own fields. */
 data class BrowseHeroDetails(
@@ -182,6 +184,8 @@ data class SearchUiState(
     val youTube: YouTubeSearch = YouTubeSearch(),
     /** "Nouveautés" straight from the IPTV provider for [selectedType], in its own order; first row. */
     val iptvNewRow: Category? = null,
+    /** "Nouveautés" is still loading: the browse rows wait for it (bounded) so it never pushes them down. */
+    val iptvNewRowPending: Boolean = false,
     /** The IPTV provider's categories for [selectedType] (id to label), in its order: categories panel. */
     val iptvCategories: List<Pair<String, String>> = emptyList(),
     /** The provider category opened from the panel; shown as the first row. */
@@ -389,27 +393,34 @@ class SearchViewModel @Inject constructor(
         iptvNewRowJob?.cancel()
         iptvCategoryRequest = null
         iptvCategoryJob?.cancel()
-        _uiState.update { it.copy(iptvNewRow = null, iptvCategories = emptyList(), iptvCategoryRow = null) }
+        _uiState.update { it.copy(iptvNewRow = null, iptvNewRowPending = true, iptvCategories = emptyList(), iptvCategoryRow = null) }
         iptvNewRowJob = viewModelScope.launch(Dispatchers.IO) {
-            launch {
-                val categories = when (type) {
-                    DiscoverType.MOVIES -> mediaRepository.iptvVodCategories(MediaType.MOVIE)
-                    DiscoverType.TV_SHOWS -> mediaRepository.iptvVodCategories(MediaType.TV)
-                    else -> emptyList()
+            try {
+                launch {
+                    val categories = when (type) {
+                        DiscoverType.MOVIES -> mediaRepository.iptvVodCategories(MediaType.MOVIE)
+                        DiscoverType.TV_SHOWS -> mediaRepository.iptvVodCategories(MediaType.TV)
+                        else -> emptyList()
+                    }
+                    _uiState.update { if (it.selectedType == type) it.copy(iptvCategories = categories) else it }
                 }
-                _uiState.update { if (it.selectedType == type) it.copy(iptvCategories = categories) else it }
+                val items = when (type) {
+                    DiscoverType.MOVIES -> mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, IPTV_NEW_ROW_LIMIT)
+                    DiscoverType.TV_SHOWS -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT)
+                    // The provider's own anime/animation series category, never the whole catalog.
+                    DiscoverType.ANIME -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT, category = "anim")
+                    DiscoverType.ALL -> emptyList()
+                }
+                items.forEach { mediaRepository.cacheItem(it) }
+                val row = items.takeIf { it.isNotEmpty() }
+                    ?.let { Category(id = "${type}_$IPTV_NEW_ROW_TITLE", title = IPTV_NEW_ROW_TITLE, items = it) }
+                _uiState.update { if (it.selectedType == type) it.copy(iptvNewRow = row, iptvNewRowPending = false) else it }
+            } finally {
+                // Failure or cancellation: release the rows. A newer load for the same type sets it again.
+                if (iptvNewRowJob === coroutineContext[Job]) {
+                    _uiState.update { if (it.selectedType == type) it.copy(iptvNewRowPending = false) else it }
+                }
             }
-            val items = when (type) {
-                DiscoverType.MOVIES -> mediaRepository.loadIptvVodHomeRow(MediaType.MOVIE, IPTV_NEW_ROW_LIMIT)
-                DiscoverType.TV_SHOWS -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT)
-                // The provider's own anime/animation series category, never the whole catalog.
-                DiscoverType.ANIME -> mediaRepository.loadIptvVodHomeRow(MediaType.TV, IPTV_NEW_ROW_LIMIT, category = "anim")
-                DiscoverType.ALL -> emptyList()
-            }
-            items.forEach { mediaRepository.cacheItem(it) }
-            val row = items.takeIf { it.isNotEmpty() }
-                ?.let { Category(id = "${type}_$IPTV_NEW_ROW_TITLE", title = IPTV_NEW_ROW_TITLE, items = it) }
-            _uiState.update { if (it.selectedType == type) it.copy(iptvNewRow = row) else it }
         }
     }
 
@@ -981,23 +992,25 @@ class SearchViewModel @Inject constructor(
      * immediately, debounced by [DISCOVER_FILTER_DEBOUNCE_MS] so two quick taps cost one load
      * instead of two (and spare the logo requests of the discarded one).
      */
-    private fun applyDiscoverSelection(debounce: Boolean = true) {
+    private fun applyDiscoverSelection(debounce: Boolean = true, cached: TypeSnapshot? = null) {
         cancelGridLoad()
         filterDebounceJob?.cancel()
         discoverJob?.cancel()
         gridPage = 0
         val state = _uiState.value
+        val restored = cached?.takeIf { !state.hasDiscoverFilters }
         _uiState.value = state.copy(
-            discoverCategories = EMPTY_CATEGORIES,
-            discoverLogoUrls = EMPTY_LOGO_URLS,
+            discoverCategories = restored?.rows ?: EMPTY_CATEGORIES,
+            discoverLogoUrls = restored?.logos ?: EMPTY_LOGO_URLS,
             discoverGridItems = EMPTY_MEDIA_ITEMS,
-            isDiscoverLoading = !state.hasDiscoverFilters,
+            isDiscoverLoading = restored == null && !state.hasDiscoverFilters,
             isGridLoading = state.hasDiscoverFilters,
             isGridLoadingMore = false,
             gridEndReached = false,
             gridLoadFailed = false,
             gridScanPaused = false
         )
+        if (restored != null) return
         if (!debounce) { startDiscoverLoad(); return }
         filterDebounceJob = viewModelScope.launch {
             delay(DISCOVER_FILTER_DEBOUNCE_MS)
@@ -1012,6 +1025,7 @@ class SearchViewModel @Inject constructor(
     fun selectType(type: DiscoverType) {
         val state = _uiState.value
         if (state.selectedType == type) return
+        rememberTypeSnapshot(state)
         // Genre ids differ per media type (movie "Action" 28 vs. series "Action & Adventure"
         // 10759). Until now the type switch dropped the genre outright; it is remapped instead,
         // and only a genre with no counterpart at all is let go (FUND C in the file).
@@ -1021,9 +1035,41 @@ class SearchViewModel @Inject constructor(
             // TMDB can only filter certifications for movies, so this cannot survive the switch.
             certification = if (supportsCertification(type)) state.certification else null
         )
-        applyDiscoverSelection()
-        loadIptvNewRow(type)
+        val cached = typeSnapshots[typeSnapshotKey(_uiState.value)]
+            ?.takeIf { System.currentTimeMillis() - it.savedAt < TYPE_SWITCH_CACHE_MS }
+        applyDiscoverSelection(cached = cached)
+        // Sans « Nouveautés » gardée (pas encore chargée quand l'onglet a été quitté), on la recharge.
+        if (cached?.iptvNewRow != null) {
+            iptvNewRowJob?.cancel()
+            iptvCategoryRequest = null
+            iptvCategoryJob?.cancel()
+            _uiState.update { it.copy(iptvNewRow = cached.iptvNewRow, iptvNewRowPending = false, iptvCategories = cached.iptvCategories, iptvCategoryRow = null) }
+        } else {
+            loadIptvNewRow(type)
+        }
         refreshHistory()
+    }
+
+    /** What one Films/Séries tab showed when it was left; main thread only. */
+    private class TypeSnapshot(
+        val rows: List<Category>,
+        val logos: Map<String, String>,
+        val iptvNewRow: Category?,
+        val iptvCategories: List<Pair<String, String>>,
+        val savedAt: Long,
+    )
+    private val typeSnapshots = HashMap<String, TypeSnapshot>()
+
+    // shortcut: a playlist change within TYPE_SWITCH_CACHE_MS still shows the old "Nouveautés"; key on vodCatalogScopeKey if that matters.
+    private fun typeSnapshotKey(state: SearchUiState) =
+        "${state.selectedType}|${genresParam(state.selectedGenres, state.matchAllGenres)}|${mediaRepository.contentLanguage}"
+
+    private fun rememberTypeSnapshot(state: SearchUiState) {
+        // Only a fully loaded row view is worth serving again (no grid, no half-loaded tab).
+        if (state.hasDiscoverFilters || state.isDiscoverLoading || state.discoverCategories.isEmpty()) return
+        typeSnapshots[typeSnapshotKey(state)] = TypeSnapshot(
+            state.discoverCategories, state.discoverLogoUrls, state.iptvNewRow, state.iptvCategories, System.currentTimeMillis()
+        )
     }
 
     /** Adds or removes one genre — tapping a set genre again is how it is cleared. */
@@ -1390,8 +1436,10 @@ class SearchViewModel @Inject constructor(
                 val cards = live.map { hit ->
                     MediaItem(
                         id = liveCardId(hit.channel.id),
-                        title = hit.channel.name,
-                        subtitle = hit.now?.let { "${it.title} · ${slotLabel(it)}" }.orEmpty(),
+                        title = com.arflix.tv.util.StreamName.display(hit.channel.name),
+                        // Without a programme, the group ("Cinéma") rather than the generic "Film" label.
+                        subtitle = hit.now?.let { "${it.title} · ${slotLabel(it)}" }
+                            ?: com.arflix.tv.util.StreamName.display(hit.channel.group),
                         overview = hit.now?.description.orEmpty(),
                         image = hit.channel.logo.orEmpty(),
                         backdrop = hit.now?.artworkUrl
@@ -1407,7 +1455,7 @@ class SearchViewModel @Inject constructor(
                     MediaItem(
                         id = replayCardId(hit),
                         title = hit.program.title,
-                        subtitle = "${hit.channel.name} · ${slotLabel(hit.program)}",
+                        subtitle = "${com.arflix.tv.util.StreamName.display(hit.channel.name)} · ${slotLabel(hit.program)}",
                         overview = hit.program.description.orEmpty(),
                         image = hit.program.artworkUrl ?: hit.channel.logo.orEmpty(),
                         backdrop = hit.program.artworkUrl

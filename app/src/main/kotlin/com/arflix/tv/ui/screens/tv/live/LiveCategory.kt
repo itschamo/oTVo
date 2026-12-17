@@ -436,6 +436,19 @@ fun liveCategoryLabel(raw: String): String = when (raw) {
     else -> raw
 }
 
+/** The channel's detected genre, as shown under a programme (« Généraliste », not the enum name « General »). */
+@Composable
+fun liveGenreLabel(genre: Genre): String = stringResource(when (genre) {
+    Genre.Sports -> R.string.live_cat_sports
+    Genre.Movies -> R.string.live_now_cinema
+    Genre.Series -> R.string.live_genre_series
+    Genre.News -> R.string.live_now_news
+    Genre.Kids -> R.string.live_genre_kids
+    Genre.Music -> R.string.live_cat_music
+    Genre.Docs -> R.string.live_cat_documentary
+    Genre.General -> R.string.live_auto_general
+})
+
 /**
  * Category display names set in ARVIO Web Settings (iptvByProfile.groupNames:
  * `playlistId|group` -> name). Provided by [LiveTvScreen] for the sidebar and

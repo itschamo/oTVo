@@ -316,6 +316,8 @@ class CloudSyncRepository @Inject constructor(
         }
     }
 
+    suspend fun hasCloudSession(): Boolean = !authRepository.getCurrentUserIdForSync().isNullOrBlank()
+
     suspend fun hasPendingLocalChanges(): Boolean {
         val storedDirtyAt = context.settingsDataStore.data.first()[cloudSyncLocalDirtyAtKey] ?: 0L
         if (storedDirtyAt > 0L) {

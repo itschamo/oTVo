@@ -324,6 +324,11 @@ fun AppNavigation(
     }
 
     val touchNav = com.arflix.tv.util.LocalDeviceType.current.isTouchDevice()
+    // TV, onglet → onglet : pas de fondu, sinon les deux gros écrans (Accueil, TV…) sont composés en même temps.
+    val tvTabSwitch: androidx.compose.animation.AnimatedContentTransitionScope<androidx.navigation.NavBackStackEntry>.() -> Boolean = {
+        !touchNav && isTopLevelRoute(initialState.destination.route) && isTopLevelRoute(targetState.destination.route)
+    }
+    val tvNavMs = { ms: Int -> com.arflix.tv.ui.theme.AnimationConstants.overlayMs(ms) }
     NavHost(
         navController = navController,
         startDestination = startDestination,
@@ -334,24 +339,28 @@ fun AppNavigation(
         // TV: plain crossfade. Phones: tabs crossfade, while opening a page (details, a list,
         // a settings section) gently grows in from 96% and returning settles it back.
         enterTransition = {
-            if (touchNav && !isTopLevelRoute(targetState.destination.route)) {
+            if (tvTabSwitch()) androidx.compose.animation.EnterTransition.None
+            else if (touchNav && !isTopLevelRoute(targetState.destination.route)) {
                 fadeIn(navTween(260)) + androidx.compose.animation.scaleIn(navTween(320), initialScale = 0.96f)
-            } else fadeIn(navTween(if (touchNav) 220 else 180))
+            } else fadeIn(navTween(if (touchNav) 220 else tvNavMs(180)))
         },
         exitTransition = {
-            if (touchNav && !isTopLevelRoute(targetState.destination.route)) {
+            if (tvTabSwitch()) ExitTransition.None
+            else if (touchNav && !isTopLevelRoute(targetState.destination.route)) {
                 fadeOut(navTween(200)) + androidx.compose.animation.scaleOut(navTween(320), targetScale = 1.02f)
-            } else fadeOut(navTween(140))
+            } else fadeOut(navTween(if (touchNav) 140 else tvNavMs(140)))
         },
         popEnterTransition = {
-            if (touchNav && !isTopLevelRoute(initialState.destination.route)) {
+            if (tvTabSwitch()) androidx.compose.animation.EnterTransition.None
+            else if (touchNav && !isTopLevelRoute(initialState.destination.route)) {
                 fadeIn(navTween(240)) + androidx.compose.animation.scaleIn(navTween(300), initialScale = 1.02f)
-            } else fadeIn(navTween(if (touchNav) 220 else 180))
+            } else fadeIn(navTween(if (touchNav) 220 else tvNavMs(180)))
         },
         popExitTransition = {
-            if (touchNav && !isTopLevelRoute(initialState.destination.route)) {
+            if (tvTabSwitch()) ExitTransition.None
+            else if (touchNav && !isTopLevelRoute(initialState.destination.route)) {
                 fadeOut(navTween(180)) + androidx.compose.animation.scaleOut(navTween(260), targetScale = 0.96f)
-            } else fadeOut(navTween(140))
+            } else fadeOut(navTween(if (touchNav) 140 else tvNavMs(140)))
         }
     ) {
         // Login screen

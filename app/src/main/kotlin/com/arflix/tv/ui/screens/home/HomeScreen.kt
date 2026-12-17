@@ -1036,14 +1036,19 @@ fun HomeScreen(
     // The list picker opens from the context menu and blocks Home the same way.
     val homeOverlayOpen = showContextMenu || listPicker != null
 
-    val focusedCategory = displayCategories.getOrNull(focusState.currentRowIndex)
-    val focusedHomeItem = focusedCategory?.items?.getOrNull(focusState.currentItemIndex)
+    // derivedStateOf : un appui D-Pad ne recompose HomeScreen que si un résultat lu ici change, pas à chaque index.
+    val focusedCategory by remember(displayCategories) {
+        derivedStateOf { displayCategories.getOrNull(focusState.currentRowIndex) }
+    }
+    val focusedHomeItemState = remember(focusedCategory) {
+        derivedStateOf { focusedCategory?.items?.getOrNull(focusState.currentItemIndex) }
+    }
     // TV, avant toute touche : le Hero suit l'affiche sélectionnée (1re nouveauté) dès le 1er rendu, jamais
     // un héros en cache ou semé par un chargement de fond (image résiduelle d'un autre titre).
     val displayHeroItem = if (!isMobile && !focusState.userHasNavigated) {
         // Calculé depuis les rangées elles-mêmes : pas d'image de retard quand « Nouveautés Films » arrive en tête.
         (displayCategories.getOrNull(preferredHomeStartRowIndex(displayCategories))?.items
-            ?.let(::navigableHomeItems)?.firstOrNull() ?: focusedHomeItem)?.takeIf { !it.isPlaceholder }
+            ?.let(::navigableHomeItems)?.firstOrNull() ?: focusedHomeItemState.value)?.takeIf { !it.isPlaceholder }
     } else uiState.heroItem ?: preloadedHeroItem?.takeIf { !kidsFilterState.isActive }
         ?: if (uiState.categories.isEmpty()) {
             // Only fall through to first-row hero while the ViewModel is still
@@ -1061,18 +1066,24 @@ fun HomeScreen(
     val displayHeroOverview = uiState.heroOverviewOverride.takeIf { heroFromViewModel }
     // Clé du héros du ViewModel : tant qu'il diffère de l'affiche affichée, le ViewModel est mis à jour (logo, résumé).
     val latestDisplayHeroItem by rememberUpdatedState(uiState.heroItem ?: displayHeroItem)
+    val focusedHasCardTrailer by remember(focusedHomeItemState) {
+        derivedStateOf {
+            val item = focusedHomeItemState.value
+            focusedCategory?.id != "continue_watching" && item != null &&
+                !viewModel.isIptvItem(item) && !viewModel.isCollectionItem(item) && !viewModel.isSportsHomeItem(item)
+        }
+    }
+    val focusedIsDisplayedHero by remember(focusedHomeItemState, uiState.heroItem, displayHeroItem) {
+        derivedStateOf {
+            val item = focusedHomeItemState.value
+            uiState.heroItem.isSameHomeHero(item) && displayHeroItem.isSameHomeHero(item)
+        }
+    }
     // Reserve space before metadata arrives, keeping the rail still while a trailer loads.
-    val reserveTrailerSpace = !isMobile && uiState.trailerAutoPlay && uiState.trailerInCards &&
-        focusedCategory?.id != "continue_watching" && focusedHomeItem != null &&
-        !viewModel.isIptvItem(focusedHomeItem) && !viewModel.isCollectionItem(focusedHomeItem) &&
-        !viewModel.isSportsHomeItem(focusedHomeItem)
+    val reserveTrailerSpace = !isMobile && uiState.trailerAutoPlay && uiState.trailerInCards && focusedHasCardTrailer
     val focusedHomeTrailerKey = uiState.heroTrailerKey.takeIf {
         !isMobile && uiState.trailerAutoPlay && !homeOverlayOpen && !focusState.isSidebarFocused &&
-            !focusState.isHeroFocused &&
-            focusedCategory?.id != "continue_watching" && focusedHomeItem != null &&
-            uiState.heroItem.isSameHomeHero(focusedHomeItem) && displayHeroItem.isSameHomeHero(focusedHomeItem) &&
-            !viewModel.isIptvItem(focusedHomeItem) && !viewModel.isCollectionItem(focusedHomeItem) &&
-            !viewModel.isSportsHomeItem(focusedHomeItem)
+            !focusState.isHeroFocused && focusedHasCardTrailer && focusedIsDisplayedHero
     }
 
     BackHandler(enabled = showContextMenu) {
@@ -1956,7 +1967,8 @@ private fun HeroSection(
                     val genreText = remember(currentItem.id, currentItem.genreIds, context) {
                         context.genreNames(currentItem.mediaType, currentItem.genreIds).take(2).joinToString(" / ")
                     }
-                    val displayDate = currentItem.releaseDate?.takeIf { it.isNotEmpty() } ?: currentItem.year
+                    val displayDate = currentItem.releaseDate?.takeIf { it.isNotEmpty() }
+                        ?.let { com.arflix.tv.ui.screens.details.formatEpisodeAirDateLabel(it) ?: it } ?: currentItem.year
                     val hasDuration = currentItem.duration.isNotEmpty() && currentItem.duration != "0m"
                     val hasGenre = genreText.isNotEmpty()
                     val primaryNetworkLogo = currentItem.primaryNetworkLogo?.takeIf { it.isNotBlank() }
@@ -2139,9 +2151,11 @@ private fun HeroSection(
                     context.cleanOverviewText(overviewOverride ?: currentItem.overview)
                 }
 
+                // The synopsis gives way first (fewer lines) when the hero must stop above the rows.
                 Box(
                     modifier = Modifier
                         .width(heroTextWidth)
+                        .weight(1f, fill = false)
                 ) {
                     Text(
                         text = displayOverview,
@@ -2160,6 +2174,12 @@ private fun HeroSection(
             }
         }
     }
+}
+
+/** Height of the TV rows viewport, bottom-aligned; the hero must end above it. */
+private fun homeRowsViewportHeight(maxHeight: androidx.compose.ui.unit.Dp, reserveTrailerSpace: Boolean): androidx.compose.ui.unit.Dp {
+    val normal = if (maxHeight < 600.dp) 226.dp else (maxHeight * 0.33f).coerceIn(244.dp, 320.dp)
+    return if (reserveTrailerSpace) maxOf(284.dp, normal) else normal
 }
 
 private fun formatBudgetCompact(budget: Long): String {
@@ -2247,7 +2267,10 @@ private fun HomeHeroLayer(
         val heroTopPadding = AppTopBarContentTopInset + if (compactForTrailer) 0.dp else if (isCompactHeight) 10.dp else 16.dp
 
         // No zIndex: draw order keeps it above the backdrop and under the rows and side navigation.
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            // Same viewport as the rows layer (its 24 dp top padding included): the hero ends above the first row title.
+            val heroMaxHeight = (maxHeight - homeRowsViewportHeight(maxHeight - 24.dp, compactForTrailer) - heroTopPadding - 8.dp)
+                .coerceAtLeast(0.dp)
             heroItem?.let { item ->
                 if (!item.status.orEmpty().startsWith("collection:")) {
                     HeroSection(
@@ -2263,6 +2286,7 @@ private fun HomeHeroLayer(
                                 start = contentStartPadding,
                                 end = 400.dp
                             )
+                            .heightIn(max = heroMaxHeight)
                     )
                 }
             }
@@ -3596,8 +3620,7 @@ private fun TvHomeRowsLayer(
             .fillMaxSize()
             .padding(top = 24.dp)
     ) {
-        val normalRowsHeight = if (maxHeight < 600.dp) 226.dp else (maxHeight * 0.33f).coerceIn(244.dp, 320.dp)
-        val rowsViewportHeight = if (reserveTrailerSpace) maxOf(284.dp, normalRowsHeight) else normalRowsHeight
+        val rowsViewportHeight = homeRowsViewportHeight(maxHeight, reserveTrailerSpace)
         val listState = rememberLazyListState()
         var appliedScrollReset by rememberSaveable { mutableIntStateOf(0) }
         var lastAppliedTargetIndex by remember { mutableIntStateOf(-1) }
@@ -3939,6 +3962,13 @@ internal fun ContentRow(
     LaunchedEffect(previewToken, focusedItemIndex, isCurrentRow, featuredTrailerDelayMs) {
         featuredExpandedToken = null
         if (hasFeaturedCard && isCurrentRow && focusedItemIndex >= 0) {
+            // The expanded card asks for a larger backdrop than the small card: fetch it during the focus delay, not on opening (black card).
+            previewItem?.let { item ->
+                val widthPx = with(density) { 360.dp.roundToPx() }
+                com.arflix.tv.ui.components.featuredCardImageUrl(item, widthPx, widthPx * 9 / 16)?.let { url ->
+                    context.imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
+                }
+            }
             // Expand after a short stable focus, so the official player can
             // prepare during the remaining autoplay delay. Metadata arriving
             // later must not restart the full focus delay.

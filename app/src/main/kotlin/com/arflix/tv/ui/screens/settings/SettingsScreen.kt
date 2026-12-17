@@ -5338,7 +5338,7 @@ private fun MobileSettingsSubPage(
                     MobileSettingsRow(
                         icon = Icons.Default.HighQuality,
                         title = stringResource(R.string.auto_play_max_quality),
-                        value = uiState.autoPlayMaxQuality,
+                        value = localizeSettingValue(uiState.autoPlayMaxQuality),
                         isFocused = false,
                         onClick = { viewModel.cycleAutoPlayMaxQuality() }
                     )
@@ -5436,7 +5436,7 @@ private fun MobileSettingsSubPage(
                     MobileSettingsRow(
                         icon = Icons.Default.Language,
                         title = stringResource(R.string.dns_provider),
-                        value = uiState.dnsProviderSummary,
+                        value = localizeSettingValue(uiState.dnsProviderSummary),
                         isFocused = false,
                         onClick = openDnsProviderPicker
                     )
@@ -5686,7 +5686,7 @@ private fun MobileSettingsSubPage(
                     MobileSettingsRow(
                         icon = Icons.Default.Widgets,
                         title = stringResource(R.string.card_layout),
-                        value = uiState.cardLayoutMode,
+                        value = localizeSettingValue(uiState.cardLayoutMode),
                         isFocused = false,
                         onClick = { viewModel.toggleCardLayoutMode() }
                     )
@@ -6367,7 +6367,8 @@ private fun tvSettingsSectionPills(
             stringResource(R.string.settings_pill_oled, if (uiState.oledBlackBackground) stringResource(R.string.settings_inline_on) else stringResource(R.string.settings_inline_off))
         )
         "profiles" -> listOf(if (uiState.skipProfileSelection) stringResource(R.string.settings_pill_skip_on) else stringResource(R.string.settings_pill_picker_on))
-        "network" -> listOf(stringResource(R.string.settings_pill_dns, uiState.dnsProviderSummary), if (uiState.showLoadingStats) stringResource(R.string.settings_pill_stats_on) else stringResource(R.string.settings_pill_stats_off))
+        // « DNS système » alone, not « DNS DNS système ».
+        "network" -> listOf(if (uiState.dnsProviderSummary == "System DNS") localizeSettingValue("System DNS") else stringResource(R.string.settings_pill_dns, localizeSettingValue(uiState.dnsProviderSummary)), if (uiState.showLoadingStats) stringResource(R.string.settings_pill_stats_on) else stringResource(R.string.settings_pill_stats_off))
         "stream_integrations" -> listOf(
             if (uiState.streamSearchMode == StreamSearchMode.SEQUENTIAL) {
                 stringResource(R.string.settings_stream_search_mode_sequential)

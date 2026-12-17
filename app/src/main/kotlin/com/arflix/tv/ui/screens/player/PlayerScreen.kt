@@ -85,6 +85,7 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
@@ -5043,8 +5044,9 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                             if (!isTouchDevice) {
                                 Spacer(modifier = Modifier.width(wideGap))
 
-                                // Rewind 10s
-                                PlayerIconButton(icon = Icons.Default.Replay10, contentDescription = stringResource(R.string.player_cd_rewind),
+                                // Rewind one seek step
+                                PlayerIconButton(icon = Icons.Default.Replay, contentDescription = stringResource(R.string.player_cd_rewind),
+                                    stepLabel = (PLAYER_SEEK_STEP_MS / 1000).toString(),
                                     focusRequester = rewindButtonFocusRequester, size = midBtn, iconSize = midIcon,
                                     onFocusChanged = {},
                                     onClick = { skipWithoutPreview(-PLAYER_SEEK_STEP_MS) },
@@ -5078,8 +5080,9 @@ private fun PlayerScreenContent(args: PlayerScreenArgs, viewModel: PlayerViewMod
                             if (!isTouchDevice) {
                                 Spacer(modifier = Modifier.width(gap))
 
-                                // Forward 10s - own focus requester
-                                PlayerIconButton(icon = Icons.Default.Forward10, contentDescription = stringResource(R.string.player_cd_forward),
+                                // Forward one seek step - own focus requester
+                                PlayerIconButton(icon = Icons.Default.Replay, contentDescription = stringResource(R.string.player_cd_forward),
+                                    stepLabel = (PLAYER_SEEK_STEP_MS / 1000).toString(), mirrored = true,
                                     focusRequester = forwardButtonFocusRequester, size = midBtn, iconSize = midIcon,
                                     onFocusChanged = {},
                                     onClick = { skipWithoutPreview(PLAYER_SEEK_STEP_MS) },
@@ -5795,7 +5798,10 @@ private fun PlayerIconButton(
     onLeftKey: () -> Unit = {},
     onRightKey: () -> Unit = {},
     onUpKey: () -> Unit = {},
-    onDownKey: () -> Unit = {}
+    onDownKey: () -> Unit = {},
+    // Seek buttons: Material has no "60" icon, so the real step is drawn inside the plain arrow.
+    stepLabel: String? = null,
+    mirrored: Boolean = false,
 ) {
     val btnAccent = LocalAccentColorOverride.current ?: Color.White
     var focused by remember { mutableStateOf(false) }
@@ -5827,12 +5833,17 @@ private fun PlayerIconButton(
             ),
         contentAlignment = Alignment.Center
     ) {
+        val tint = if (focused) Color.Black else Color.White.copy(alpha = 0.6f)
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (focused) Color.Black else Color.White.copy(alpha = 0.6f),
-            modifier = Modifier.size(iconSize)
+            tint = tint,
+            modifier = Modifier.size(iconSize).then(if (mirrored) Modifier.graphicsLayer { scaleX = -1f } else Modifier)
         )
+        if (stepLabel != null) {
+            Text(stepLabel, color = tint, fontSize = (iconSize.value * 0.3f).sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = iconSize * 0.08f))
+        }
     }
 }
 

@@ -1484,6 +1484,16 @@
     <string name="live_sports_show_score">Afficher le score</string>
     <string name="live_sports_channels">Chaînes</string>
     <string name="live_sports_scheduled_channels">Chaînes programmées</string>
+    <string name="settings_value_landscape">Paysage</string>
+    <string name="settings_value_poster">Affiche</string>
+    <string name="live_genre_series">Séries</string>
+    <string name="live_genre_kids">Jeunesse</string>
+    <string name="cast_director">Réalisation</string>
+    <string name="sports_row_featured">En direct à la une</string>
+    <string name="sports_row_live_channels">Chaînes sport en direct</string>
+    <string name="sports_row_upcoming">À venir</string>
+    <string name="sports_row_scheduled_now">Au programme maintenant</string>
+    <string name="sports_row_schedule">%1$s · programme</string>
     <string name="live_sports_broadcast_on">Diffusé sur : %1$s</string>
     <string name="live_sports_other_airings">Autres diffusions : %1$s</string>
     <string name="live_sports_no_listed_channel">Aucune de ces chaînes n\'est dans votre liste IPTV.</string>
@@ -2299,8 +2309,8 @@
     <string name="live_ai_subs_needs_key">Ajoutez d\'abord une clé API Google Gemini</string>
     <string name="live_ai_subs_auto_title">Traduire automatiquement au lancement d\'une chaîne</string>
     <string name="live_ai_subs_auto_desc">Chaque chaîne démarre avec les sous-titres IA activés, sans passer par le menu des sous-titres</string>
-    <string name="show_addon_stream_details">Afficher les détails des flux d\'add-on</string>
-    <string name="show_addon_stream_details_desc">Affiche les descriptions des add-ons sous les badges de source sur TV. Placez le focus sur une source pour voir ses détails.</string>
+    <string name="show_addon_stream_details">Détails des sources des addons</string>
+    <string name="show_addon_stream_details_desc">Affiche la description de chaque addon sous les badges de source sur TV. Placez le focus sur une source pour voir ses détails.</string>
     <string name="navigation_sections">Navigation</string>
     <string name="navigation_show_search">Afficher Recherche</string>
     <string name="navigation_show_library">Afficher Bibliothèque</string>

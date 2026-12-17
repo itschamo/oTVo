@@ -199,6 +199,8 @@ fun MediaCard(
     }
     var channelLogoFailed by remember(imageRequest) { mutableStateOf(false) }
     var artworkIsOpaque by remember(imageRequest) { mutableStateOf(false) }
+    // Once the image is there the placeholder title goes: it showed through transparent logos (channel, replay cards).
+    var artworkLoaded by remember(imageRequest) { mutableStateOf(false) }
     // Performance: Removed context/density from keys
     val effectiveLogoImageUrl = logoImageUrl.takeIf { showLogoImage && !isChannelLogo }
     val logoRequest = remember(effectiveLogoImageUrl, isMobile) {
@@ -260,7 +262,7 @@ fun MediaCard(
                               else Modifier.background(missingArtworkBrush)),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (!isProviderLogo && (!isChannelLogo || imageRequest == null || channelLogoFailed) &&
+                    if (!isProviderLogo && !artworkLoaded && (!isChannelLogo || imageRequest == null || channelLogoFailed) &&
                         !(showCollectionTitleOverlay && item.status?.startsWith("collection:custom_") == true)) {
                         Text(
                             text = item.title,
@@ -281,10 +283,12 @@ fun MediaCard(
                         contentScale = if (isChannelLogo || isProviderLogo) ContentScale.Fit else ContentScale.Crop,
                         onError = {
                             artworkIsOpaque = false
+                            artworkLoaded = false
                             if (isChannelLogo) channelLogoFailed = true
                         },
                         onSuccess = {
                             if (isChannelLogo) channelLogoFailed = false
+                            artworkLoaded = true
                             // Keep the fallback behind transparent artwork and crossfades.
                             artworkIsOpaque = !isMobile && !isChannelLogo &&
                                 it.result.drawable.opacity == android.graphics.PixelFormat.OPAQUE
@@ -803,6 +807,12 @@ fun PosterCard(
     }
 }
 
+/** Artwork of the expanded trailer card; Home prefetches it on focus so the card never opens black. */
+internal fun featuredCardImageUrl(item: MediaItem, widthPx: Int, heightPx: Int): String? =
+    (item.backdrop ?: item.image).takeIf { it.isNotBlank() }?.let { url ->
+        TmdbImageSizing.forSlot(url, widthPx, heightPx, TmdbImageSizing.Kind.BACKDROP)
+    }
+
 /**
  * Wide focused card that shows backdrop art and plays the trailer inline.
  * Used in TV card rows: the focused item expands to this wider landscape format
@@ -826,14 +836,7 @@ fun FeaturedMediaCard(
 ) {
     val density = LocalDensity.current
     val imageUrl = remember(item.backdrop, item.image, artworkWidth, density) {
-        (item.backdrop ?: item.image).takeIf { it.isNotBlank() }?.let { url ->
-            TmdbImageSizing.forSlot(
-                url,
-                with(density) { artworkWidth.roundToPx() },
-                with(density) { (artworkWidth * (9f / 16f)).roundToPx() },
-                TmdbImageSizing.Kind.BACKDROP
-            )
-        }
+        featuredCardImageUrl(item, with(density) { artworkWidth.roundToPx() }, with(density) { (artworkWidth * (9f / 16f)).roundToPx() })
     }
 
     val shape = rememberArvioCardShape(ArvioSkin.radius.md)

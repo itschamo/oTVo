@@ -205,7 +205,29 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
     }
 
     /** Read every channel for [sourceKey] in original order, streamed from the cursor. */
-    fun loadAll(sourceKey: String): List<IptvChannel> = window(sourceKey, offset = 0, limit = -1)
+    fun loadAll(sourceKey: String): List<IptvChannel> {
+        if (sourceKey.isBlank()) return emptyList()
+        // Pages on the primary key: one SELECT * of a whole list overflowed the 2 MB CursorWindow (refilled by re-running the query).
+        val out = ArrayList<IptvChannel>(count(sourceKey).coerceAtLeast(0))
+        var lastOrd = Long.MIN_VALUE
+        while (true) {
+            val read = readableDatabase.rawQuery(
+                "SELECT * FROM channels WHERE source_key = ? AND ord > ? ORDER BY ord LIMIT $LOAD_ALL_PAGE_ROWS",
+                arrayOf(sourceKey, lastOrd.toString())
+            ).use { cursor ->
+                val cols = ColumnIndices(cursor)
+                val ordCol = cursor.getColumnIndexOrThrow("ord")
+                var rows = 0
+                while (cursor.moveToNext()) {
+                    out.add(readChannel(cursor, cols))
+                    lastOrd = cursor.getLong(ordCol)
+                    rows++
+                }
+                rows
+            }
+            if (read < LOAD_ALL_PAGE_ROWS) return out
+        }
+    }
 
     fun loadStartupChannels(sourceKey: String, fullLoadThreshold: Int, previewLimit: Int): List<IptvChannel> =
         if (count(sourceKey) > fullLoadThreshold) window(sourceKey, 0, previewLimit) else loadAll(sourceKey)
@@ -711,6 +733,8 @@ internal class IptvChannelStore(context: Context) : SQLiteOpenHelper(
         const val DATABASE_NAME = "arvio_iptv_channels.db"
         private const val PREFS = "arvio_iptv_channel_store"
         private const val KEY_VOD_PURGED = "vod_purged_v1"
+        /** ~1 KB a row at most (URL, headers, DRM): a page stays well under the 2 MB CursorWindow. */
+        private const val LOAD_ALL_PAGE_ROWS = 1000
 
         /**
          * Stores written before the VOD filter hold Xtream films/series (380k+ rows). Deleting the

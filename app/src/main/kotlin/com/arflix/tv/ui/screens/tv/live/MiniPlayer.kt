@@ -70,7 +70,6 @@ import androidx.tv.material3.Text
 import com.arflix.tv.R
 import com.arflix.tv.data.model.IptvNowNext
 import com.arflix.tv.data.model.IptvProgram
-import com.arflix.tv.util.formatGenreName
 import com.arflix.tv.util.DeviceType
 import com.arflix.tv.util.LocalDeviceType
 
@@ -295,7 +294,7 @@ private fun GuideProgrammeSummary(
             maxLines = if (programme?.title.isNullOrBlank()) Int.MAX_VALUE else titleLines,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("live-programme-title"))
         Text(listOfNotNull(programme?.let(::formatTimeWindow),
-            channel?.genre?.name?.let(::formatGenreName), remainingLabel(programme).takeIf(String::isNotBlank)).joinToString("  ·  "),
+            channel?.genre?.let { liveGenreLabel(it) }, remainingLabel(programme).takeIf(String::isNotBlank)).joinToString("  ·  "),
             color = LiveColors.FgDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // How far into the programme we are, for anything on air now.
         val played = programme?.let { liveProgrammeProgress(it, System.currentTimeMillis()) } ?: 0f
@@ -595,7 +594,7 @@ private fun ChannelIdentityRow(
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 if (channel.genre.name.isNotBlank()) {
                     Text(
-                        text = formatGenreName(channel.genre.name),
+                        text = liveGenreLabel(channel.genre),
                         style = LiveType.SectionTag.copy(color = LiveColors.FgMute),
                     )
                 }
@@ -756,12 +755,13 @@ internal fun formatClock(utcMillis: Long): String {
     return "%02d:%02d".format(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE))
 }
 
+@androidx.compose.runtime.Composable
 internal fun remainingLabel(p: IptvProgram?): String {
     if (p == null) return ""
     val now = System.currentTimeMillis()
     if (now !in p.startUtcMillis..p.endUtcMillis) return ""
     val minsLeft = ((p.endUtcMillis - now) / 60_000L).coerceAtLeast(0L)
-    return if (minsLeft >= 60) "${minsLeft / 60}h ${minsLeft % 60}m left" else "${minsLeft}m left"
+    return com.arflix.tv.ui.components.timeRemainingBadgeLabel(minsLeft.toInt(), compact = false)
 }
 
 internal fun progressOf(p: IptvProgram?): Float? {

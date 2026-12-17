@@ -55,9 +55,9 @@ class CloudSyncCoordinator @Inject constructor(
                 invalidationBus.events.collectLatest { invalidation ->
                     val userId = getSyncUserIdOrNull()
                     if (userId.isNullOrBlank()) {
+                        // Pas de worker sans session : il ne ferait que réessayer en boucle ; la connexion poussera l'état.
                         cloudSyncRepository.markLocalStateDirtyNow()
-                        CloudSyncWorker.enqueueRecovery(context)
-                        Log.w("CloudSyncCoordinator", "Queued dirty ${invalidation.scope}: auth not ready")
+                        Log.i("CloudSyncCoordinator", "Queued dirty ${invalidation.scope}: no cloud session")
                         return@collectLatest
                     }
                     Log.i(
@@ -97,8 +97,7 @@ class CloudSyncCoordinator @Inject constructor(
                 val userId = getSyncUserIdOrNull()
                 if (userId.isNullOrBlank()) {
                     cloudSyncRepository.markLocalStateDirtyNow()
-                    CloudSyncWorker.enqueueRecovery(context)
-                    Log.w("CloudSyncCoordinator", "Deferred cloud sync for ${invalidation.scope}: auth not ready")
+                    Log.i("CloudSyncCoordinator", "Deferred cloud sync for ${invalidation.scope}: no cloud session")
                     return@launch
                 }
                 Log.i("CloudSyncCoordinator", "Flushing cloud sync for ${invalidation.scope}")

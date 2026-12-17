@@ -90,6 +90,10 @@ internal fun localizeSettingValue(value: String?): String {
     "Tablet" -> stringResource(R.string.settings_ui_mode_tablet)
     "Phone" -> stringResource(R.string.settings_ui_mode_phone)
     "System DNS" -> stringResource(R.string.settings_dns_system)
+    "Custom DNS" -> stringResource(R.string.dns_custom_title)
+    "Unlimited" -> stringResource(R.string.autoplay_unlimited)
+    "Landscape" -> stringResource(R.string.settings_value_landscape)
+    "Poster" -> stringResource(R.string.settings_value_poster)
     "12-hour" -> stringResource(R.string.settings_clock_12h)
     "24-hour" -> stringResource(R.string.settings_clock_24h)
     else -> safeValue

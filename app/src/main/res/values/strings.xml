@@ -381,6 +381,16 @@
     <string name="live_sports_hidden">Hidden</string>
     <string name="live_sports_channels">Channels</string>
     <string name="live_sports_scheduled_channels">Scheduled channels</string>
+    <string name="settings_value_landscape">Landscape</string>
+    <string name="settings_value_poster">Poster</string>
+    <string name="live_genre_series">Series</string>
+    <string name="live_genre_kids">Kids</string>
+    <string name="cast_director">Director</string>
+    <string name="sports_row_featured">Featured live</string>
+    <string name="sports_row_live_channels">Live sports channels</string>
+    <string name="sports_row_upcoming">Upcoming highlights</string>
+    <string name="sports_row_scheduled_now">Scheduled now</string>
+    <string name="sports_row_schedule">%1$s schedule</string>
     <string name="live_sports_broadcast_on">Broadcast on: %1$s</string>
     <string name="live_sports_other_airings">Other airings: %1$s</string>
     <string name="live_sports_no_listed_channel">None of these channels is in your IPTV list.</string>

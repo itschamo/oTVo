@@ -347,6 +347,23 @@ internal fun accumulateSportsGuideEvents(
 internal fun sportsUpcomingProgrammes(slice: IptvNowNext): List<IptvProgram> =
     listOfNotNull(slice.now, slice.next, slice.later) + slice.upcoming
 
+private val SportsVariantQualityWords = Regex("""\b(4k|uhd|fhd|hd|sd|hevc|h\.?26[45]|\d{3,4}p|50 ?fps)\b""", RegexOption.IGNORE_CASE)
+
+/** FHD/HD/SD copies of one channel in one playlist share this key ("|FR| CANAL+ FHD" = "CANAL+ HD"). */
+internal fun sportsChannelVariantKey(channel: IptvChannel): String =
+    channelPlaylistId(channel.id) + ":" + com.arflix.tv.util.StreamName.display(channel.name)
+        .replace(SportsVariantQualityWords, " ").lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+/**
+ * One entry per channel, in first-seen order: its variants, the one to play first
+ * (not [possibleIds] when a confirmed copy exists, then the best picture).
+ */
+internal fun sportsChannelVariants(channels: List<IptvChannel>, possibleIds: Set<String> = emptySet()): List<List<IptvChannel>> =
+    channels.groupBy(::sportsChannelVariantKey).values.map { group ->
+        group.sortedWith(compareBy<IptvChannel> { it.id in possibleIds }
+            .thenByDescending { it.enrichForFastStartup(0).quality.rank() })
+    }
+
 @Immutable
 internal data class SportsGuideRow(val id: String, val title: String, val events: List<SportsGuideEvent>)
 

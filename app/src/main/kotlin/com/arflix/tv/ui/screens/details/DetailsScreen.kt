@@ -4185,7 +4185,8 @@ internal fun EpisodeCard(
     }
 }
 
-private val episodeAirDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US)
+// App language (MainActivity sets the default locale); read on each call, the language can change at runtime.
+private fun episodeAirDateFormatter() = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())
 
 /**
  * Dates ("15 Feb 2015") and runtimes ("1h 42m", "42m") are written in English. In a right-to-left
@@ -4194,6 +4195,8 @@ private val episodeAirDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", 
  * their English order wherever they sit.
  */
 internal val LatinMetadataDirection = TextDirection.Content
+
+private val storedReleaseDateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
 internal fun formatEpisodeAirDateLabel(rawDate: String): String? {
     val value = rawDate.trim()
@@ -4204,7 +4207,7 @@ internal fun formatEpisodeAirDateLabel(rawDate: String): String? {
         val instant = episodeAirInstant(value)
         if (instant != null) {
             val localDate = instant.atZone(ZoneId.systemDefault()).toLocalDate()
-            return localDate.format(episodeAirDateFormatter)
+            return localDate.format(episodeAirDateFormatter())
         }
     }
 
@@ -4214,14 +4217,16 @@ internal fun formatEpisodeAirDateLabel(rawDate: String): String? {
         LocalDate.parse(datePart)
     }.getOrNull()
     if (localDate != null) {
-        return localDate.format(episodeAirDateFormatter)
+        return localDate.format(episodeAirDateFormatter())
     }
+    // Release dates are stored in English ("12 Jan 2025", MediaRepository.formatDate): shown in the app language.
+    runCatching { LocalDate.parse(value, storedReleaseDateFormat) }.getOrNull()?.let { return it.format(episodeAirDateFormatter()) }
 
     return try {
         val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         parser.isLenient = false
         val date = parser.parse(value) ?: return value
-        SimpleDateFormat("d MMM yyyy", Locale.US).format(date)
+        SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(date)
     } catch (_: Exception) {
         value
     }
@@ -4411,7 +4416,8 @@ private fun CircularCastCard(
         // Character name
         if (castMember.character.isNotEmpty()) {
             Text(
-                text = castMember.character,
+                // The prepended director carries TMDB's English job ("Director") as data.
+                text = if (castMember.character == "Director") stringResource(R.string.cast_director) else castMember.character,
                 style = ArvioSkin.typography.caption.copy(fontSize = 10.sp),
                 color = Color.White.copy(alpha = 0.5f),
                 maxLines = 1,

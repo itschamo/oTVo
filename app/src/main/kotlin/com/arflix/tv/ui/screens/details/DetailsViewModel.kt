@@ -213,23 +213,6 @@ private data class ResumeInfo(
     val positionMs: Long
 )
 
-// TMDB Genre mappings
-private val movieGenres = mapOf(
-    28 to "Action", 12 to "Adventure", 16 to "Animation", 35 to "Comedy",
-    80 to "Crime", 99 to "Documentary", 18 to "Drama", 10751 to "Family",
-    14 to "Fantasy", 36 to "History", 27 to "Horror", 10402 to "Music",
-    9648 to "Mystery", 10749 to "Romance", 878 to "Sci-Fi", 10770 to "TV Movie",
-    53 to "Thriller", 10752 to "War", 37 to "Western"
-)
-
-private val tvGenres = mapOf(
-    10759 to "Action & Adventure", 16 to "Animation", 35 to "Comedy",
-    80 to "Crime", 99 to "Documentary", 18 to "Drama", 10751 to "Family",
-    10762 to "Kids", 9648 to "Mystery", 10763 to "News", 10764 to "Reality",
-    10765 to "Sci-Fi & Fantasy", 10766 to "Soap", 10767 to "Talk",
-    10768 to "War & Politics", 37 to "Western"
-)
-
 private val languages = mapOf(
     "en" to "English", "es" to "Spanish", "fr" to "French", "de" to "German",
     "it" to "Italian", "pt" to "Portuguese", "ja" to "Japanese", "ko" to "Korean",
@@ -317,7 +300,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     /**
-     * A YouTube-favorite message in the app's language. [context] is the application context,
+     * A string in the app's language (YouTube-favorite messages, genres). [context] is the application context,
      * which keeps the system language (English on most TVs) rather than the profile's.
      */
     private fun youTubeText(resId: Int, vararg args: Any): String = runCatching {
@@ -883,9 +866,11 @@ class DetailsViewModel @Inject constructor(
                     displayTarget = null
                 }
 
-                // Map genre IDs to names
-                val genreMap = if (mediaType == MediaType.TV) tvGenres else movieGenres
-                val genreNames = mergedItem.genreIds.mapNotNull { genreMap[it] }.take(4)
+                // Genre ids → names in the app language (same resources as Home, `TmdbGenreNames.kt`).
+                val genreNames = mergedItem.genreIds.mapNotNull { id ->
+                    (if (mediaType == MediaType.TV) com.arflix.tv.ui.components.tvGenreNameRes(id)
+                    else com.arflix.tv.ui.components.movieGenreNameRes(id))?.let { youTubeText(it) }
+                }.take(4)
 
                 // Get language name
                 val languageName = mergedItem.originalLanguage?.let { languages[it] ?: it.uppercase() }

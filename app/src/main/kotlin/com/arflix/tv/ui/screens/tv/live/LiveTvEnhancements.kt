@@ -281,7 +281,7 @@ fun variantCountFor(channel: EnrichedChannel, variantGroups: Map<String, List<En
     return variantGroups[variantGroupKey(channel)]?.size ?: 1
 }
 
-private fun Quality.rank(): Int = when (this) {
+internal fun Quality.rank(): Int = when (this) {
     Quality.K4 -> 4
     Quality.FHD -> 3
     Quality.HD -> 2

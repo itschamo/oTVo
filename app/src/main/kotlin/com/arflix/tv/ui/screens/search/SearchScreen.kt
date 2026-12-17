@@ -96,6 +96,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
@@ -241,22 +243,31 @@ fun SearchScreen(
             .filter { it.items.isNotEmpty() }
     }
 
+    // Provider "Nouveautés" lands at row 0: the rows wait for it (2.5 s at most) so the hero and the focus never jump.
+    var newRowWaitOver by remember(uiState.selectedType) { mutableStateOf(false) }
+    LaunchedEffect(uiState.selectedType, uiState.iptvNewRowPending) {
+        if (uiState.iptvNewRowPending) { delay(NEW_ROW_MAX_WAIT_MS); newRowWaitOver = true }
+    }
+    val holdForNewRow = uiState.iptvNewRowPending && !newRowWaitOver && uiState.query.isEmpty() &&
+        historyRow == null && uiState.iptvCategoryRow == null && uiState.iptvNewRow == null
+
     // Determine which categories to show in rows (filter out empty ones)
     val activeCategories: List<Category> = when {
         hasSearchResults || youTubeRow != null -> {
             val list = mutableListOf<Category>()
+            // Films and series first: a title search is mostly for them; channels, replays and sports follow.
+            if (filmResults.isNotEmpty()) list.add(Category("s_m", stringResource(R.string.movies), filmResults))
+            if (seriesResults.isNotEmpty()) list.add(Category("s_t", stringResource(R.string.tv_shows), seriesResults))
             if (uiState.channelResults.isNotEmpty()) list.add(Category(SEARCH_LIVE_ROW_ID, stringResource(R.string.search_row_channels), uiState.channelResults))
             if (uiState.replayResults.isNotEmpty()) list.add(Category(SEARCH_REPLAY_ROW_ID, stringResource(R.string.search_row_replay), uiState.replayResults))
             if (uiState.sportsResults.isNotEmpty()) list.add(Category(SEARCH_SPORTS_ROW_ID, stringResource(R.string.search_row_sports), uiState.sportsResults))
-            if (filmResults.isNotEmpty()) list.add(Category("s_m", stringResource(R.string.movies), filmResults))
-            if (seriesResults.isNotEmpty()) list.add(Category("s_t", stringResource(R.string.tv_shows), seriesResults))
             // The on-demand YouTube button is an action, not a result: it stays after the four rows.
             youTubeRow?.let(list::add)
             list
         }
         // The IPTV "Nouveautés" row leads every tab, then the TMDB rows.
         // A provider category opened from the categories panel goes first.
-        uiState.query.isEmpty() -> browseCategories
+        uiState.query.isEmpty() -> if (holdForNewRow) emptyList() else browseCategories
         else -> emptyList()
     }
     val gridItems = uiState.discoverGridItems
@@ -1387,11 +1398,15 @@ fun SearchScreen(
     val showRowsContent = activeCategories.isNotEmpty() && !hasAiResults && !showGrid &&
         !(uiState.isLoading && !hasSearchResults)
 
+    // Bottom of the search field: in search mode the hero image starts below it instead of showing behind it.
+    var searchBarBottom by remember { mutableStateOf(0.dp) }
+    val screenDensity = LocalDensity.current
     Box(modifier = Modifier.fillMaxSize().background(appBackgroundDark()).then(dpadModifier).testTag("search-screen")) {
         // LITE: no full-screen hero image; the hero's text still follows the focus.
         if (tvBrowse && showRowsContent && !com.arflix.tv.util.PerformanceMode.isLite) BrowseHeroBackdrop(
             // A backdrop of the previous card is never shown under the new title: gradient only until it rests.
-            restingHeroItem?.takeIf { r -> heroItem?.let { it.id == r.id && it.mediaType == r.mediaType && it.title == r.title } == true }
+            restingHeroItem?.takeIf { r -> heroItem?.let { it.id == r.id && it.mediaType == r.mediaType && it.title == r.title } == true },
+            modifier = if (showSearchBar) Modifier.padding(top = searchBarBottom) else Modifier,
         )
         val sideNavItem = when (uiState.selectedType) {
             DiscoverType.MOVIES -> SidebarItem.MOVIES
@@ -1427,6 +1442,7 @@ fun SearchScreen(
             if (showSearchBar) Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { with(screenDensity) { searchBarBottom = it.boundsInRoot().bottom.toDp() } }
                     .padding(
                         start = if (isTouchDevice) 16.dp else 22.dp,
                         end = if (isTouchDevice) 16.dp else 22.dp,
@@ -1587,7 +1603,7 @@ fun SearchScreen(
                     gridState = discoverGridState
                 )
 
-                uiState.isDiscoverLoading && activeCategories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(color = Pink, size = 48.dp) }
+                (uiState.isDiscoverLoading || holdForNewRow) && activeCategories.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator(color = Pink, size = 48.dp) }
 
                 activeCategories.isNotEmpty() -> {
                     if (tvBrowse) {
@@ -2339,6 +2355,7 @@ internal const val HISTORY_ROW_ID = "browse_history"
 internal const val SEARCH_REPLAY_ROW_ID = "s_replay"
 internal const val SEARCH_SPORTS_ROW_ID = "s_sports"
 private const val SEARCH_RESULT_ROW_LIMIT = 30
+private const val NEW_ROW_MAX_WAIT_MS = 2_500L
 /** Films/Series (TV): posters per grid line. */
 internal const val BROWSE_GRID_COLUMNS = 8
 

@@ -30,6 +30,11 @@ class CloudSyncWorker @AssistedInject constructor(
             Log.i(TAG, "Cloud state is not dirty. Skipping sync.")
             return Result.success()
         }
+        // Sans compte cloud, réessayer ne sert à rien : l'état reste marqué « à pousser » et la connexion le pousse (AuthRepository).
+        if (!cloudSyncRepository.hasCloudSession()) {
+            Log.i(TAG, "No cloud session. Skipping sync.")
+            return Result.success()
+        }
 
         return try {
             val result = cloudSyncRepository.pushToCloud()

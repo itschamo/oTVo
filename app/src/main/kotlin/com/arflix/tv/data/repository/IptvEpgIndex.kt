@@ -548,7 +548,7 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
         channelIds
             .asSequence()
             .filter { it.isNotBlank() }
-            .chunked(MAX_SQL_ARGS - 3)
+            .chunked(PROGRAM_READ_CHANNEL_CHUNK)
             .forEach { chunk ->
                 val placeholders = chunk.joinToString(",") { "?" }
                 val sql = """
@@ -851,6 +851,8 @@ internal class IptvEpgIndex(context: Context, databaseName: String = DATABASE_NA
             "channel_id, start_ms, end_ms, title, description, catchup_available, artwork_url, category"
         /** Catch-up channels per replay-search query; leaves room for their guide aliases. */
         private const val SEARCH_CHANNEL_CHUNK = 300
+        /** Channels per programme read: ±48 h with descriptions is ~35 KB a channel, so ~1 MB a query, under the 2 MB CursorWindow. */
+        const val PROGRAM_READ_CHANNEL_CHUNK = 32
         const val INSERT_BINDINGS_PER_ROW = 9
         const val MAX_INSERT_ROWS = MAX_SQL_ARGS / INSERT_BINDINGS_PER_ROW
         const val MAX_DESCRIPTION_CHARS = 200

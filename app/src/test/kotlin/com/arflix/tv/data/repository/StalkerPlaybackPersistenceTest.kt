@@ -40,6 +40,20 @@ class StalkerPlaybackPersistenceTest {
         }
     }
 
+    @Test fun loadAllReadsEveryPageInProviderOrder() {
+        val context = RuntimeEnvironment.getApplication()
+        // More than two 1000-row pages, and a partial last page.
+        val channels = List(2_500) { index -> IptvChannel("xtream:$index", "Channel $index", "https://p.test/$index", "G${index % 7}") }
+        val store = IptvChannelStore(context)
+        try {
+            store.replaceAll("big", channels, 1L)
+            assertEquals(channels, store.loadAll("big"))
+            assertEquals(emptyList<IptvChannel>(), store.loadAll("missing"))
+        } finally {
+            store.close()
+        }
+    }
+
     @Test fun olderJsonDefaultsToCreateLinkAndNewJsonPreservesDecision() {
         val gson = Gson()
         val legacy = gson.toJsonTree(IptvChannel("stalker:stalker1:1", "News",
