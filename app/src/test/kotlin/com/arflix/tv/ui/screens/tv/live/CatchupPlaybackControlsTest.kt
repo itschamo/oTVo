@@ -1,5 +1,6 @@
 package com.arflix.tv.ui.screens.tv.live
 
+import com.arflix.tv.data.model.IptvNowNext
 import com.arflix.tv.data.model.IptvProgram
 import org.junit.Assert.*
 import org.junit.Test
@@ -36,5 +37,16 @@ class CatchupPlaybackControlsTest {
         val available = catchupAvailableDuration(programme, 1_300_000L)
         assertEquals(299_000L, catchupSeekTarget(280_000L, 120_000L, available, true, 60_000L))
         assertEquals(0L, catchupSeekTarget(280_000L, -280_000L, available, false, 60_000L))
+    }
+
+    @Test fun nextReplayIsTheFollowingProgrammeOfTheSameChannel() {
+        val first = IptvProgram(title = "Quotidien, premiere partie", startUtcMillis = 0L, endUtcMillis = 3_300_000L)
+        val second = IptvProgram(title = "Quotidien, deuxieme partie", startUtcMillis = 3_300_000L, endUtcMillis = 5_400_000L)
+        val third = IptvProgram(title = "Quotidien", startUtcMillis = 5_400_000L, endUtcMillis = 7_800_000L)
+        val guide = IptvNowNext(recent = listOf(third, first, second))
+        assertEquals(second, nextCatchupProgram(guide, first) { true })
+        assertNull(nextCatchupProgram(guide, third) { true })
+        assertEquals(third, nextCatchupProgram(guide, first) { it != second })
+        assertNull(nextCatchupProgram(null, first) { true })
     }
 }

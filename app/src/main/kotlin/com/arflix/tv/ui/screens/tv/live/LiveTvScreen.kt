@@ -84,6 +84,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -453,6 +454,31 @@ private fun looksLikeMpegTsUrl(url: String): Boolean {
     return segments.size >= 4 &&
         segments.first().equals("live", ignoreCase = true) &&
         segments.last().substringBefore('.').toIntOrNull() != null
+}
+
+// Kept outside LiveTvScreen: its body is at the JVM 64 KB method limit.
+@Composable
+private fun rememberNextCatchup(current: IptvProgram?, channel: IptvChannel?, guide: IptvNowNext?, nowMs: Long): State<IptvProgram?> =
+    rememberUpdatedState(remember(current, channel, guide, nowMs) {
+        current?.let { c -> nextCatchupProgram(guide, c) { IptvGuideHistory.canReplay(channel, it, nowMs) } }
+    })
+
+@Composable
+private fun CatchupEndWatcher(player: Player, program: IptvProgram?, anchorMs: Long, onEnd: (overflowMs: Long) -> Boolean) {
+    val end by rememberUpdatedState(onEnd)
+    LaunchedEffect(player, program, anchorMs) {
+        program ?: return@LaunchedEffect
+        val fullDuration = program.endUtcMillis - program.startUtcMillis
+        // The stream still loaded belongs to the previous programme/offset: wait for the one prepared for this.
+        val previousItem = player.currentMediaItem
+        while (true) {
+            delay(1_000L)
+            if (player.currentMediaItem === previousItem) continue
+            val position = anchorMs + player.currentPosition.coerceAtLeast(0L)
+            val ended = player.playbackState == Player.STATE_ENDED
+            if ((ended || (player.isPlaying && position >= fullDuration)) && end((position - fullDuration).coerceAtLeast(0L))) break
+        }
+    }
 }
 
 private fun IptvProgram.shiftedForCatchup(offsetMs: Long): IptvProgram {
@@ -3904,8 +3930,26 @@ fun LiveTvScreen(
         hudPokeSignal++
     }
 
+    // Replay continues on the same channel: >|, end of programme and jumps past its end.
+    val nextCatchup = rememberNextCatchup(playingCatchupProgram, playingChannel?.source,
+        effectiveGuideNowNext[playingChannelId], guideClockMillis)
+    fun continueCatchupWithNext(offsetMs: Long): Boolean {
+        val next = nextCatchup.value ?: return false
+        System.err.println("[IPTV-Catchup] continue next=${next.title} offset=$offsetMs")
+        playingCatchupProgram = next
+        catchupPlaybackOffsetMs = offsetMs.coerceIn(0L, (next.endUtcMillis - next.startUtcMillis - 1_000L).coerceAtLeast(0L))
+        playerPositionMs = catchupPlaybackOffsetMs
+        lastPreparedStreamUrl = null
+        hudPokeSignal++
+        return true
+    }
+
     fun seekCatchupBy(deltaMs: Long) {
         val program = playingCatchupProgram ?: return
+        // A jump past the programme's end lands that far into the next one (4 min left, +8 min -> 4 min in).
+        val fullDuration = program.endUtcMillis - program.startUtcMillis
+        val rawTarget = catchupUrlAnchorOffsetMs + exoPlayer.currentPosition.coerceAtLeast(0L) + deltaMs
+        if (deltaMs > 0L && rawTarget >= fullDuration && continueCatchupWithNext(rawTarget - fullDuration)) return
         val duration = catchupAvailableDuration(program, System.currentTimeMillis())
         val wasPlayRequested = exoPlayer.playWhenReady
         val maxPosition = if (duration > 1_000L) duration - 1_000L else duration
@@ -4007,7 +4051,7 @@ fun LiveTvScreen(
         val program = playingCatchupProgram ?: return
         val duration = catchupAvailableDuration(program, System.currentTimeMillis())
         val base = catchupNudgeTargetMs ?: (catchupUrlAnchorOffsetMs + exoPlayer.currentPosition.coerceAtLeast(0L))
-        val target = (base + deltaMs).coerceIn(0L, (duration - 1_000L).coerceAtLeast(0L))
+        val target = (base + deltaMs).coerceIn(0L, if (nextCatchup.value != null) Long.MAX_VALUE else (duration - 1_000L).coerceAtLeast(0L))
         // The label sums the requested steps, so a jump at the edge still reads "+1 min".
         catchupNudgeDeltaMs = (if (catchupNudgeTargetMs == null) 0L else catchupNudgeDeltaMs ?: 0L) + deltaMs
         catchupNudgeTargetMs = target
@@ -4030,6 +4074,8 @@ fun LiveTvScreen(
         catchupNudgeTargetMs = null
         catchupNudgeDeltaMs = null
     }
+    // End of the programme (STATE_ENDED, or a stream running past its end): carry on with the next one.
+    CatchupEndWatcher(exoPlayer, playingCatchupProgram, catchupUrlAnchorOffsetMs, ::continueCatchupWithNext)
 
     // Historique / recent card: back to that channel, live, or to the replay at its saved position.
     fun resumeTvHistory(entry: TvHistoryEntry) {
@@ -5625,10 +5671,14 @@ fun LiveTvScreen(
                                 selectChannel(filteredChannels[curIdx - 1])
                             }
                         },
-                        onNextCatchupClick = {
-                            val curIdx = filteredChannels.indexOfFirst { it.id == playingChannel?.id }
-                            if (curIdx in 0 until filteredChannels.size - 1) {
-                                selectChannel(filteredChannels[curIdx + 1])
+                        // Replay: next programme of this channel (greyed out when there is none); live: next channel.
+                        onNextCatchupClick = if (playingCatchupProgram != null && nextCatchup.value == null) null else {
+                            {
+                                val curIdx = filteredChannels.indexOfFirst { it.id == playingChannel?.id }
+                                if (playingCatchupProgram != null) continueCatchupWithNext(0L)
+                                else if (curIdx in 0 until filteredChannels.size - 1) {
+                                    selectChannel(filteredChannels[curIdx + 1])
+                                }
                             }
                         },
                         onReplayClick = {

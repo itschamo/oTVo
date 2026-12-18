@@ -73,8 +73,8 @@ android {
         // Fire TV devices can be as low as Android 7.1 (API 25) or lower depending on model/OS.
         minSdk = 23
         targetSdk = 36
-        versionCode = 323
-        versionName = "1.2.1" // = tag GitHub de la release oTVo (v1.x) : la vérification de mise à jour compare les deux
+        versionCode = 324
+        versionName = "1.2.3" // = tag GitHub de la release oTVo (v1.x) : la vérification de mise à jour compare les deux
         buildConfigField("String", "GITHUB_OWNER", "\"itschamo\"")
         buildConfigField("String", "GITHUB_REPO", "\"oTVo\"")
         buildConfigField("Boolean", "FEATURE_PLUGINS_ENABLED", "false")

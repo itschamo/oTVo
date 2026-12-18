@@ -630,6 +630,7 @@ fun FullscreenHud(
                                 HudIconButton(
                                     icon = Icons.Filled.SkipNext,
                                     contentDescription = stringResource(R.string.live_cd_next_channel),
+                                    enabled = onNextCatchupClick != null,
                                     onClick = { onNextCatchupClick?.invoke() },
                                 )
                             }
@@ -928,6 +929,7 @@ private fun HudIconButton(
     size: Dp = if (emphasis) 54.dp else 42.dp,
     iconSize: Dp = if (emphasis) 28.dp else 22.dp,
     focusRequester: FocusRequester? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -952,13 +954,13 @@ private fun HudIconButton(
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .background(bgColor)
             .liveFocusOutline(isFocused, size / 2)
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = iconColor,
+            tint = if (enabled) iconColor else iconColor.copy(alpha = 0.35f),
             modifier = Modifier.size(iconSize),
         )
     }
