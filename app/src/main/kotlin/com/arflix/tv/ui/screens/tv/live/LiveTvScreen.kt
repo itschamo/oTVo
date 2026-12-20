@@ -653,7 +653,6 @@ fun LiveTvScreen(
     // Kept in the ViewModel like liveNowRows: coming back to TV shows the auto groups at once.
     var autoSortRows by remember(viewModel) { mutableStateOf(viewModel.cachedAutoSortRows ?: AutoSortRows.Empty) }
     // Bumped when the iptv-org cache (auto sort signal 3) was refreshed, to classify again.
-    var autoSortCatalogVersion by remember(viewModel) { mutableIntStateOf(viewModel.autoSortCatalogVersion) }
     var unlockedGroupKeys by remember { mutableStateOf(emptySet<String>()) }
     val restrictedGroupSet = remember(lockedGroupSet, unlockedGroupKeys) {
         lockedGroupSet - unlockedGroupKeys
@@ -2090,13 +2089,13 @@ fun LiveTvScreen(
     val metadataRequest = remember(currentProfile?.id, state.snapshot.loadedAt, sportsRefresh, sportsSelectionVersion) { Any() }
     var completedMetadataRequest by remember { mutableStateOf<Any?>(null) }
     LaunchedEffect(metadataRequest) {
+        // Cached events of the checked sports show at once, before the playlist snapshot and the network scan.
+        viewModel.cachedSportsMetadata().takeIf { it.isNotEmpty() }?.let { sportsArtwork = it }
         if (state.snapshot.loadedAt.toEpochMilli() > 0L) {
             // Several boxes ticked in a row in the sport picker: reload once they settle.
             if (sportsSelectionVersion > 0) delay(600)
             sportsMetadataLoading = true
             try {
-                val cached = viewModel.cachedSportsMetadata()
-                if (cached.isNotEmpty()) sportsArtwork = cached
                 sportsArtwork = viewModel.loadSportsMetadata()
                 sportsError = sportsArtwork.isEmpty()
                 completedMetadataRequest = metadataRequest
@@ -2253,25 +2252,22 @@ fun LiveTvScreen(
         }
     }
     // iptv-org cache refresh: off the auto sort pass, silent when offline, never in LITE (repository).
+    // Only read by the next pass ("Actualiser EPG"): a refresh never re-sorts on its own.
     LaunchedEffect(autoSortEnabled) {
         if (!autoSortEnabled) return@LaunchedEffect
         val countries = autoSortIptvOrgCountries(java.util.Locale.getDefault().language)
-        val refreshed = runCatching { viewModel.iptvRepository.refreshIptvOrgCategories(countries) }
+        runCatching { viewModel.iptvRepository.refreshIptvOrgCategories(countries) }
             .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-            .getOrDefault(false)
-        if (refreshed) {
-            autoSortCatalogVersion++
-            viewModel.autoSortCatalogVersion = autoSortCatalogVersion
-        }
     }
-    // Auto sort: one pass over the store when it is turned on or its inputs change. A snapshot
-    // reload alone (same scope, filters and channel count) keeps the pass: rows hold ids only,
-    // and the store gives the current channels when a group is opened.
+    // Auto sort, frozen on disk (AutoSortFrozen): shown as is at launch, computed again only without a frozen
+    // file, on "Actualiser EPG" (autoSortRecomputeRequest) or when the playlist/filters change (inputKey) once the load is settled.
+    // A snapshot reload alone keeps it: rows hold ids only, the store gives the channels when a group is opened.
     val autoSortChannelCount = maxOf(state.snapshot.totalChannelCount, state.snapshot.channels.size)
-    val autoSortInputKey = "$liveNowScopeKey|$autoSortCatalogVersion|${hiddenGroupSet.hashCode()}|" +
+    val autoSortInputKey = "$liveNowScopeKey|${hiddenGroupSet.hashCode()}|" +
         "${restrictedGroupSet.hashCode()}|${hiddenChannelFilter.hashCode()}|$autoSortChannelCount|" +
         "${allDisplayChannels.isEmpty()}|${java.util.Locale.getDefault().language}"
-    LaunchedEffect(autoSortPref, autoSortInputKey, state.snapshot.loadedAt.toEpochMilli() > 0L) {
+    LaunchedEffect(autoSortPref, autoSortInputKey, state.snapshot.loadedAt.toEpochMilli() > 0L, viewModel.autoSortRecomputeRequest, viewModel.playlistSettled) {
+        val recomputeRequest = viewModel.autoSortRecomputeRequest
         when (autoSortPref) {
             null -> return@LaunchedEffect
             false -> {
@@ -2281,7 +2277,19 @@ fun LiveTvScreen(
             }
             true -> Unit
         }
-        if (autoSortRows.inputKey == autoSortInputKey) return@LaunchedEffect
+        val recompute = recomputeRequest != viewModel.autoSortRecomputeHandled
+        if (autoSortRows.scopeKey != liveNowScopeKey) {
+            withContext(Dispatchers.IO) { viewModel.readFrozenAutoSort(liveNowScopeKey) }?.let {
+                autoSortRows = it
+                viewModel.cachedAutoSortRows = it
+            }
+        }
+        // Small playlists live in memory only: give the frozen ids their channels once they are loaded.
+        autoSortRows.withMemory(latestLiveNowChannels).takeIf { it !== autoSortRows }?.let {
+            autoSortRows = it
+            viewModel.cachedAutoSortRows = it
+        }
+        if (!autoSortNeedsPass(autoSortRows, liveNowScopeKey, autoSortInputKey, recompute, viewModel.playlistSettled)) return@LaunchedEffect
         if (state.snapshot.loadedAt.toEpochMilli() <= 0L) return@LaunchedEffect
         delay(LiveNowSettleMs)
         val startedAt = android.os.SystemClock.elapsedRealtime()
@@ -2313,6 +2321,8 @@ fun LiveTvScreen(
         if (loaded == null) return@LaunchedEffect
         autoSortRows = loaded
         viewModel.cachedAutoSortRows = loaded
+        viewModel.autoSortRecomputeHandled = recomputeRequest
+        withContext(Dispatchers.IO) { viewModel.writeFrozenAutoSort(loaded) }
         System.err.println(
             "[AutoSort] groups=${loaded.ids.mapValues { it.value.size }} merged=${loaded.variants.size} " +
                 "elapsed=${android.os.SystemClock.elapsedRealtime() - startedAt}ms"

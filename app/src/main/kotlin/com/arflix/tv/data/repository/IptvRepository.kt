@@ -1285,6 +1285,18 @@ class IptvRepository @Inject constructor(
         }
 
     /**
+     * Subscription line of the Home screen: the stored Xtream infos of the enabled playlists only, never a
+     * request (they are refreshed from Settings, on source edits and by the play bootstrap).
+     */
+    fun observeHomeSubscription(): Flow<HomeSubscription> =
+        observeConfig().combine(observeAccountInfo()) { config, info ->
+            val accounts = activePlaylists(config)
+                .filter { iptvM3uAccount(it)?.kind == IptvProviderAccount.Kind.XTREAM }
+                .map { IptvAccountInfoParser.fingerprint(it) to info[it.id] }
+            IptvAccountInfoParser.homeSubscription(accounts, System.currentTimeMillis())
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    /**
      * Asks the provider behind [playlist] for its account details. Plain M3U
      * files have none and cost no request. Null means the provider did not
      * answer (offline, HTML page, or the request guard deferred it) - which is
@@ -7438,7 +7450,8 @@ class IptvRepository @Inject constructor(
         normalizedTitle = normalizedTitle,
         normalizedTmdb = normalizedTmdb,
         inputYear = inputYear,
-        normalizedOriginalTitle = normalizedOriginalTitle
+        normalizedOriginalTitle = normalizedOriginalTitle,
+        strictTitle = true
     ) { StalkerCatalogFields(it.name, it.cmd, it.year, it.tmdbId) }.matches
 
     /**
@@ -7489,6 +7502,8 @@ class IptvRepository @Inject constructor(
         normalizedTmdb: String?,
         inputYear: Int?,
         normalizedOriginalTitle: String? = null,
+        /** Movies: exact canonical title + year ([strictMovieTitleMatch]), never a fuzzy score. */
+        strictTitle: Boolean = false,
         fields: (T) -> StalkerCatalogFields
     ): StalkerCatalogMatches<T> {
         val nothing = StalkerCatalogMatches<T>(emptyList(), matchedById = false)
@@ -7504,6 +7519,16 @@ class IptvRepository @Inject constructor(
             normalizedOriginalTitle?.takeIf { it.isNotBlank() }
         ).distinct()
         if (wantedNames.isEmpty()) return nothing
+        if (strictTitle) {
+            val wantedKeys = wantedNames.mapNotNullTo(HashSet()) { toCanonicalTitleKey(it).takeIf { k -> k.isNotBlank() } }
+            val strict = items.filter { item ->
+                val entry = fields(item)
+                val itemName = entry.name?.trim().orEmpty()
+                itemName.isNotBlank() && !entry.cmd.isNullOrBlank() && strictMovieTitleMatch(itemName,
+                    parseYear(entry.year?.trim().orEmpty().ifBlank { itemName }), entry.tmdbId, wantedKeys, inputYear, normalizedTmdb)
+            }
+            return StalkerCatalogMatches(strict, matchedById = false)
+        }
 
         val scored = items
             .mapNotNull { item ->
@@ -9200,6 +9225,30 @@ class IptvRepository @Inject constructor(
             return byEpisode.minByOrNull { kotlin.math.abs(it.season - season) }
         }
         return null
+    }
+
+    /**
+     * Strict movie match on the title (no TMDB/IMDb id hit): the provider name has exactly the canonical key of
+     * one wanted title ("Avengers: Doomsday" is never "Avengers"), both years within one year when known, and the
+     * entry does not name another TMDB id. Playback and the VOD-only rows never take an approximate film.
+     */
+    private fun strictMovieTitleMatch(
+        providerName: String,
+        providerYear: Int?,
+        providerTmdb: String?,
+        wantedKeys: Set<String>,
+        inputYear: Int?,
+        normalizedTmdb: String?
+    ): Boolean {
+        if (wantedKeys.isEmpty()) return false
+        if (!normalizedTmdb.isNullOrBlank()) {
+            val tmdb = normalizeTmdbId(providerTmdb)
+            if (!tmdb.isNullOrBlank() && tmdb != normalizedTmdb) return false
+        }
+        if (inputYear != null && providerYear != null && kotlin.math.abs(providerYear - inputYear) > 1) return false
+        val tokens = extractTitleTokens(providerName)
+        return toCanonicalTitleKeyFromTokens(tokens) in wantedKeys ||
+            toCanonicalTitleKeyFromTokens(umlautAliasTokens(tokens)) in wantedKeys
     }
 
     private fun scoreNameMatch(providerName: String, normalizedInput: String): Int {
@@ -13378,8 +13427,12 @@ class IptvRepository @Inject constructor(
         null
     }
 
+    @Volatile
+    private var seriesMatchKeys: Pair<List<*>, Map<String, List<XtreamSeriesItem>>>? = null
+
     /**
-     * Checks whether a title is present in the profile's connected Xtream VOD / Series catalogs.
+     * Checks whether a title is present in the profile's connected Xtream VOD / Series catalogs:
+     * TMDB/IMDb id, else the exact canonical title (movies: ±1 year, [strictMovieTitleMatch]).
      */
     suspend fun hasVodMatch(
         mediaType: MediaType,
@@ -13401,12 +13454,11 @@ class IptvRepository @Inject constructor(
                 val index = ensureVodCatalogIndex(vod)
                 if (!normTmdb.isNullOrBlank() && index.tmdbMap.containsKey(normTmdb)) return@withContext true
                 if (!normImdb.isNullOrBlank() && index.imdbMap.containsKey(normImdb)) return@withContext true
-                if (canonicalTitle.isNotBlank() && index.canonicalTitleMap.containsKey(canonicalTitle)) {
-                    val candidates = index.canonicalTitleMap[canonicalTitle].orEmpty().map { index.items[it] }
-                    if (year == null || candidates.any { parseYear(it.year ?: it.name.orEmpty()) in listOf(null, year, year - 1, year + 1) }) {
-                        return@withContext true
-                    }
-                }
+                if (canonicalTitle.isNotBlank() && index.canonicalTitleMap[canonicalTitle].orEmpty().any { idx ->
+                        val item = index.items[idx]
+                        strictMovieTitleMatch(item.name.orEmpty(), parseYear(item.year ?: item.name.orEmpty()), item.tmdb,
+                            setOf(canonicalTitle), year, normTmdb)
+                    }) return@withContext true
             }
             return@withContext false
         }
@@ -13414,14 +13466,16 @@ class IptvRepository @Inject constructor(
         for (creds in xtreamCredentialsForSeriesImport(config)) {
             val series = runCatching { getXtreamSeriesList(creds, allowNetwork = true, fast = true) }
                 .getOrDefault(emptyList())
-            for (item in series) {
-                if (!normTmdb.isNullOrBlank() && normalizeTmdbId(item.tmdb) == normTmdb) return@withContext true
-                if (!normImdb.isNullOrBlank() && normalizeImdbId(item.imdb) == normImdb) return@withContext true
-                if (canonicalTitle.isNotBlank()) {
-                    val itemCanonical = toCanonicalTitleKey(normalizeLookupText(item.name.orEmpty()))
-                    if (itemCanonical == canonicalTitle) return@withContext true
-                }
-            }
+            if (series.isEmpty()) continue
+            // Keys computed once per loaded list: the browse rows ask for dozens of titles in a row.
+            val keys = seriesMatchKeys?.takeIf { it.first === series }?.second
+                ?: series.groupBy { toCanonicalTitleKey(normalizeLookupText(it.name.orEmpty())) }.also { seriesMatchKeys = series to it }
+            if (!normTmdb.isNullOrBlank() && series.any { normalizeTmdbId(it.tmdb) == normTmdb }) return@withContext true
+            if (!normImdb.isNullOrBlank() && series.any { normalizeImdbId(it.imdb) == normImdb }) return@withContext true
+            // Exact title only, and never an entry naming another TMDB show.
+            if (canonicalTitle.isNotBlank() && keys[canonicalTitle].orEmpty().any { item ->
+                    normTmdb.isNullOrBlank() || normalizeTmdbId(item.tmdb).let { it.isNullOrBlank() || it == normTmdb }
+                }) return@withContext true
         }
         false
     }
@@ -13564,45 +13618,16 @@ class IptvRepository @Inject constructor(
         }
         if (normalizedTitle.isBlank()) return emptyList()
 
+        // Strict title stage: same canonical key (the index key) and year within one, never a fuzzy score.
         val canonical = toCanonicalTitleKey(normalizedTitle)
-        val canonicalHits = if (canonical.isNotBlank()) {
-            index.canonicalTitleMap[canonical].orEmpty().map { index.items[it] }
-        } else emptyList()
-
-        // Build candidate pool via token intersection: union of items mentioning any token.
-        val queryTokens = extractTitleTokensFromNormalized(normalizedTitle)
-        val candidatePoolIdx = LinkedHashSet<Int>()
-        queryTokens.forEach { token ->
-            index.tokenMap[token]?.forEach { idx -> candidatePoolIdx.add(idx) }
-        }
-        if (candidatePoolIdx.isEmpty() && canonicalHits.isEmpty()) return emptyList()
-
-        // Score on the candidate set (typically < 100 items even on big catalogs).
-        val scored = (canonicalHits.indices.map { canonicalHits[it] } + candidatePoolIdx.map { index.items[it] })
-            .asSequence()
+        if (canonical.isBlank()) return emptyList()
+        return index.canonicalTitleMap[canonical].orEmpty().map { index.items[it] }
             .distinctBy { it.streamId ?: System.identityHashCode(it) }
-            .mapNotNull { item ->
-                val name = item.name?.trim().orEmpty()
-                if (name.isBlank()) return@mapNotNull null
-                val score = scoreNameMatch(name, normalizedTitle)
-                if (score <= 0) return@mapNotNull null
-                val providerYear = parseYear(item.year ?: name)
-                val yearDelta = if (inputYear != null && providerYear != null) {
-                    kotlin.math.abs(providerYear - inputYear)
-                } else null
-                val yearAdjust = when {
-                    inputYear == null || providerYear == null -> 0
-                    yearDelta == 0 -> 20
-                    yearDelta == 1 -> 8
-                    else -> -25
-                }
-                Pair(item, score + yearAdjust)
+            .filter { item ->
+                strictMovieTitleMatch(item.name?.trim().orEmpty(), parseYear(item.year ?: item.name.orEmpty()), item.tmdb,
+                    setOf(canonical), inputYear, normalizedTmdb)
             }
-            .sortedByDescending { it.second }
-            .toList()
-        val bestScore = scored.firstOrNull()?.second ?: return emptyList()
-        val minScore = maxOf(65, bestScore - 8)
-        return scored.takeWhile { it.second >= minScore }.map { it.first }
+            .sortedBy { item -> inputYear?.let { y -> parseYear(item.year ?: item.name.orEmpty())?.let { kotlin.math.abs(it - y) } } ?: 0 }
     }
 
     // ── Movie source cache (persistent, profile-scoped, 24h TTL) ────────────
@@ -13618,7 +13643,8 @@ class IptvRepository @Inject constructor(
     )
 
     private val iptvMovieSourcePrefs by lazy {
-        context.getSharedPreferences("iptv_movie_source_cache_v1", Context.MODE_PRIVATE)
+        // v2: v1 could hold fuzzy title matches ("Avengers" for "Avengers: Doomsday").
+        context.getSharedPreferences("iptv_movie_source_cache_v2", Context.MODE_PRIVATE)
     }
     private val iptvMovieSourcePrefsKey = "movie_source_map"
 

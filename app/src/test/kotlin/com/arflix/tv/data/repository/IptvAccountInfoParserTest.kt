@@ -156,4 +156,46 @@ class IptvAccountInfoParserTest {
             IptvAccountInfoParser.fingerprint(portal.copy(macAddress = "00:1A:79:AA:BB:CD"))
         )
     }
+
+    // ── Home subscription line ──
+
+    private fun xtream(expDate: String) = IptvAccountInfoParser.parseXtream(
+        """{"user_info":{"auth":1,"status":"Active","exp_date":$expDate}}""", "fp", now
+    )
+
+    @Test fun homeLineReadsExpDateInSecondsAndFormatsItInFrench() {
+        val end = ms(2027, 4, 12, 20)
+        val state = IptvAccountInfoParser.homeSubscription(listOf("fp" to xtream("\"${end / 1000}\"")), now)
+        assertEquals(HomeSubscription.Active(end), state)
+        assertEquals("12 avr. 2027", IptvAccountInfoParser.homeSubscriptionDate(end, java.util.Locale.FRANCE, utc))
+    }
+
+    @Test fun homeLineStates() {
+        fun home(info: IptvAccountInfo?, fingerprint: String = "fp") = IptvAccountInfoParser.homeSubscription(listOf(fingerprint to info), now)
+        // exp_date null / 0 / absent: unlimited, as in Settings.
+        assertEquals(HomeSubscription.Unlimited, home(xtream("null")))
+        assertEquals(HomeSubscription.Unlimited, home(xtream("0")))
+        assertEquals(HomeSubscription.Unlimited, home(xtream("\"0\"")))
+        // 7 days or less: ending soon; 8 days: active.
+        val soon = now + 7 * day + 60_000
+        assertEquals(HomeSubscription.EndingSoon(soon, 7), home(xtream("${soon / 1000}")))
+        val later = now + 8 * day + 60_000
+        assertEquals(HomeSubscription.Active(later), home(xtream("${later / 1000}")))
+        // Past date: expired.
+        val past = now - day
+        assertEquals(HomeSubscription.Expired(past), home(xtream("${past / 1000}")))
+        // No Xtream account, nothing stored, credentials changed since, or no answer: hidden.
+        assertEquals(HomeSubscription.Hidden, IptvAccountInfoParser.homeSubscription(emptyList(), now))
+        assertEquals(HomeSubscription.Hidden, home(null))
+        assertEquals(HomeSubscription.Hidden, home(xtream("null"), fingerprint = "other"))
+        assertEquals(HomeSubscription.Hidden, home(IptvAccountInfoParser.unavailable("fp", now)))
+    }
+
+    @Test fun homeLineShowsTheAccountThatNeedsAttentionFirst() {
+        val soon = now + 3 * day
+        val state = IptvAccountInfoParser.homeSubscription(
+            listOf("fp" to xtream("null"), "fp" to xtream("${(now + 90 * day) / 1000}"), "fp" to xtream("${soon / 1000}")), now
+        )
+        assertEquals(HomeSubscription.EndingSoon(soon, 3), state)
+    }
 }

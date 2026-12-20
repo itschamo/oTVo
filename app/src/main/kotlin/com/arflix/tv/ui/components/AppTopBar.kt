@@ -132,6 +132,8 @@ fun AppTopBar(
     clockFormat: String = "24h",
     syncStatus: com.arflix.tv.data.repository.CloudSyncStatus = com.arflix.tv.data.repository.CloudSyncStatus.NOT_SIGNED_IN,
     hasUpdateBadge: Boolean = false,
+    /** Home only: the IPTV subscription line under the date. */
+    subscription: com.arflix.tv.data.repository.HomeSubscription = com.arflix.tv.data.repository.HomeSubscription.Hidden,
     modifier: Modifier = Modifier
 ) {
     // No account badge: the pill starts at Search (screens pass hasProfile = false to the index helpers).
@@ -151,16 +153,18 @@ fun AppTopBar(
     }
 
     Box(modifier = modifier.testTag("app-topbar").fillMaxSize()) {
-        // ── Top right: time and short date only ──
-        Row(
+        // ── Top right: time and short date (Home: subscription line under them) ──
+        Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 22.dp, end = AppTopBarHorizontalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalAlignment = Alignment.End
         ) {
-            Text(text = currentTime, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
-            Text(text = currentDate, fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text = currentTime, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.9f))
+                Text(text = currentDate, fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+            }
+            SubscriptionLine(subscription)
         }
 
         // ── Left: floating navigation pill ──
@@ -187,6 +191,33 @@ fun AppTopBar(
             )
         }
     }
+}
+
+/** Discreet: same grey as the date while far from the end, orange within 7 days, red once expired. */
+@Composable
+private fun SubscriptionLine(subscription: com.arflix.tv.data.repository.HomeSubscription) {
+    val date = { ms: Long -> com.arflix.tv.data.repository.IptvAccountInfoParser.homeSubscriptionDate(ms) }
+    val (text, color) = when (subscription) {
+        com.arflix.tv.data.repository.HomeSubscription.Hidden -> return
+        com.arflix.tv.data.repository.HomeSubscription.Unlimited ->
+            stringResource(R.string.home_subscription_unlimited) to Color.White.copy(alpha = 0.5f)
+        is com.arflix.tv.data.repository.HomeSubscription.Active ->
+            stringResource(R.string.home_subscription_until, date(subscription.expiresAtMs)) to Color.White.copy(alpha = 0.5f)
+        is com.arflix.tv.data.repository.HomeSubscription.EndingSoon ->
+            stringResource(R.string.home_subscription_until, date(subscription.expiresAtMs)) to com.arflix.tv.ui.theme.WarningOrange
+        is com.arflix.tv.data.repository.HomeSubscription.Expired ->
+            (subscription.expiredAtMs?.let { stringResource(R.string.home_subscription_expired_on, date(it)) }
+                ?: stringResource(R.string.home_subscription_expired)) to com.arflix.tv.ui.theme.ErrorRed
+    }
+    Text(
+        text = text,
+        fontSize = 12.sp,
+        fontWeight = if (subscription is com.arflix.tv.data.repository.HomeSubscription.Active ||
+            subscription is com.arflix.tv.data.repository.HomeSubscription.Unlimited) FontWeight.Normal else FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier.padding(top = 2.dp).testTag("home-subscription")
+    )
 }
 
 @Composable

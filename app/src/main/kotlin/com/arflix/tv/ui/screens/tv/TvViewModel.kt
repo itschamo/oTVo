@@ -3,6 +3,8 @@ package com.arflix.tv.ui.screens.tv
 import com.arflix.tv.network.withIptvProviderRequestGuard
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.arflix.tv.R
@@ -198,10 +200,16 @@ class TvViewModel @Inject constructor(
     suspend fun cachedSportsMetadata() = sportsRepository.cachedMetadata()
     /** Last live-now scan ("live:sport" -> rows), shown at once when Live TV reopens. */
     internal var cachedLiveNowRows: com.arflix.tv.ui.screens.tv.live.LiveNowRows? = null
-    /** Last auto sort pass (ids only), shown at once when Live TV reopens; rescanned when its inputs change. */
+    /** Last auto sort pass (ids only), shown at once when Live TV reopens; also frozen on disk ([AutoSortFrozen]). */
     internal var cachedAutoSortRows: com.arflix.tv.ui.screens.tv.live.AutoSortRows? = null
-    /** iptv-org refreshes seen this session, part of the auto sort inputs. */
-    internal var autoSortCatalogVersion: Int = 0
+    /** Bumped by "Actualiser EPG": the only user action that computes the frozen auto sort again. */
+    internal var autoSortRecomputeRequest by androidx.compose.runtime.mutableIntStateOf(0)
+    internal var autoSortRecomputeHandled = 0
+    /** False until a playlist load has finished, and again while one runs: its channel count may still be provisional. */
+    internal var playlistSettled by androidx.compose.runtime.mutableStateOf(false)
+    internal fun readFrozenAutoSort(scopeKey: String) = com.arflix.tv.ui.screens.tv.live.AutoSortFrozen.read(context.filesDir, scopeKey)
+    internal fun writeFrozenAutoSort(rows: com.arflix.tv.ui.screens.tv.live.AutoSortRows) =
+        com.arflix.tv.ui.screens.tv.live.AutoSortFrozen.write(context.filesDir, rows)
     internal var cachedSportsCatalogue: com.arflix.tv.ui.screens.tv.live.SportsScheduleSnapshot? = null
     private var sportsBroadcasterIndexLoad: Pair<SportsBroadcasterIndexKey, Deferred<SportsBroadcasterIndex>>? = null
 
@@ -522,6 +530,7 @@ class TvViewModel @Inject constructor(
             epgRefreshJob?.cancel()
         }
 
+        playlistSettled = false
         refreshJob = viewModelScope.launch {
             val hasExistingChannels = _uiState.value.snapshot.channels.isNotEmpty()
             if (showLoading && !hasExistingChannels) {
@@ -703,6 +712,7 @@ class TvViewModel @Inject constructor(
         }.also { job ->
             job.invokeOnCompletion {
                 refreshJob = null
+                playlistSettled = !pendingForcedReload
                 if (pendingForcedReload) {
                     pendingForcedReload = false
                     refresh(force = true, showLoading = false, forceEpg = false)
@@ -1197,6 +1207,7 @@ class TvViewModel @Inject constructor(
 
     /** "Actualiser EPG" in the guide sidebar: full guide reload now, even while a channel plays. */
     fun refreshEpgNow() {
+        autoSortRecomputeRequest++
         startCompleteEpgBackfill(force = true, manual = true)
     }
 

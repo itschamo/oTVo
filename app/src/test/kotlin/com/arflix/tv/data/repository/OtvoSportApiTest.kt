@@ -44,6 +44,19 @@ class OtvoSportApiTest {
             .containsExactly(GuideSport.MMA, GuideSport.OTHER, GuideSport.MOTORSPORT).inOrder()
     }
 
+    @Test fun diskCopyKeepsCheckedSportsUntilAnHourAfterTheEnd() {
+        val raw = OtvoSportApi.parse("""{"matchs":[
+            ${match("PSG – Paris FC", "direct", true, true, "Ligue 1+")},
+            ${match("Biathlon : Coupe du monde", "direct", true, false, "L'Équipe", sport = "Biathlon")}
+        ]}""")
+        val end = start + OtvoSportApi.LIVE_MS + OtvoSportApi.KEEP_AFTER_END_MS
+        assertThat(OtvoSportApi.retained(raw, emptySet(), end - 1)).hasSize(2)
+        assertThat(OtvoSportApi.retained(raw, emptySet(), end)).isEmpty()
+        // Unchecked sports are never written to disk.
+        assertThat(OtvoSportApi.retained(raw, setOf(GuideSport.FOOTBALL.name), start).map { it.get("titre").asString })
+            .containsExactly("Biathlon : Coupe du monde")
+    }
+
     @Test fun oneEventPerMatchWithEveryChannelAndParisTime() {
         val events = OtvoSportApi.toArtwork(OtvoSportApi.parse(body), start - 3600_000L)
         assertThat(events).hasSize(3) // the 23:30 replay is its own airing

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import com.arflix.tv.data.model.MediaItem
 import com.arflix.tv.data.model.MediaType
+import com.arflix.tv.data.repository.IptvRepository
 import com.arflix.tv.data.repository.MediaRepository
 import com.arflix.tv.data.repository.TraktRepository
 import io.mockk.coEvery
@@ -106,6 +107,8 @@ class DiscoverGridTest {
 
     private val repository = mockk<MediaRepository>(relaxed = true)
     private val trakt = mockk<TraktRepository>(relaxed = true)
+    /** Provider VOD catalogue: every title by default, so the browse rows behave as before. */
+    private val iptv = mockk<IptvRepository>(relaxed = true)
     private val store = ViewModelStore()
     private lateinit var model: SearchViewModel
 
@@ -118,7 +121,8 @@ class DiscoverGridTest {
         coEvery { repository.getLogoUrl(any<MediaType>(), any()) } returns null
         coEvery { repository.discoverMovies(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns emptyList()
         coEvery { repository.discoverTv(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns emptyList()
-        model = SearchViewModel(repository, trakt, mockk(relaxed = true), mockk(relaxed = true))
+        coEvery { iptv.hasVodMatch(any(), any(), any(), any(), any()) } returns true
+        model = SearchViewModel(repository, trakt, mockk(relaxed = true), mockk(relaxed = true), iptvRepository = iptv)
         store.put("search", model)
     }
 
@@ -526,6 +530,20 @@ class DiscoverGridTest {
         state.discoverCategories.forEach { row ->
             assertEquals(listOf(true, false), row.items.map { it.isWatched })
         }
+    }
+
+    @Test fun browseRowsOnlyShowTitlesOfTheVodCatalogue() = runBlocking {
+        coEvery { iptv.hasVodMatch(any(), any(), any(), any(), any()) } answers { secondArg<Int?>() == 10 }
+        coEvery {
+            repository.discoverMovies(genres = null, page = any(), sortBy = any(), minVoteCount = any(), language = any(), year = any(), keywords = any(), releaseDateLte = any(), releaseDateGte = any(), minVoteAverage = any(), maxVoteAverage = any(), certificationCountry = any(), certificationLte = any(), primaryReleaseDateLte = any(), primaryReleaseDateGte = any())
+        } returns listOf(movie(9), movie(10))
+
+        model.toggleGenre(action)
+        model.toggleGenre(action)
+        val state = withTimeout(STATE_TIMEOUT_MS) { model.uiState.first { it.discoverCategories.isNotEmpty() } }
+
+        // "Trending" and the other TMDB rows keep the provider's title only.
+        state.discoverCategories.forEach { row -> assertEquals(listOf(10), row.items.map { it.id }) }
     }
 
     @Test fun returningToTheScreenBringsTheTicksUpToDate() = runBlocking {

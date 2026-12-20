@@ -34,6 +34,11 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   TV → chaînes (`enterChannels` : chaîne mémorisée, en cours ou 1re ; catégories si la liste est vide, puis les chaînes dès qu'elle arrive ; jamais « Outils EPG »), Recherche → barre de recherche, Films/Séries → 1re affiche. Une entrée dans une section avec un état restauré
   encore sur la pilule (`restoreState`) ramène aussi le focus au contenu (`LaunchedEffect(Unit)` dans Home/LiveTv/Search). Gauche au bord / Retour la réaffichent.
   Le contenu Accueil/TV commence encore à `SideNavContentStartPadding` (104 dp) ; Recherche/Films/Séries n'ont plus cette réserve : marges symétriques 28 dp (20 dp en hauteur compacte).
+- **Abonnement IPTV sur l'Accueil** (`AppTopBar.SubscriptionLine`, paramètre `subscription`, Accueil seulement) : ligne 12 sp sous l'heure/la date en haut à droite.
+  Source : infos de compte Xtream **déjà stockées** (`IptvRepository.observeHomeSubscription` = playlists actives Xtream + `observeAccountInfo`, empreinte vérifiée ;
+  aucune requête à l'ouverture), `user_info.exp_date` en **secondes** (`parseXtream`). `IptvAccountInfoParser.homeSubscription` : null/0 → « Abo. illimité »,
+  rien de stocké / pas de compte Xtream / sans réponse → ligne masquée, ≤ 7 j (`HOME_WARNING_DAYS`) → orange, expiré → rouge « Abo. expiré le … » ; plusieurs
+  comptes : celui à traiter d'abord. Date `homeSubscriptionDate` (« 12 avr. 2027 »). Test : `IptvAccountInfoParserTest`.
 - **Démarrage sur Accueil** (`MainActivity`, `LaunchedEffect(Unit)` près de `partnerRetry`) : une pile restaurée (redémarrage du processus) sur une autre
   section est ramenée à Accueil (hors Login/ProfileSelection/RemoteSetup) ; les liens lanceur/partenaire naviguent ensuite par-dessus.
 - **Catalogues sans carrousel** : le billboard Netflix (Top 10 en carrousel) et le réglage « Netflix style » sont supprimés
@@ -45,6 +50,12 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   L'Accueil TV utilise le Hero classique (`HomeHeroLayer`/`HeroSection`) qui suit l'affiche focalisée : fond, titre, année/durée/note, synopsis 2-3 lignes ;
   il est dessiné sous les rangées et la barre ; en LITE, pas d'image de fond plein écran (Accueil et Films/Séries), seulement le dégradé. Rangées TV à 92 % (`HOME_TV_ROW_SCALE`). Scrims Hero (Brush simples, sans flou) : noir quasi opaque à gauche (~70 % de la largeur) **derrière le titre/synopsis seulement** (effacé en `BlendMode.DstOut` de 46 à 60 % de la hauteur), plus de scrim bas : fond 100 % transparent derrière les rangées de vignettes (l'image du Hero reste visible) ; `BrowseHeroBackdrop` (Films/Séries) inchangé.
   Bande-annonce miniature (carte focalisée et Hero) : **son activé par défaut** (`trailer_sound_enabled` absent = `TRAILER_SOUND_DEFAULT` (vrai, util/HomePresentationMigration.kt, seule valeur par défaut lue partout), Réglages > « Son des bandes-annonces » pour couper ; un choix « Off » déjà enregistré reste respecté) ; le lecteur du `TrailerPlaybackPool` prend le focus audio (`setAudioAttributes(USAGE_MEDIA, true)`). Titre de secours : `heightIn(min)` + `lineHeight` explicite (pas de rognage). Films/Séries : Hero `BrowseHero` = toujours la vignette focalisée (titre/note immédiats, `heroItem = focusedRowItem`) ; seuls l'image de fond et les détails TMDB attendent `HERO_DEBOUNCE_MS` (`restingHeroItem`), et le fond n'affiche jamais l'image d'un autre titre (dégradé seul en attendant).
+  **Rangées TMDB strictement VOD** (`SearchViewModel.buildRow` → `isInProviderVod` → `IptvRepository.hasVodMatch`) : Tendances, Populaires cette année,
+  Mieux notés, Pépites, Derniers épisodes ne gardent que les titres du catalogue VOD chargé (3 pages TMDB max pour remplir 20 cartes ; sans VOD, rangée absente).
+  Correspondance TMDB ↔ VOD stricte (`strictMovieTitleMatch`) : ID TMDB/IMDb, sinon clé de titre canonique **exacte** + année ±1 si connue, jamais une
+  entrée portant un autre ID TMDB ; plus de score flou pour les films (index Xtream `findMovieCandidatesIndexed` et Stalker `matchStalkerVodItems`,
+  le flou reste pour les séries) : « Avengers: Doomsday » ≠ « Avengers », pas de film approximatif lancé. Cache des sources `iptv_movie_source_cache_v2`
+  (v1 pouvait garder des correspondances floues). Test : `IptvRepositoryStalkerVodTest`.
   Plus de rangée TMDB « New Releases / Nouvelles sorties » (ni chaîne `search_row_new_releases`, ni catalogue `new_releases`) : les nouveautés sont la rangée fournisseur « Nouveautés » (`IPTV_NEW_ROW_TITLE`), **toujours rangée 0**, puis rangée 1 fixe : Films = Trending, Séries = « Derniers épisodes » (`LATEST_EPISODES_ROW_TITLE`, TMDB `air_date` des 14 derniers jours) ; puis Popular This Year, Top Rated, Hidden Gems. Ces deux rangées sont épinglées dans `browseCategories` (la disposition enregistrée ne réordonne que les suivantes, Monter/Descendre sur elles est sans effet ; Masquer reste respecté) ; Historique ou une catégorie fournisseur ouverte passent encore devant.
 - **Sports** : onglet dédié (`SideNavigation.pendingSports` → `SPORTS_GUIDE_CATEGORY`) ; TV et Sports partagent la route `tv` (état restauré, `sportsSelected` saveable) : `navigateTopLevel(tv)` pose `SideNavigation.pendingTvGuide` (hors Sports), que `LiveTvScreen` consomme pour quitter une vue Sports restaurée vers les catégories, pas d'entrée « Sports » dans la barre de catégories TV.
   `LiveNowSection.Sport` reste un classificateur caché (évite que le sport tombe en Divertissement).
@@ -156,8 +167,11 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   Statut : `live` si direct et commencé depuis < 3 h (`LIVE_MS`, l'API n'a pas d'heure de fin), `finished` après 3 h, sinon `scheduled`.
   `thumb_url` = image de la carte, `logos.domicile/exterieur` = badges face à face ; libellés français mappés vers `GuideSport` (`sportLabel` : Foot, Basket…).
   OkHttp `callTimeout` 15 s (hébergeur en veille), rafraîchi toutes les 10 min (60 s après un échec), copie disque `cacheDir/otvo_sport_matchs.json`
-  (24 h, servie hors ligne) + son ETag `otvo_sport_matchs.etag` : `If-None-Match` envoyé seulement avec une copie en main, `304` = copie gardée
-  (date du fichier rafraîchie), rien téléchargé ni analysé ;
+  = **sports cochés seulement**, chaque événement gardé jusqu'à sa fin estimée + 1 h (`retained` : dernier passage + `LIVE_MS` + `KEEP_AFTER_END_MS`),
+  purge à chaque lecture/écriture, plus d'âge global de 24 h ; un échec réseau garde la copie. `otvo_sport_matchs.etag` = ETag puis (2e ligne)
+  les sports absents de la copie : `If-None-Match` envoyé seulement si la copie couvre les sports cochés, recocher un sport absent force une
+  requête sans ETag (`matchesHidden`) ; `304` = copie gardée, rien téléchargé ni analysé. `LiveTvScreen` affiche `cachedSportsMetadata()` dès
+  l'ouverture, avant le snapshot IPTV et le scan réseau (qui met à jour ensuite). Test : `OtvoSportApiTest.diskCopyKeepsCheckedSportsUntilAnHourAfterTheEnd` ;
   rediffusions regroupées par le serveur (`diffusions`) : `toArtwork` montre le passage en cours (3 h), sinon le prochain, sinon le dernier
   (statut `live` seulement si ce passage est un direct, chaînes de ce seul passage) ; les autres passages à venir → `SportsFixture.airings`
   (affichage seul), ligne « Autres diffusions : … » sur la fiche (`live_sports_other_airings`, 6 max) ; sports décochés filtrés, tout décoché = aucune requête. Carte : badge = nom du 1er diffuseur oTVo (`fixture.id` `otvo:`),
@@ -234,8 +248,8 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   seul « Canal+ » exact est Généraliste, ses déclinaisons vont en Cinéma/Séries/Sports ; Téva, Paris Première, RTL9, AB1, TV5 Monde, Comédie+… = Généraliste)
   → **signal 2** mots-clés du groupe fournisseur d'origine puis de la `<category>` EPG du programme en cours (`classifyAutoSortText`)
   → **signal 3** catégorie iptv-org (`IptvOrgCatalog`, `channels.json` lu en streaming, pays de la langue seulement, cache disque
-  `filesDir/iptv_org_*.json` TTL 7 j ; `refreshIptvOrgCategories` jamais en LITE, échec/hors ligne silencieux, puis `autoSortCatalogVersion++` relance
-  le tri ; le scan ne lit que le cache) → Autres. EPG et iptv-org ne sont consultés que pour les chaînes restées en Autres ; tout tourne sur IO.
+  `filesDir/iptv_org_*.json` TTL 7 j ; `refreshIptvOrgCategories` jamais en LITE, échec/hors ligne silencieux, sans relancer
+  le tri figé ; le scan ne lit que le cache) → Autres. EPG et iptv-org ne sont consultés que pour les chaînes restées en Autres ; tout tourne sur IO.
   Panneau TV (`CategorySidebar`) : « Actualiser EPG » = pilule à liseré accent (`SidebarRow(outlined = true)`) ; avec « Toutes les chaînes » et la bascule
   « Catégories dynamiques EPG » (+ descriptif), elle est repliée derrière la ligne « Outils EPG » (flèche v/^, `epgToolsOpen`, fermée par défaut, OK déplie/replie),
   placée après Favoris/sections `live:*` et avant le tri auto ; repliée, cette ligne porte le focus de la catégorie cachée sélectionnée. Titre `EPG Dynamique` au-dessus de la 1re section `live:*` ;
@@ -249,8 +263,12 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   et mémorise `classifyAutoSortText(group)` par groupe.
   Scan unique (Default, `visitStoredChannelLabels` + chaînes en mémoire) à l'activation ou au changement de ses entrées. Test : `LiveAutoSortTest`.
   `AutoSortRows` ne garde que des **ids** par groupe (+ chaînes déjà en mémoire) : le groupe ouvert est lu dans le store à la sélection
-  (`loadAutoSortChannels`), jamais toute la langue. Résultat gardé dans `TvViewModel.cachedAutoSortRows` (comme `cachedLiveNowRows`) ;
-  `inputKey` (périmètre, filtres, version iptv-org `TvViewModel.autoSortCatalogVersion`, nombre de chaînes, langue) : mêmes entrées → pas de nouveau scan,
+  (`loadAutoSortChannels`), jamais toute la langue. Résultat gardé dans `TvViewModel.cachedAutoSortRows` (comme `cachedLiveNowRows`) **et figé
+  sur disque** (`AutoSortFrozen`, `filesDir/auto_sort_<hash périmètre>.json` : ids + variantes, jamais de chaînes ni d'EPG ; `withMemory` redonne
+  ensuite les chaînes en mémoire des petites listes) : relu tel quel au lancement / à l'ouverture de la TV. Recalcul **uniquement** sans fichier figé,
+  sur « Actualiser EPG » (`TvViewModel.refreshEpgNow` → `autoSortRecomputeRequest`) ou si la playlist/les filtres changent : `inputKey` (périmètre,
+  filtres, nombre de chaînes, langue), **seulement une fois le chargement de la playlist terminé** (`TvViewModel.playlistSettled`, faux tant
+  qu'aucun `refresh` n'a abouti et pendant chacun : un nombre de chaînes provisoire ne relance jamais le tri) ; règle `autoSortNeedsPass`. Le rafraîchissement iptv-org ne relance plus le tri (lu au prochain recalcul) ;
   un simple rechargement du snapshot n'en relance pas. Préférence lue en `Boolean?` (`autoSortPref`) : tant qu'elle vaut `null`, une catégorie
   `auto:*` restaurée n'est pas ramenée à « all » et le cache n'est pas vidé.
 - **Déplacement de chaînes (TV, appui long OK → `ChannelContextMenu`)** : « Déplacer la chaîne » (TiviMate, `ChannelMoveSession`) marche dans
@@ -355,7 +373,9 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
   et passe seul. Lot ciblé des fonctions récentes :
   `--tests "com.arflix.tv.util.FuzzySearchTest" --tests "com.arflix.tv.data.repository.SportsRemindersTest" --tests "com.arflix.tv.ui.screens.tv.live.EpgProgramActionsTest"
   --tests "com.arflix.tv.ui.screens.tv.live.EpgGridActionTest" --tests "com.arflix.tv.ui.screens.search.*" --tests "com.arflix.tv.data.repository.OtvoSportApiTest"
-  --tests "com.arflix.tv.ui.screens.tv.live.ApiSportsCatalogueTest" --tests "com.arflix.tv.util.HomePresentationMigrationTest"` (+ `HomeProfilePreferencesTest` seul).
+  --tests "com.arflix.tv.ui.screens.tv.live.ApiSportsCatalogueTest" --tests "com.arflix.tv.util.HomePresentationMigrationTest"
+  --tests "com.arflix.tv.ui.screens.tv.live.LiveAutoSortTest" --tests "com.arflix.tv.data.repository.IptvRepositoryStalkerVodTest" --tests "com.arflix.tv.data.repository.IptvAccountInfoParserTest"` (+ `HomeProfilePreferencesTest` seul).
+  Échecs connus hors code : `SaferAddonSyncAndVodCatalogTest` (2 tests add-ons, échouent aussi avant les changements du 2026-12-20).
   Une date de fixture ne doit jamais dépendre de l'horloge réelle (`ReleaseCalendarRepositoryTest` figé dans son mois de fixture).
 - Navigation : `Sidebar.kt` ne contient plus que l'enum `SidebarItem` (l'ancien composable `Sidebar` est supprimé ; la pilule est `AppTopBar`).
 - Code mort retiré après l'audit du 2026-12-03 (tag de sauvegarde `backup/avant-audit-2026-12-03`) : ne pas recréer `TopBarClock`,

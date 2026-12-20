@@ -835,6 +835,7 @@ fun HomeScreen(
     // ViewModel's TMDB/Trakt refresh pushes don't drive recompositions behind
     // an invisible UI.
     val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val homeSubscription by viewModel.homeSubscription.collectAsStateWithLifecycle()
     val rawHomeWatchlistItems by viewModel.homeWatchlistItems.collectAsStateWithLifecycle()
     val kidsFilterState by viewModel.kidsFilterState.collectAsStateWithLifecycle()
     // A kids profile sees Home age-filtered; any other profile gets the state unchanged.
@@ -1613,6 +1614,7 @@ fun HomeScreen(
             currentProfile = currentProfile,
             profileCount = profileCount,
             clockFormat = uiState.clockFormat,
+            subscription = homeSubscription,
             syncStatus = uiState.syncStatus,
             hasUpdateBadge = uiState.hasUpdateBadge,
             categoryHasMoreMap = uiState.categoryHasMoreMap,
@@ -2548,6 +2550,7 @@ internal fun HomeInputLayer(
     currentProfile: com.arflix.tv.data.model.Profile?,
     profileCount: Int = 1,
     clockFormat: String = "24h",
+    subscription: com.arflix.tv.data.repository.HomeSubscription = com.arflix.tv.data.repository.HomeSubscription.Hidden,
     syncStatus: com.arflix.tv.data.repository.CloudSyncStatus = com.arflix.tv.data.repository.CloudSyncStatus.NOT_SIGNED_IN,
     hasUpdateBadge: Boolean = false,
     categoryHasMoreMap: Map<String, Boolean> = emptyMap(),
@@ -3081,7 +3084,8 @@ internal fun HomeInputLayer(
                 focusedIndex = focusState.sidebarFocusIndex,
                 showCompactRail = true,
                 clockFormat = clockFormat,
-                hasUpdateBadge = hasUpdateBadge
+                hasUpdateBadge = hasUpdateBadge,
+                subscription = subscription
             )
         }
     }

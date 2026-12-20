@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.onEach
@@ -405,6 +406,10 @@ class HomeViewModel @Inject constructor(
     private val kidsContentFilter: KidsContentFilter,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+    /** Xtream subscription line under the Home clock: stored account infos only, no request when Home opens. */
+    val homeSubscription: StateFlow<com.arflix.tv.data.repository.HomeSubscription> = iptvRepository.observeHomeSubscription()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), com.arflix.tv.data.repository.HomeSubscription.Hidden)
+
     /**
      * True once, on a device with no IPTV source saved yet: Home then offers the remote setup.
      * Marked as offered right away so Skip (or Back) never brings it back.

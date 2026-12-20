@@ -1672,6 +1672,10 @@
     <string name="iptv_account_unlimited">Illimité</string>
     <string name="iptv_account_expired">Expiré</string>
     <string name="iptv_account_until">jusqu\'au %1$s</string>
+    <string name="home_subscription_until">Abo. jusqu\'au %1$s</string>
+    <string name="home_subscription_unlimited">Abo. illimité</string>
+    <string name="home_subscription_expired">Abo. expiré</string>
+    <string name="home_subscription_expired_on">Abo. expiré le %1$s</string>
     <string name="iptv_account_since">depuis le %1$s</string>
     <string name="iptv_account_no_info">Aucune info de compte</string>
     <string name="iptv_account_streams">%1$d flux</string>

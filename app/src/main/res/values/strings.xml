@@ -929,6 +929,10 @@
     <string name="iptv_account_unlimited">Unlimited</string>
     <string name="iptv_account_expired">Expired</string>
     <string name="iptv_account_until">until %1$s</string>
+    <string name="home_subscription_until">Sub. until %1$s</string>
+    <string name="home_subscription_unlimited">Sub. unlimited</string>
+    <string name="home_subscription_expired">Sub. expired</string>
+    <string name="home_subscription_expired_on">Sub. expired %1$s</string>
     <string name="iptv_account_since">since %1$s</string>
     <string name="iptv_account_no_info">No account info</string>
     <string name="iptv_account_streams">%1$d streams</string>

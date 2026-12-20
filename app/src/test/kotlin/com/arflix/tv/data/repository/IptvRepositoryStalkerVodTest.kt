@@ -168,6 +168,33 @@ class IptvRepositoryStalkerVodTest {
         )
     }
 
+    // ── Strict title match (movies) ───────────────────────────────────────
+
+    @Test
+    fun `avengers doomsday is never played for avengers`() {
+        val repository = newRepository()
+        val items = listOf(item("doom", "Avengers: Doomsday (2026)", year = "2026"))
+
+        // With and without years, and the other way round: a longer title is another film.
+        assertTrue(repository.matchStalkerVodItems(items, "avengers", normalizedTmdb = null, inputYear = 2012).isEmpty())
+        assertTrue(repository.matchStalkerVodItems(listOf(item("doom", "Avengers: Doomsday")), "avengers", null, null).isEmpty())
+        assertTrue(
+            repository.matchStalkerVodItems(listOf(item("avg", "Avengers (2012)", year = "2012")),
+                IptvTitleNormalizer.normalize("Avengers: Doomsday"), null, 2026).isEmpty()
+        )
+        assertEquals(listOf("doom"),
+            repository.matchStalkerVodItems(items, IptvTitleNormalizer.normalize("Avengers: Doomsday"), null, 2026).map { it.id })
+    }
+
+    @Test
+    fun `a title match needs the year within one and no other tmdb id`() {
+        val repository = newRepository()
+        assertEquals(listOf("1"), repository.matchStalkerVodItems(listOf(item("1", "Dune", year = "2020")), "dune", null, 2021).map { it.id })
+        assertTrue(repository.matchStalkerVodItems(listOf(item("1", "Dune", year = "2019")), "dune", null, 2021).isEmpty())
+        // The portal names another film: the same title is not enough.
+        assertTrue(repository.matchStalkerVodItems(listOf(item("1", "Dune", year = "2021", tmdbId = "841")), "dune", "438631", 2021).isEmpty())
+    }
+
     // ── Query planning ────────────────────────────────────────────────────
 
     @Test

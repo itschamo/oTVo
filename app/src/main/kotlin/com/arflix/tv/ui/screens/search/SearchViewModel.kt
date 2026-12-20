@@ -114,6 +114,9 @@ enum class SortOption(val label: String, val apiValue: String) { POPULAR("Popula
 
 /** A filter change loads straight away (E4) — debounced so two quick taps cost one load. */
 private const val DISCOVER_FILTER_DEBOUNCE_MS = 350L
+/** TMDB pages a browse row reads at most to find 20 titles of the provider's VOD catalogue. */
+private const val VOD_ROW_TMDB_PAGES = 3
+
 /** Same floor the "Trending" row uses when the user has not set one: keeps single-vote entries out. */
 private const val DISCOVER_GRID_MIN_VOTES = 50
 /**
@@ -627,16 +630,33 @@ class SearchViewModel @Inject constructor(
 
     private suspend fun buildRow(title: String, request: DiscoverRequest): Category? {
         return try {
-            val items = fetchDiscoverPage(request)
+            // Strictly VOD: only titles of the loaded provider catalogue (hasVodMatch: TMDB/IMDb id, else exact title
+            // + year), a few TMDB pages deep so the row still fills up. No VOD source = no TMDB row.
+            val items = LinkedHashMap<String, MediaItem>()
+            for (page in request.page until request.page + VOD_ROW_TMDB_PAGES) {
+                val fetched = fetchDiscoverPage(request.copy(page = page))
+                fetched.forEach { item -> if ("${item.mediaType}_${item.id}" !in items && isInProviderVod(item)) items["${item.mediaType}_${item.id}"] = item }
+                if (items.size >= 20 || fetched.isEmpty()) break
+            }
             if (items.isEmpty()) null
             else Category(
                 id = "${request.type}_${title}_${request.genres}_${request.page}",
                 title = title,
-                items = items.take(20)
+                items = items.values.take(20)
             )
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { null }
     }
+
+    private suspend fun isInProviderVod(item: MediaItem): Boolean = try {
+        iptvRepository?.hasVodMatch(
+            mediaType = item.mediaType,
+            tmdbId = item.id.takeIf { it > 0 },
+            imdbId = item.homeServerImdbId,
+            title = item.title,
+            year = item.year.take(4).toIntOrNull()
+        ) == true
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { false }
 
     /**
      * Everything one discover request needs, in one object.

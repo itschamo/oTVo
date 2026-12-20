@@ -38,8 +38,9 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
     /** ETag of the listing in [disk]: an unchanged listing answers 304, nothing downloaded or parsed. */
     private val etagFile = File(context.cacheDir, "otvo_sport_matchs.etag")
     @Volatile private var matches: List<JsonObject>? = null
+    /** Sports missing from [matches] because the disk copy keeps only the checked ones (empty = full listing). */
+    private var matchesHidden: Set<String> = emptySet()
     private var nextFetch = 0L
-    private var lastSuccess = 0L
 
     /** Memory or disk copy, no request. */
     suspend fun peek(): List<SportsEventArtwork> = withContext(Dispatchers.IO) {
@@ -48,14 +49,17 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
     }
 
     suspend fun load(): List<SportsEventArtwork> = withContext(Dispatchers.IO) {
-        if (SportsSelection.allHidden(SportsSelection.hidden(context))) return@withContext emptyList()
+        val hidden = SportsSelection.hidden(context)
+        if (SportsSelection.allHidden(hidden)) return@withContext emptyList()
         mutex.withLock {
             readDisk()
+            // A sport checked again is absent from the trimmed copy: fetch now, without the ETag of that copy.
+            val covers = hidden.containsAll(matchesHidden)
             val now = android.os.SystemClock.elapsedRealtime()
-            if (now >= nextFetch) {
-                val known = matches?.takeIf { it.isNotEmpty() }
+            if (now >= nextFetch || !covers) {
+                val known = matches?.takeIf { it.isNotEmpty() && covers }
                 // Only with a copy to fall back on: a 304 without one would leave the screen empty.
-                val tag = known?.let { runCatching { etagFile.readText().trim() }.getOrNull()?.takeIf { it.isNotEmpty() } }
+                val tag = known?.let { runCatching { etagFile.readLines().firstOrNull()?.trim() }.getOrNull()?.takeIf { it.isNotEmpty() } }
                 var newTag: String? = null
                 val fetched = runCatching {
                     val request = Request.Builder().url(ENDPOINT).get().apply { tag?.let { header("If-None-Match", it) } }.build()
@@ -69,13 +73,16 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
                     }
                 }.getOrNull()
                 if (fetched != null) {
-                    matches = fetched; lastSuccess = System.currentTimeMillis()
-                    if (fetched === known) runCatching { disk.setLastModified(lastSuccess) } // still fresh for STALE_MS
-                    else runCatching {
-                        disk.writeText(JsonArray().apply { fetched.forEach(::add) }.toString())
-                        newTag?.let(etagFile::writeText) ?: etagFile.delete()
+                    if (fetched !== known) matchesHidden = emptySet() // a 304 keeps the trimmed copy as it is
+                    matches = fetched
+                    // Disk: checked sports only, until their end + 1 h (expired ones purged at each write).
+                    runCatching {
+                        disk.writeText(JsonArray().apply { retained(fetched, hidden, System.currentTimeMillis()).forEach(::add) }.toString())
+                        // ETag, then the sports left out of the disk copy.
+                        etagFile.writeText("${(if (fetched === known) tag else newTag).orEmpty()}\n${(hidden + matchesHidden).sorted().joinToString(",")}")
                     }
-                } else if (System.currentTimeMillis() - lastSuccess > STALE_MS) matches = emptyList()
+                }
+                // A failure keeps the copy: each event leaves it on its own at end + 1 h.
                 nextFetch = now + if (fetched == null) 60_000L else 10 * 60_000L
             }
         }
@@ -85,9 +92,11 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
     private fun readDisk() {
         if (matches != null) return
         matches = runCatching {
-            if (disk.exists() && System.currentTimeMillis() - disk.lastModified() < STALE_MS && disk.length() <= MAX_BYTES) {
-                lastSuccess = disk.lastModified()
-                JsonParser.parseString(disk.readText()).asJsonArray.mapNotNull { it as? JsonObject }
+            if (disk.exists() && disk.length() <= MAX_BYTES) {
+                // Sports unchecked when the copy was written are not in it (second line of the ETag file).
+                matchesHidden = runCatching { etagFile.readLines().getOrNull(1) }.getOrNull()
+                    ?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: SportsSelection.hidden(context)
+                retained(JsonParser.parseString(disk.readText()).asJsonArray.mapNotNull { it as? JsonObject }, emptySet(), System.currentTimeMillis())
             } else null
         }.getOrNull()
     }
@@ -103,9 +112,10 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
         const val SOURCE = "oTVo"
         const val FIXTURE_PREFIX = "otvo:"
         private const val MAX_BYTES = 6_000_000L
-        private const val STALE_MS = 24 * 3600_000L
         // shortcut: the listing has no end time, a broadcast counts as live for 3 h; use an API end time if one is added.
         const val LIVE_MS = 3 * 3600_000L
+        /** A cached event stays one hour past its (estimated) end. */
+        const val KEEP_AFTER_END_MS = 3600_000L
         private val PARIS: ZoneId = ZoneId.of("Europe/Paris")
 
         // French listing labels to the English terms GuideSport recognises; others stay as they are (Other sports).
@@ -126,6 +136,19 @@ class OtvoSportApi @Inject constructor(client: OkHttpClient, @ApplicationContext
             JsonParser.parseString(body).asJsonObject.getAsJsonArray("matchs").take(5000).mapNotNull { raw ->
                 (raw as? JsonObject)?.takeIf { it.text("type") != "emission" }
             }
+
+        /**
+         * What the disk copy keeps: events of checked sports whose last airing has not ended an hour ago
+         * (end = start + [LIVE_MS]); unreadable entries are dropped.
+         */
+        fun retained(raw: List<JsonObject>, hidden: Set<String>, now: Long): List<JsonObject> = raw.filter { item ->
+            runCatching {
+                val last = (item.get("diffusions") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let { d -> airing(d, false).start } }
+                    ?.maxOrNull() ?: airing(item, true).start
+                now < last + LIVE_MS + KEEP_AFTER_END_MS &&
+                    (hidden.isEmpty() || SportsSelection.sportOf(sportLabel(item.text("sport").orEmpty()), item.text("competition")) !in hidden)
+            }.getOrDefault(false)
+        }
 
         fun sportLabel(sport: String): String {
             val key = java.text.Normalizer.normalize(sport, java.text.Normalizer.Form.NFD)

@@ -121,4 +121,34 @@ class LiveAutoSortTest {
         assertThat(rows.representativeId("sd")).isEqualTo("fhd")
         assertThat(rows.representativeId("uhd")).isEqualTo("uhd")
     }
+
+    @Test
+    fun frozenSortIgnoresProvisionalChannelCounts() {
+        val frozen = AutoSortRows("p1|all", mapOf("auto:general" to listOf("tf1")), emptyMap(), inputKey = "p1|all|1200")
+        // Same inputs: never computed again.
+        assertThat(autoSortNeedsPass(frozen, "p1|all", "p1|all|1200", manual = false, playlistSettled = true)).isFalse()
+        // Another count while the playlist still loads: provisional, the frozen sort stays.
+        assertThat(autoSortNeedsPass(frozen, "p1|all", "p1|all|350", manual = false, playlistSettled = false)).isFalse()
+        // The load has finished with another count: the playlist changed.
+        assertThat(autoSortNeedsPass(frozen, "p1|all", "p1|all|1250", manual = false, playlistSettled = true)).isTrue()
+        // "Actualiser EPG", or nothing frozen for this profile/source.
+        assertThat(autoSortNeedsPass(frozen, "p1|all", "p1|all|350", manual = true, playlistSettled = false)).isTrue()
+        assertThat(autoSortNeedsPass(AutoSortRows.Empty, "p1|all", "p1|all|350", manual = false, playlistSettled = false)).isTrue()
+        assertThat(autoSortNeedsPass(frozen, "p2|all", "p2|all|1200", manual = false, playlistSettled = false)).isTrue()
+    }
+
+    @Test
+    fun frozenSortRoundTripsIdsOnlyAndRejectsAnotherScope() {
+        val rows = AutoSortRows(
+            scopeKey = "p1|all",
+            ids = linkedMapOf("auto:general" to listOf("tf1", "m6"), "auto:sports" to listOf("bein1")),
+            variants = mapOf("tf1" to listOf("tf1", "tf1hd")),
+            inputKey = "p1|all|0|0|0|1200|false|fr",
+        )
+        val restored = AutoSortFrozen.decode(AutoSortFrozen.encode(rows), "p1|all")
+        assertThat(restored).isEqualTo(rows)
+        assertThat(restored!!.ids.keys).containsExactly("auto:general", "auto:sports").inOrder()
+        assertThat(AutoSortFrozen.decode(AutoSortFrozen.encode(rows), "p2|all")).isNull()
+        assertThat(AutoSortFrozen.decode("not json", "p1|all")).isNull()
+    }
 }

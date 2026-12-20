@@ -309,6 +309,66 @@ internal fun autoSortCategories(ids: Map<String, List<String>>): List<LiveCatego
     }
 
 /** Channels of [ids] in that order (IO): in-memory ones as they are, the rest from the store in one query. */
+/**
+ * The auto sort frozen on disk (`filesDir/auto_sort_<scope>.json`, group -> ids and variants only, never channels or EPG):
+ * read as is at launch; computed again only on "Actualiser EPG", without a file, or when the playlist/filters change ([AutoSortRows.inputKey]).
+ */
+internal object AutoSortFrozen {
+    private fun file(dir: java.io.File, scopeKey: String) = java.io.File(dir, "auto_sort_${Integer.toHexString(scopeKey.hashCode())}.json")
+
+    fun encode(rows: AutoSortRows): String = com.google.gson.JsonObject().apply {
+        addProperty("scopeKey", rows.scopeKey)
+        addProperty("inputKey", rows.inputKey)
+        add("ids", encodeMap(rows.ids))
+        add("variants", encodeMap(rows.variants))
+    }.toString()
+
+    fun decode(text: String, scopeKey: String): AutoSortRows? = runCatching {
+        val o = com.google.gson.JsonParser.parseString(text).asJsonObject
+        if (o.get("scopeKey")?.asString != scopeKey) return@runCatching null
+        AutoSortRows(scopeKey, decodeMap(o.getAsJsonObject("ids")), decodeMap(o.getAsJsonObject("variants")),
+            inputKey = o.get("inputKey")?.asString.orEmpty())
+    }.getOrNull()
+
+    fun read(dir: java.io.File, scopeKey: String): AutoSortRows? =
+        runCatching { file(dir, scopeKey).takeIf { it.exists() }?.readText() }.getOrNull()?.let { decode(it, scopeKey) }
+
+    fun write(dir: java.io.File, rows: AutoSortRows) {
+        runCatching {
+            val target = file(dir, rows.scopeKey)
+            val tmp = java.io.File(dir, target.name + ".tmp")
+            tmp.writeText(encode(rows))
+            if (!tmp.renameTo(target)) { target.delete(); tmp.renameTo(target) }
+        }
+    }
+
+    private fun encodeMap(map: Map<String, List<String>>) = com.google.gson.JsonObject().apply {
+        map.forEach { (key, ids) -> add(key, com.google.gson.JsonArray().apply { ids.forEach(::add) }) }
+    }
+
+    private fun decodeMap(o: com.google.gson.JsonObject?): Map<String, List<String>> =
+        o?.entrySet()?.associate { (key, value) -> key to value.asJsonArray.map { it.asString } }.orEmpty()
+}
+
+/**
+ * Whether the auto sort runs a pass: always on "Actualiser EPG" ([manual]) or without a frozen sort for [scopeKey];
+ * changed inputs (channel count, filters) only once the playlist load has finished ([playlistSettled]),
+ * never on the provisional count of a load in progress.
+ */
+internal fun autoSortNeedsPass(frozen: AutoSortRows, scopeKey: String, inputKey: String, manual: Boolean, playlistSettled: Boolean): Boolean = when {
+    manual -> true
+    frozen.scopeKey != scopeKey || frozen.inputKey.isEmpty() -> true
+    frozen.inputKey == inputKey -> false
+    else -> playlistSettled
+}
+
+/** Rows read from disk, with the grouped channels already in memory (small playlists the store does not hold). */
+internal fun AutoSortRows.withMemory(channels: List<EnrichedChannel>): AutoSortRows {
+    if (inMemory.isNotEmpty() || channels.isEmpty()) return this
+    val grouped = ids.values.flatMapTo(HashSet()) { it }
+    return copy(inMemory = channels.filter { it.id in grouped }.associateBy { it.id }).takeIf { it.inMemory.isNotEmpty() } ?: this
+}
+
 internal fun loadAutoSortChannels(repository: IptvRepository, rows: AutoSortRows, ids: List<String>): List<EnrichedChannel> {
     val missing = ids.filterNot { it in rows.inMemory }
     val loaded = if (missing.isEmpty()) emptyMap() else {

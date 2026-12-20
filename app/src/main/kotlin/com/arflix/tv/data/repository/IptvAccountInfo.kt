@@ -56,6 +56,16 @@ sealed class IptvAccountBadge {
     data object Unavailable : IptvAccountBadge()
 }
 
+/** The subscription line under the Home clock; [Hidden] when no Xtream account reported an end date or "unlimited". */
+sealed class HomeSubscription {
+    data object Hidden : HomeSubscription()
+    data object Unlimited : HomeSubscription()
+    data class Active(val expiresAtMs: Long) : HomeSubscription()
+    /** [IptvAccountInfoParser.HOME_WARNING_DAYS] days or less left. */
+    data class EndingSoon(val expiresAtMs: Long, val daysLeft: Int) : HomeSubscription()
+    data class Expired(val expiredAtMs: Long?) : HomeSubscription()
+}
+
 /**
  * Pure parsing and classification for [IptvAccountInfo], kept free of Android
  * and network code so every provider shape is unit-testable.
@@ -222,6 +232,38 @@ object IptvAccountInfoParser {
             }
         }
     }
+
+    const val HOME_WARNING_DAYS = 7
+
+    /**
+     * Home line from the stored Xtream infos (fingerprint of each enabled Xtream playlist to its stored info; never a
+     * request). An info whose fingerprint no longer matches, or that reported nothing, is skipped; of several
+     * accounts the one that needs attention first wins (expired, then the earliest end, unlimited last).
+     */
+    fun homeSubscription(accounts: List<Pair<String, IptvAccountInfo?>>, nowMs: Long): HomeSubscription =
+        accounts.mapNotNull { (fingerprint, info) ->
+            when (val badge = info?.takeIf { it.sourceFingerprint == fingerprint }?.let { badge(it, nowMs) }) {
+                null, IptvAccountBadge.Unavailable -> null
+                IptvAccountBadge.Unlimited -> HomeSubscription.Unlimited
+                is IptvAccountBadge.Expired -> HomeSubscription.Expired(badge.expiredAtMs)
+                is IptvAccountBadge.Ok -> homeActive(badge.expiresAtMs, badge.daysLeft)
+                is IptvAccountBadge.Warning -> homeActive(badge.expiresAtMs, badge.daysLeft)
+            }
+        }.minByOrNull {
+            when (it) {
+                is HomeSubscription.Expired -> Long.MIN_VALUE
+                is HomeSubscription.EndingSoon -> it.expiresAtMs
+                is HomeSubscription.Active -> it.expiresAtMs
+                else -> Long.MAX_VALUE
+            }
+        } ?: HomeSubscription.Hidden
+
+    private fun homeActive(end: Long, daysLeft: Int): HomeSubscription =
+        if (daysLeft <= HOME_WARNING_DAYS) HomeSubscription.EndingSoon(end, daysLeft) else HomeSubscription.Active(end)
+
+    /** Compact date of the Home line: "12 avr. 2027" in French. */
+    fun homeSubscriptionDate(ms: Long, locale: Locale = Locale.getDefault(), zone: ZoneId = ZoneId.systemDefault()): String =
+        DateTimeFormatter.ofPattern("d MMM yyyy", locale).format(java.time.Instant.ofEpochMilli(ms).atZone(zone))
 
     private fun parseObject(body: String?): JsonObject? {
         if (body.isNullOrBlank()) return null
