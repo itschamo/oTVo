@@ -350,12 +350,15 @@ Ne pas lancer de build Gradle sauf demande explicite. Code source : `app/src/mai
 ## Build & Déploiement Shield
 - **Git** : `origin` = dépôt public de l'utilisateur `itschamo/oTVo` (branche `refonte-ui`, releases `v1.x` ; les tags locaux `v2.x` viennent d'ARVIO).
   Pousser seulement sur demande ; ne jamais réajouter le dépôt ARVIO d'origine ni committer l'IP de la Shield (dépôt public).
+  Dernière version : **v1.2.4** (`versionCode` 325, commit `9a3fba085`, 2026-12-20) ; avant une release, vérifier que le tag `v<versionName>`
+  n'existe pas déjà sur origin (`git ls-remote --tags origin`), sinon monter la version. `gh` (GitHub CLI) n'est **pas installé** sur cette machine :
+  publier la release via le site GitHub, ou installer `gh` puis `gh release create v1.x.y <oTVo.apk> --repo itschamo/oTVo --target refonte-ui`.
 - `JAVA_HOME="%USERPROFILE%\.jdks\jdk-21.0.13.1+2"` (le JBR d'Android Studio est en Java 25, refusé par Gradle 8.13).
 - **Signature** : keystore dédié `%USERPROFILE%\.android\keystores\otvo-release.jks` (PKCS12, alias `otvo`), lu via `keystore.properties`
   à la racine (chemin + mots de passe). Les deux sont hors Git (`.gitignore` : `keystore.properties`, `*.jks`, `*.keystore`) : ne jamais les committer,
   garder une sauvegarde hors machine (perdre la clé = plus de mise à jour possible sans désinstaller l'app).
   `validateReleaseCloudSecrets` ne fait qu'avertir pour Telegram/Trakt (pas d'identifiants officiels) ; `APP_ANON_KEY` reste exigée.
-- APK signé : `./gradlew assemblePlayRelease --offline` (JDK 21, ~13 min, validé le 2026-12-14, ~50 Mo) → `app/build/outputs/apk/play/release/app-play-release.apk`.
+- APK signé : `./gradlew assemblePlayRelease --offline` (JDK 21, ~10-13 min, validé le 2026-12-20 en v1.2.4, ~50 Mo ; ne pas l'installer sur la Shield sans demande) → `app/build/outputs/apk/play/release/app-play-release.apk`.
 - `./gradlew assemblePlayDebug --offline` sans `--no-daemon` : mémoire et cache réglés dans `gradle.properties`
   (Gradle 6 Go — à 3 Go R8 manque de mémoire et le build release se fige —, démon Kotlin 4 Go). Retirer `--offline` seulement si une dépendance manque.
   APK : `app/build/outputs/apk/play/debug/app-play-debug.apk`.
